@@ -513,6 +513,84 @@
    "context": "Plans & Schedules",
    "permission": "jobs.edit",
    "risk": "Changes configuration"
+  },
+  "proxy_enable": {
+   "unified": "Enable proxy",
+   "veeam": {
+    "label": "Enable proxy",
+    "effect": "The proxy takes backup tasks again.",
+    "implemented": true,
+    "destructive": false
+   },
+   "commvault": null,
+   "context": "Infrastructure",
+   "permission": "infrastructure.operate",
+   "risk": "Routine"
+  },
+  "proxy_disable": {
+   "unified": "Disable proxy",
+   "veeam": {
+    "label": "Disable proxy",
+    "effect": "The proxy takes no new backup tasks.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Infrastructure",
+   "permission": "infrastructure.operate",
+   "risk": "Reduces capacity"
+  },
+  "repository_rescan": {
+   "unified": "Rescan repository",
+   "veeam": {
+    "label": "Rescan repository",
+    "effect": "Veeam reads the repository again.",
+    "implemented": true,
+    "destructive": false
+   },
+   "commvault": null,
+   "context": "Infrastructure",
+   "permission": "infrastructure.operate",
+   "risk": "Routine"
+  },
+  "server_rescan": {
+   "unified": "Rescan server",
+   "veeam": {
+    "label": "Rescan server",
+    "effect": "Veeam reads the managed server again.",
+    "implemented": true,
+    "destructive": false
+   },
+   "commvault": null,
+   "context": "Infrastructure",
+   "permission": "infrastructure.operate",
+   "risk": "Routine"
+  },
+  "maintenance_on": {
+   "unified": "Enable maintenance mode",
+   "veeam": {
+    "label": "Enable maintenance mode",
+    "effect": "The extents of this scale-out repository take no new data.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Infrastructure",
+   "permission": "infrastructure.operate",
+   "risk": "Interrupts work"
+  },
+  "maintenance_off": {
+   "unified": "Disable maintenance mode",
+   "veeam": {
+    "label": "Disable maintenance mode",
+    "effect": "The extents take data again.",
+    "implemented": true,
+    "destructive": false
+   },
+   "commvault": null,
+   "context": "Infrastructure",
+   "permission": "infrastructure.operate",
+   "risk": "Routine"
   }
  },
  "components": {

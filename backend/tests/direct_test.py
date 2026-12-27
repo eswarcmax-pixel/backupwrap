@@ -244,6 +244,23 @@ if settings["operations"]:
                 (r for r in owner.call(path)[1]["requests"] if r["status"] == "completed" and "matches" in r["detail"]), None), 90))
             check("the change is recorded as ours", wait(lambda: next(
                 (c for c in owner.call(path)[1]["changes"] if c["origin"] == "backupwrap" and "retention" in c["fields"]), None), 90))
+        owner.call(f"/api/connections/{veeam}", {**unchanged, "access_mode": "operations", "allow_configuration": True,
+                                                 "allow_infrastructure": True}, "PUT")
+        parts = lambda: owner.call("/api/infrastructure")[1]["components"]
+        offered_on = lambda c: owner.call("/api/infrastructure/operations?" + urllib.parse.urlencode(
+            {k: c[k] for k in ("agent_id", "source", "component_id")}))[1]
+        pick = lambda kind: next((c for c in parts() if c["source"] == "veeam" and c["type"] == kind
+                                  and c["agent_id"] == server["data_agent_id"]), None)
+        repo = wait(lambda: pick("repository") and not offered_on(pick("repository"))["reason"] and pick("repository"), 90)
+        check("infrastructure operations are offered once allowed", repo)
+        if repo:
+            on = lambda c, op: owner.call("/api/infrastructure/operations",
+                                          {**{k: c[k] for k in ("agent_id", "source", "component_id")}, "operation": op})[0]
+            check("a rescan is accepted", on(repo, "repository_rescan") == 200)
+            check("and confirmed by the session it started", wait(lambda: next(
+                (h for h in offered_on(repo)["history"] if h["status"] == "completed"), None), 90))
+            check("an operation of another component kind is refused", on(repo, "proxy_disable") == 409)
+            check("disabling a proxy needs a second person", on(pick("proxy"), "proxy_disable") == 409)
         owner.call("/api/onboarding/templates", {"name": "nightly", "settings": job})
         kept = offered()["templates"][0]
         check("a template keeps no server, repository or workload",

@@ -97,7 +97,7 @@ class Collector:
         heartbeat()
         rows = db.all_rows(
             "select c.id, c.org_id, c.data_agent_id, c.name, c.vendor, c.host, c.port, c.path, c.auth_method, "
-            "c.access_mode, c.allow_configuration, c.verify_tls, c.paused, c.adopted, c.revision, c.test_requested is not null as test, "
+            "c.access_mode, c.allow_configuration, c.allow_infrastructure, c.verify_tls, c.paused, c.adopted, c.revision, c.test_requested is not null as test, "
             "c.sync_requested is not null as sync, c.agent_id, "
             "(select updated_at from connection_credential k where k.connection_id = c.id) as credential_at, "
             "exists (select 1 from action_request r where r.agent_id = c.data_agent_id and r.source = c.vendor "

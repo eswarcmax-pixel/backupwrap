@@ -13,7 +13,8 @@ MODULES = (  # label, {permission: description}
                              "workloads.manage": "Set criticality and owners, import machines"}),
     ("Restore points", {"recovery.view": "See restore points"}),
     ("SLA objectives", {"policies.view": "See objectives", "policies.manage": "Change objectives and thresholds"}),
-    ("Infrastructure", {"infrastructure.view": "See infrastructure"}),
+    ("Infrastructure", {"infrastructure.view": "See infrastructure",
+                        "infrastructure.operate": "Enable, disable, rescan and maintain infrastructure"}),
     ("Storage", {"storage.view": "See storage", "storage.manage": "Change storage thresholds"}),
     ("Alerts and security", {"incidents.view": "See alerts", "incidents.manage": "Acknowledge, resolve, maintenance"}),
     ("Reports", {"reports.view": "Preview reports", "reports.export": "Export reports",
@@ -46,7 +47,7 @@ OPERATE = {"jobs.start", "jobs.stop", "jobs.retry", "jobs.enable", "jobs.disable
 
 MEMBER = VIEW | {"reports.export"}
 ADMIN = MEMBER | OPERATE | {
-    "jobs.clone", "jobs.create", "jobs.edit",
+    "infrastructure.operate", "jobs.clone", "jobs.create", "jobs.edit",
     "workloads.manage", "policies.manage", "storage.manage", "incidents.manage", "reports.schedule",
     "connections.manage", "connections.delete", "agents.manage", "integrations.manage", "audit.view",
     "users.manage", "approvals.decide"}
@@ -68,7 +69,7 @@ BUILTIN = {  # key: (name, description, permissions)
     "recovery_operator": ("Recovery Operator", "Inspect restore points. Restores are not available.",
                           {"dashboard.view", "workloads.view", "recovery.view", "jobs.view"}),
     "infra_admin": ("Infrastructure Administrator", "Infrastructure, storage, servers and agents.",
-                    {"dashboard.view", "infrastructure.view", "storage.view", "storage.manage", "connections.view",
+                    {"dashboard.view", "infrastructure.view", "infrastructure.operate", "storage.view", "storage.manage", "connections.view",
                      "connections.manage", "agents.view", "agents.manage", "incidents.view", "incidents.manage"}),
     "security_admin": ("Security Administrator", "Access policies, sessions, service accounts and audit.",
                        {"dashboard.view", "users.view", "users.manage", "audit.view", "access.view", "access.manage",

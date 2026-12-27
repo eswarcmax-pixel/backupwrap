@@ -30,7 +30,7 @@ def check_destination(host, path):
 
 
 def for_agent(agent_id):
-    rows = db.all_rows("select id, name, vendor, host, port, path, auth_method, access_mode, allow_configuration, verify_tls, paused, "
+    rows = db.all_rows("select id, name, vendor, host, port, path, auth_method, access_mode, allow_configuration, allow_infrastructure, verify_tls, paused, "
                        "adopted, revision, test_requested is not null as test from connection where agent_id = %s "
                        "order by created_at", agent_id)
     return rows

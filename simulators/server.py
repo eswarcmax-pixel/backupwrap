@@ -240,6 +240,22 @@ def veeam_create(spec):
     return job["spec"]
 
 
+OPERATION_SESSIONS = {}
+
+
+def veeam_operation(parts):
+    """proxies/{id}/enable|disable, repositories/rescan, managedServers/{id}/rescan, scale-out maintenance."""
+    if parts[3] == "proxies" and len(parts) == 6 and parts[5] in ("enable", "disable"):
+        proxy = next((p for p in PROXIES if p["id"] == parts[4]), None)
+        if not proxy:
+            return 404, None
+        proxy["isDisabled"] = parts[5] == "disable"
+        return 204, None
+    key = f"op-{len(OPERATION_SESSIONS) + 1}"
+    OPERATION_SESSIONS[key] = {"id": key, "state": "Stopped", "result": {"result": "Success"}}
+    return 201, OPERATION_SESSIONS[key]
+
+
 def job_model(job):
     """The job's full settings, made once and kept, so that edits stay."""
     if "spec" not in job:
@@ -392,6 +408,10 @@ class Handler(BaseHTTPRequestHandler):
         skip, limit = int(query.get("skip", 0)), int(query.get("limit", 200))
         items = veeam_infrastructure(url.path, query) if method == "GET" else None
         parts = url.path.strip("/").split("/")  # api v1 jobs <id> <action>
+        if method == "POST" and parts[:3] == ["api", "v1", "backupInfrastructure"]:
+            return self.reply(*veeam_operation(parts))
+        if method == "GET" and len(parts) == 4 and parts[2] == "sessions" and parts[3] in OPERATION_SESSIONS:
+            return self.reply(200, OPERATION_SESSIONS[parts[3]])
         if method == "GET" and url.path == "/api/v1/inventory/vmware/hosts":
             items = [{"platform": "VSphere", "hostName": VM_ROOT, "name": VM_ROOT, "type": "vCenterServer"}]
         if method == "GET" and url.path == f"/api/v1/inventory/vmware/hosts/{VM_ROOT}":

@@ -115,6 +115,12 @@ class Commvault:
                 # a client absent from recent jobs still exists, so this list never marks anything as gone
                 "categories": [{"category": "clients seen in jobs", "type": "client", "ok": True, "complete": False}]}
 
+    def _simulated(self):
+        """Is this one of our simulators? It only says so in a reply, so sign in first if nothing was sent yet."""
+        if getattr(self.http, "requests", None) == 0:
+            self._login()
+        return getattr(self.http, "simulator", False)
+
     def _login(self):
         if self.token and time.monotonic() < self.expires:
             return self.token
@@ -188,7 +194,7 @@ class Commvault:
     def act(self, job, action):
         """Returns (what happened, the job id of the run it started, if any)."""
         query = None
-        if action in UNVALIDATED and not getattr(self.http, "simulator", False):
+        if action in UNVALIDATED and not self._simulated():
             raise SourceError(f"'{action}' has not been validated on a real CommServe, so it is not sent")
         if action in ("start", "full"):
             path = f"/Subclient/{urllib.parse.quote(job.ref, safe='')}/action/backup"

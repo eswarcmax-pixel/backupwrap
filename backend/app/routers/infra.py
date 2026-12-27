@@ -6,13 +6,18 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, model_validator
+
+from backupwrap import veeam_admin
 
 from .. import db
 from ..audit import audit
 from ..deps import admin, tenant
+from ..iam import access, approvals
 from ..forecast import daily, forecast
 from ..incidents import evaluate, history, settings
+from ..operations import OPEN, record
 from ..security import new_id
 from .jobs import cell
 
@@ -45,6 +50,99 @@ def infrastructure(t=Depends(tenant)):
         "select agent_id, source, category, ok, complete, found, added, removed, seconds, requests, error, error_kind, "
         "at, last_success from resource_sync where org_id = %s order by category", org)
     return {"servers": servers, "components": components(org), "syncs": syncs, "categories": categories}
+
+
+class Operation(BaseModel):
+    agent_id: str
+    source: str
+    component_id: str = Field(max_length=200)
+    operation: str = Field(max_length=40)
+
+
+def operable(org, agent_id, source, component_id):
+    """The operations this component offers now, and why none if none."""
+    found = db.one("select type, name, status from component where org_id = %s and agent_id = %s and source = %s "
+                   "and component_id = %s and present", org, agent_id, source, component_id)
+    if not found:
+        raise HTTPException(404, "Component not found.")
+    offered = [name for name, kind in veeam_admin.OPERATIONS.items() if kind == found["type"]] if source == "veeam" else []
+    if found["type"] == "proxy":
+        offered = ["proxy_enable" if found["status"] == "maintenance" else "proxy_disable"]
+    connection = db.one("select c.access_mode, c.allow_infrastructure, c.paused, a.actions_allowed, s.capabilities "
+                        "from connection c join agent a on a.id = c.data_agent_id left join server s on s.agent_id = "
+                        "c.data_agent_id and s.source = c.vendor where c.org_id = %s and c.data_agent_id = %s and "
+                        "c.vendor = %s", org, agent_id, source)
+    capability = ((connection or {}).get("capabilities") or {}).get(offered[0] if offered else "") or {}
+    reason = (
+        "No operations are available for this kind of component." if not offered else
+        "Connect this server in BackupWrap to operate its infrastructure." if not connection else
+        "Not validated on a real server yet, so nothing is sent." if capability.get("status") != "available" else
+        "Infrastructure operations are not allowed on this connection." if connection["access_mode"] != "operations"
+        or not connection["allow_infrastructure"] else
+        "The connection is paused." if connection["paused"] else
+        "Operations are turned off where this connection runs." if not connection["actions_allowed"] else "")
+    return found, offered, reason
+
+
+@router.get("/infrastructure/operations")
+def operations(agent_id: str, source: str, component_id: str, t=Depends(tenant)):
+    org = t["org_id"]
+    found, offered, reason = operable(org, agent_id, source, component_id)
+    jobs = []
+    if found["type"] in ("repository", "scaleout"):  # what the settings say would be affected
+        jobs = [r["name"] for r in db.all_rows(
+            "select name from job_config where org_id = %s and agent_id = %s and config->>'repository_id' = %s "
+            "order by name", org, agent_id, component_id.split(":", 1)[1])]
+    history = db.all_rows("select action, status, detail, requested_by, approved_by, created_at from action_request "
+                          "where org_id = %s and agent_id = %s and source = %s and job_id = %s order by created_at desc "
+                          "limit 20", org, agent_id, source, component_id)
+    return {"offered": offered, "reason": reason, "jobs": jobs, "history": history,
+            "approval": [name for name in offered if name in veeam_admin.DISRUPTIVE]}
+
+
+def request_operation(t, body):
+    org, email = t["org_id"], t["user"]["email"]
+    found, offered, reason = operable(org, body["agent_id"], body["source"], body["component_id"])
+    if reason:
+        raise HTTPException(409, reason)
+    name = body["operation"]
+    if name not in offered:
+        raise HTTPException(409, "That operation is not available for this component now.")
+    resource = access.resource_for(org, body["agent_id"], body["source"])
+    if t.get("approved_by"):
+        if not t["principal"].can("infrastructure.operate", resource):
+            raise HTTPException(403, "The requester may no longer operate this infrastructure.")
+    else:
+        approvals.authorize(t, "infrastructure.operate", resource, "infrastructure", body,
+                            f"{name.replace('_', ' ')}: {found['name']}",
+                            minimum=1 if name in veeam_admin.DISRUPTIVE else 0)
+    key = (body["agent_id"], body["source"], body["component_id"])
+    with db.transaction() as conn:
+        conn.execute("select 1 from agent where id = %s for update", (body["agent_id"],))
+        if conn.execute("select 1 from action_request where agent_id = %s and source = %s and job_id = %s and "
+                        "status = any(%s)", (*key, list(OPEN))).fetchone():
+            raise HTTPException(409, "Another operation on this component is still in progress.")
+        action_id = new_id()
+        conn.execute(
+            "insert into action_request (id, org_id, agent_id, source, job_id, job_name, action, requested_by, status, "
+            "expires_at, requester_type, requester_id, approved_by, requester_context) values "
+            "(%s, %s, %s, %s, %s, %s, %s, %s, 'queued', now() + interval '5 minutes', %s, %s, %s, %s)",
+            (action_id, org, *key, found["name"], name, email, t["kind"], t["user"]["id"], t.get("approved_by", ""),
+             Jsonb({k: v for k, v in t["context"].items() if k in ("context.network", "context.mfa")})))
+        record(conn, action_id, "requested", f"Requested by {email}.")
+        record(conn, action_id, "queued", "Waiting to be sent to the backup server.")
+    audit(org, email, f"operation.{name}", found["name"], "ok", "queued")
+    return f"Operation on “{found['name']}” queued."
+
+
+@router.post("/infrastructure/operations")
+def operate(body: Operation, t=Depends(tenant)):
+    return {"message": request_operation(t, body.model_dump())}
+
+
+@approvals.handler("infrastructure")
+def approved(t, payload):
+    return request_operation(t, payload)
 
 
 @router.get("/infrastructure/component")

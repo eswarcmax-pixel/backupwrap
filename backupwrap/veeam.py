@@ -12,7 +12,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 from .common import Job, SourceError, UNVALIDATED
-from . import veeam_jobs
+from . import veeam_admin, veeam_jobs
 from .veeam_infra import infrastructure
 from .veeam_protection import protection
 
@@ -80,9 +80,10 @@ class Veeam:
     name = "veeam"
 
     def __init__(self, http, username=None, password=None, api_version=None, allow_actions=False,
-                 client_id=None, history_hours=168, allow_configuration=False):
+                 client_id=None, history_hours=168, allow_configuration=False, allow_infrastructure=False):
         self.allow_actions = allow_actions
         self.allow_configuration = allow_configuration  # separate: it changes what is configured
+        self.allow_infrastructure = allow_infrastructure
         self.http = http
         self.username = username
         self.password = password  # the application's secret when client_id is set
@@ -108,8 +109,14 @@ class Veeam:
             "capacity": yes,
             **{key: yes if getattr(self.http, "simulator", False) else
                {"status": "unverified", "reason": "Documented, but not yet validated on a real server, so it is not offered."}
-               for key in ("full", "clone", "create", "edit")},
+               for key in ("full", "clone", "create", "edit", *veeam_admin.OPERATIONS)},
         }
+
+    def _simulated(self):
+        """Is this one of our simulators? It only says so in a reply, so sign in first if nothing was sent yet."""
+        if getattr(self.http, "requests", None) == 0:
+            self._login()
+        return getattr(self.http, "simulator", False)
 
     def _login(self):
         """A bearer token, reused until shortly before it expires (15 minutes by default)."""
@@ -180,20 +187,27 @@ class Veeam:
     def create_job(self, request):
         if not (self.allow_actions and self.allow_configuration):
             raise SourceError("this connection does not allow configuration changes")
-        if not getattr(self.http, "simulator", False):
+        if not self._simulated():
             raise SourceError("creating jobs has not been validated on a real server, so nothing is sent")
         return veeam_jobs.create(self, request)
 
     def edit_job(self, job_id, request):
         if not (self.allow_actions and self.allow_configuration):
             raise SourceError("this connection does not allow configuration changes")
-        if not getattr(self.http, "simulator", False):
+        if not self._simulated():
             raise SourceError("changing jobs has not been validated on a real server, so nothing is sent")
         return veeam_jobs.edit(self, job_id, request)
 
+    def operate(self, component_id, operation):
+        if not (self.allow_actions and self.allow_infrastructure):
+            raise SourceError("this connection does not allow infrastructure operations")
+        if not self._simulated():
+            raise SourceError("this operation has not been validated on a real server, so nothing is sent")
+        return veeam_admin.operate(self, component_id, operation)
+
     def act(self, job, action):
         """Returns (what happened, the session id of the run it started, if any)."""
-        if action in UNVALIDATED and not getattr(self.http, "simulator", False):
+        if action in UNVALIDATED and not self._simulated():
             raise SourceError(f"'{action}' has not been validated on a real server, so it is not sent")
         options = {} if BODIES[action] is None else {"json_body": BODIES[action]}
         body = self._call("POST", f"/api/v1/jobs/{urllib.parse.quote(job.id, safe='')}/{VERBS.get(action, action)}",

@@ -8,6 +8,8 @@ from fastapi.concurrency import run_in_threadpool
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+from backupwrap import veeam_admin
+
 from .. import db
 from ..alerts import send_alerts
 from ..audit import audit
@@ -231,6 +233,10 @@ def ingest_connection(agent, allowed, report):
     return ingest(target, {row["vendor"]: status}, jobs, {row["vendor"]: inventory} if inventory else {})
 
 
+def permission_for(action):
+    return "infrastructure.operate" if action in veeam_admin.OPERATIONS else f"jobs.{action}"
+
+
 def still_allowed(org_id, request):
     """Permission is checked again at the moment a queued operation is about to leave."""
     if not request["requester_id"]:  # queued before requester ids were recorded
@@ -238,7 +244,7 @@ def still_allowed(org_id, request):
     principal = access.Principal(org_id, request["requester_type"], request["requester_id"],
                                  request["requester_context"])
     resource = access.resource_for(org_id, request["agent_id"], request["source"])
-    decision = principal.decide(f"jobs.{request['action']}", resource)
+    decision = principal.decide(permission_for(request["action"]), resource)
     return decision["allowed"] and (not decision["approvals"] or bool(request["approved_by"]))
 
 
@@ -253,7 +259,7 @@ def claim_actions(org_id, where, params, detail):
             continue
         with db.transaction() as conn:
             move(conn, "id = %s", (row["id"],), "failed", "No longer permitted when it was due to be sent.")
-        audit(org_id, row["requested_by"], "access.denied", row["job_name"], "denied", f"jobs.{row['action']} at dispatch")
+        audit(org_id, row["requested_by"], "access.denied", row["job_name"], "denied", f"{permission_for(row['action'])} at dispatch")
     return permitted
 
 

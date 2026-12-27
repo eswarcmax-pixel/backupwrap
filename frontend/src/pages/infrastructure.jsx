@@ -7,7 +7,9 @@ import { ago, PRODUCTS } from "../components/blocks";
 import { ColumnMenu, ExportButton, Grid, useGridSettings } from "../components/grid";
 import { bytes, Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section, Select, Tabs, unique, useTab, View } from "../components/kit";
 import { useSite } from "../components/shell";
-import { Loading, Notice, Pill, STATE, when } from "../components/ui";
+import { Loading, Notice, Pill, STATE, useUi, when } from "../components/ui";
+import { api } from "../api";
+import { actionFor, actionLabel } from "../terms";
 import { CategorySync, Explorer } from "./explorer";
 import { CapacityChart, ForecastNote, Meter } from "./storage";
 import { componentKey, componentName, PAGES, term, tip } from "../terms";
@@ -42,6 +44,28 @@ const COLUMNS = [
   { key: "seen", label: "Last read", width: 120, value: (c) => c.last_seen, render: (c) => <span title={when(c.last_seen)}>{ago(c.last_seen)}</span> },
 ];
 
+function Operations({ agent_id, source, component_id, name }) {
+  const resource = useResource(`/infrastructure/operations?${new URLSearchParams({ agent_id, source, component_id })}`, 10);
+  const { toast, confirm } = useUi();
+  const data = resource.data;
+  if (!data || (!data.offered.length && !data.history.length)) return null;
+  async function run(operation) {
+    const { label, effect } = actionFor(operation, [source]);
+    const affected = data.jobs.length ? ` Jobs writing here: ${data.jobs.join(", ")}.` : "";
+    if (!await confirm({ title: `${label}: ${name}?`, body: `${effect}${affected}`, action: label, danger: data.approval.includes(operation) })) return;
+    try { toast((await api("/infrastructure/operations", { agent_id, source, component_id, operation })).message, "success"); resource.reload(); }
+    catch (e) { toast(e.message, "error"); }
+  }
+  return (
+    <Section title="Operations">
+      {data.reason ? <p className="muted text-[13px]">{data.reason}</p> : (
+        <div className="flex flex-wrap gap-2">{data.offered.map((op) => <button key={op} className="btn" onClick={() => run(op)}>{actionLabel(op, source)}{data.approval.includes(op) ? " (needs approval)" : ""}</button>)}</div>
+      )}
+      {data.history.length > 0 && <ul className="mt-2 space-y-1 text-[13px]">{data.history.map((h, n) => <li key={n}><strong>{actionLabel(h.action, source)}</strong> · {h.status} · <span className="muted">{when(h.created_at)}, {h.requested_by}. {h.detail}</span></li>)}</ul>}
+    </Section>
+  );
+}
+
 export function ComponentDrawer({ component, onClose, onOpen }) {
   const { agent_id, source, component_id } = component;
   const resource = useResource(`/infrastructure/component?${new URLSearchParams({ agent_id, source, component_id })}`, 30);
@@ -72,6 +96,7 @@ export function ComponentDrawer({ component, onClose, onOpen }) {
               <CapacityChart data={data.capacity} total={c.total_bytes} thresholds={data.thresholds} />
             </Section>
           )}
+          {tab === "overview" && <Operations agent_id={agent_id} source={source} component_id={component_id} name={component.name} />}
           {tab === "relationships" && (
           <Section title="Connected components">
             {data.related.map((r, i) => (

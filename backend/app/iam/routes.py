@@ -52,6 +52,8 @@ ROUTES = _table([[
 
     ("GET", "/plans", ("jobs.view", PART)), ("GET", "/plans/{agent_id}/{job_id}", ("jobs.view", PART)),
     ("POST", "/plans/{agent_id}/{job_id}/preview", ("jobs.edit", PART)), ("POST", "/plans/{agent_id}/{job_id}/change", ("jobs.edit", PART)),
+    ("GET", "/infrastructure/operations", ("infrastructure.view", PART)),
+    ("POST", "/infrastructure/operations", ("infrastructure.operate", PART)),
     ("GET", "/onboarding", ("jobs.view", PART)),
     # authorized again for the server concerned inside
     ("POST", "/onboarding/requests", ("jobs.create", PART)), ("DELETE", "/onboarding/requests/{request_id}", ("jobs.create", PART)),
