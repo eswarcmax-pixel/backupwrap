@@ -593,7 +593,7 @@ export function SecuritySettings() {
       <View resource={resource}>{(s) => (
         <>
           <Heading title="Authentication" note="Sign-in requirements for this organization." />
-          <Panel title="Sign-in" hint="Local accounts with optional authenticator codes. Single sign-on (Entra ID, OIDC, SAML) is not available yet.">
+          <Panel title="Sign-in" hint="Local accounts with optional authenticator codes. Single sign-on (OpenID Connect) is set up on the server; see SSO.md. SAML is not available.">
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget.elements; act("/iam/settings", { require_mfa: f.mfa.checked, session_hours: Number(f.hours.value) }, "PUT", "Saved."); }}>
               <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" name="mfa" defaultChecked={s.require_mfa} />Require two-factor sign-in for everyone</label>
               <Field label="End sessions after (hours, at most 168)"><input name="hours" type="number" min={1} max={168} defaultValue={s.session_hours} className="input !w-32" /></Field>

@@ -10,5 +10,5 @@ both for the whole organization.
 - **Exercises** are recorded by a person with result, minutes and a note, against the version that was run. The plan
   shows whether it changed since and whether the RTO was exceeded. There is no readiness score.
 
-Not built: running a plan, step dependencies or parallel groups, failback, planned failover, Commvault or vendor
+Not built: running a plan, step dependencies or parallel groups, Commvault or vendor
 orchestrator plans, the age of replica points.

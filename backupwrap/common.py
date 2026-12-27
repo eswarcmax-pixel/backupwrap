@@ -115,7 +115,8 @@ def network_guard(networks, own=lambda: ()):
 # which say what they are in a response header.
 UNVALIDATED = ("full", "suspend", "resume", "clone", "create", "edit",
                "proxy_enable", "proxy_disable", "repository_rescan", "server_rescan", "maintenance_on", "maintenance_off",
-               "failover_now", "failover_undo", "instant_recovery", "instant_recovery_stop")
+                "failover_now", "failover_undo", "failover_planned", "failover_permanent",
+               "failback_start", "failback_switch", "failback_commit", "failback_undo", "instant_recovery", "instant_recovery_stop")
 
 
 class Http:

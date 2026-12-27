@@ -34,6 +34,12 @@ IMPLEMENTED = {
         "POST /api/v1/restore/instantRecovery/vSphere/vm/{mountId}/unmount",
         "GET /api/v1/replicas", "GET /api/v1/replicas/{id}", "GET /api/v1/replicas/{id}/replicaPoints",
         "POST /api/v1/failover/failoverNow/vSphere/snapshot", "POST /api/v1/failover/undoFailover/vSphere/snapshot",
+        "POST /api/v1/failover/plannedFailover/vSphere/snapshot",
+        "POST /api/v1/failover/permanentFailover/vSphere/snapshot",
+        "POST /api/v1/failback/failbackToProduction/vSphere/snapshot",
+        "POST /api/v1/failback/switchToProduction/vSphere/snapshot",
+        "POST /api/v1/failback/commitFailback/vSphere/snapshot",
+        "POST /api/v1/failback/undoFailback/vSphere/snapshot",
         "GET /api/v1/malwareDetection/events", "GET /api/v1/license",
     ],
     "commvault": [

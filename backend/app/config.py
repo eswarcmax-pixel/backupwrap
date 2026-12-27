@@ -19,3 +19,11 @@ SMTP_USER = os.environ.get("SMTP_USER", "")
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
 SMTP_FROM = os.environ.get("SMTP_FROM", "")
 SMTP_SECURITY = os.environ.get("SMTP_SECURITY", "starttls")  # or "tls"
+
+# Single sign-on. See SSO.md.
+OIDC_ISSUER = os.environ.get("BACKUPWRAP_OIDC_ISSUER", "")
+OIDC_CLIENT_ID = os.environ.get("BACKUPWRAP_OIDC_CLIENT_ID", "")
+OIDC_CLIENT_SECRET = os.environ.get("BACKUPWRAP_OIDC_CLIENT_SECRET", "")
+OIDC_NAME = os.environ.get("BACKUPWRAP_OIDC_NAME", "single sign-on")
+OIDC_CA_FILE = os.environ.get("BACKUPWRAP_OIDC_CA_FILE", "")
+OIDC_TRUST_EMAIL = os.environ.get("BACKUPWRAP_OIDC_TRUST_EMAIL", "").lower() == "true"

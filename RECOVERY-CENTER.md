@@ -9,6 +9,11 @@ simulators until validated on a real server.
 | Stop publishing | `.../vm/{mountId}/unmount` | `recovery.execute` | same | no |
 | Failover now (snapshot replica) | `POST /api/v1/failover/failoverNow/vSphere/snapshot` | `dr.failover` | allow failover | yes |
 | Undo failover | `.../undoFailover/vSphere/snapshot` | `dr.failover` | same | yes |
+| Planned and permanent failover | `.../plannedFailover`, `permanentFailover` | `dr.failover` | same | yes |
+| Failback: start, switch, commit, undo | `/api/v1/failback/.../vSphere/snapshot` (to the original VM) | `dr.failover` | same | yes |
+
+Which replica state offers which of these is **our reading, not stated in the specification**, and is one of the first
+things to check on a real server.
 
 The copy always gets a new name and a disconnected network; the original machine is never overwritten. A point not
 marked Clean can only be published with an antivirus scan that aborts on a finding. Success means Veeam reports the
@@ -18,5 +23,5 @@ unrecorded recovery counts as **not tested**.
 ## Not built
 
 File, volume, disk, database and application restores; restore to original location; restore to another platform;
-planned and permanent failover, failback; CDP; SureBackup, virtual labs and application groups (no endpoints in the
+CDP replicas; SureBackup, virtual labs and application groups (no endpoints in the
 specification); tape.

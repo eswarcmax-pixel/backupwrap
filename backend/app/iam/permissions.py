@@ -13,7 +13,7 @@ MODULES = (  # label, {permission: description}
                              "workloads.manage": "Set criticality and owners, import machines"}),
     ("Restore points", {"recovery.view": "See restore points",
                         "recovery.execute": "Publish a restore point (Instant Recovery) and stop it"}),
-    ("Disaster recovery", {"dr.failover": "Fail over to a replica and undo it", "dr.manage": "Edit recovery plans and record drills",
+    ("Disaster recovery", {"dr.failover": "Fail over to a replica, and fail back", "dr.manage": "Edit recovery plans and record drills",
                            "dr.view": "See recovery plans and readiness"}),
     ("SLA objectives", {"policies.view": "See objectives", "policies.manage": "Change objectives and thresholds"}),
     ("Infrastructure", {"infrastructure.view": "See infrastructure",

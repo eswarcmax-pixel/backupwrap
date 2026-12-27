@@ -25,10 +25,10 @@ Updated 27 December 2026. **Nothing has been validated against a real Veeam or C
 | 5 Plans and policies | Veeam job settings, edit with read-back, drift, risk warnings | Commvault plans; impact simulation |
 | 6 Infrastructure | Proxy, rescan and maintenance operations | tape; component installation or upgrade; Commvault operations |
 | 7 Recovery | Instant Recovery as a new copy; Recovery Center; recorded verification | file, database, application restores; SureBackup |
-| 8 Replication and DR | snapshot replica failover and undo; DR plans with versions, dry run and recorded exercises | running a plan, failback, planned failover |
+| 8 Replication and DR | snapshot replica failover, planned and permanent, failback; DR plans with versions, dry run and recorded exercises | running a plan; CDP replicas |
 | 9 Cyber resilience | malware events, investigation notes, marked points, immutability, 3-2-1-1-0 | threat scanning, cleanroom, incident integration, evidence export |
 | 10 Automation | retry/start rules with dry run and limits; public API v1 | workflow designer, ITSM and chat integrations, delegation, webhooks |
-| 11 Administration | licenses and API versions as reported | SSO (OIDC/SAML), access reviews, certificate lifecycle for vendors, maintenance, diagnostics |
+| 11 Administration | licenses and API versions as reported | SAML, certificate lifecycle for vendors, maintenance, diagnostics; OIDC is untested against a real provider |
 | 12 Production readiness | CI workflow file (never run), earlier load measurements; System Health page | penetration test, image and dependency scans, UI audit, command palette additions, UAT |
 
 **BackupWrap is not production ready.** Open gates: no real-server validation, no independent security review, no

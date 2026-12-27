@@ -84,7 +84,10 @@ def operable(org, agent_id, source, component_id):
         offered = ["proxy_enable" if found["status"] == "maintenance" else "proxy_disable"]
     if found["type"] == "replica":
         state = found["raw_status"]
-        offered = ["failover_now"] if state == "Ready" else ["failover_undo"] if state == "Failover" else []
+        offered = {"Ready": ["failover_now", "failover_planned"],
+                   "Failover": ["failover_undo", "failover_permanent", "failback_start"],
+                   "ReadyToSwitch": ["failback_switch", "failback_undo"],
+                   "Failback": ["failback_commit", "failback_undo"]}.get(state, [])
     if found["type"] == "restorepoint" and "StartViVMInstantRecovery" not in found["operations"]:
         offered = []
     connection = db.one("select c.access_mode, c.allow_infrastructure, c.allow_recovery, c.allow_failover, c.paused, a.actions_allowed, s.capabilities "

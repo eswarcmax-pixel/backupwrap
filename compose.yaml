@@ -60,6 +60,12 @@ services:
       BACKUPWRAP_OPEN_SIGNUP: ${BACKUPWRAP_OPEN_SIGNUP:-false}
       # Who, besides the first account, may decide what this server connects to.
       BACKUPWRAP_PLATFORM_ADMINS: ${BACKUPWRAP_PLATFORM_ADMINS:-}
+      BACKUPWRAP_OIDC_ISSUER: ${BACKUPWRAP_OIDC_ISSUER:-}
+      BACKUPWRAP_OIDC_CLIENT_ID: ${BACKUPWRAP_OIDC_CLIENT_ID:-}
+      BACKUPWRAP_OIDC_CLIENT_SECRET: ${BACKUPWRAP_OIDC_CLIENT_SECRET:-}
+      BACKUPWRAP_OIDC_CA_FILE: ${BACKUPWRAP_OIDC_CA_FILE:-}
+      BACKUPWRAP_OIDC_TRUST_EMAIL: ${BACKUPWRAP_OIDC_TRUST_EMAIL:-}
+      BACKUPWRAP_OIDC_NAME: ${BACKUPWRAP_OIDC_NAME:-single sign-on}
       <<: &connections
         # Direct connections: 32 random bytes in base64. Without it no vendor credential can be stored.
         BACKUPWRAP_CREDENTIAL_KEY: ${BACKUPWRAP_CREDENTIAL_KEY:-}

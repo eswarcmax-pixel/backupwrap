@@ -649,6 +649,84 @@
    "context": "Restore point",
    "permission": "recovery.execute",
    "risk": "Removes the copy"
+  },
+  "failover_planned": {
+   "unified": "Planned failover",
+   "veeam": {
+    "label": "Planned failover",
+    "effect": "The source is synchronized and switched off, then the replica takes over.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Replica",
+   "permission": "dr.failover",
+   "risk": "Changes production"
+  },
+  "failover_permanent": {
+   "unified": "Permanent failover",
+   "veeam": {
+    "label": "Permanent failover",
+    "effect": "The replica becomes the production machine. It cannot be undone.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Replica",
+   "permission": "dr.failover",
+   "risk": "Cannot be undone"
+  },
+  "failback_start": {
+   "unified": "Failback to production",
+   "veeam": {
+    "label": "Failback to production",
+    "effect": "Changes made on the replica are sent back to the original machine.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Replica",
+   "permission": "dr.failover",
+   "risk": "Changes production"
+  },
+  "failback_switch": {
+   "unified": "Switch to production",
+   "veeam": {
+    "label": "Switch to production",
+    "effect": "Work moves back from the replica to the original machine.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Replica",
+   "permission": "dr.failover",
+   "risk": "Changes production"
+  },
+  "failback_commit": {
+   "unified": "Commit failback",
+   "veeam": {
+    "label": "Commit failback",
+    "effect": "The return to the original machine is made final. It cannot be undone.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Replica",
+   "permission": "dr.failover",
+   "risk": "Cannot be undone"
+  },
+  "failback_undo": {
+   "unified": "Undo failback",
+   "veeam": {
+    "label": "Undo failback",
+    "effect": "Work returns to the replica.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Replica",
+   "permission": "dr.failover",
+   "risk": "Changes production"
   }
  },
  "components": {

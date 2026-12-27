@@ -243,6 +243,9 @@ def veeam_create(spec):
 OPERATION_SESSIONS = {}
 MOUNTS = {}
 REPLICA_STATE = {"rep-dr-web01": "Ready"}
+REPLICA_AFTER = {"failoverNow": "Failover", "plannedFailover": "Failover", "undoFailover": "Ready",
+                 "permanentFailover": "PermanentFailover", "failbackToProduction": "ReadyToSwitch",
+                 "switchToProduction": "Failback", "commitFailback": "Ready", "undoFailback": "Failover"}
 VEEAM_RECOVERY = "/api/v1/restore/instantRecovery/vSphere/vm"
 
 
@@ -270,9 +273,11 @@ def veeam_recovery(method, path, raw):
         if len(parts) == 4:
             return 200, {"id": parts[3], "state": REPLICA_STATE[parts[3]]}
         return 200, {"data": [{"id": f"{parts[3]}-p{n}", "creationTime": iso(hours_ago(24 * n + 2))} for n in range(3)]}
-    if method == "POST" and parts[:3] == ["api", "v1", "failover"]:
-        for point in json.loads(raw)["replicaPointIds"]:
-            REPLICA_STATE[point.rsplit("-p", 1)[0]] = "Failover" if parts[3] == "failoverNow" else "Ready"
+    if method == "POST" and parts[:2] == ["api", "v1"] and parts[2] in ("failover", "failback"):
+        body = json.loads(raw)
+        points = body.get("replicaPointIds") or [i["replicaPointId"] for i in body["restorePointFailbackItems"]]
+        for point in points:
+            REPLICA_STATE[point.rsplit("-p", 1)[0]] = REPLICA_AFTER[parts[3]]
         return 201, {"data": [operation_session()]}
     return None
 

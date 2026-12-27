@@ -30,12 +30,25 @@ function Shell({ title, subtitle, children }) {
 const password = { name: "password", label: "Password", type: "password" };
 const email = { name: "email", label: "Work email", type: "email", autoComplete: "email" };
 
+function SsoButton() {
+  const [sso, setSso] = useState(null);
+  useEffect(() => { api("/auth/sso").then(setSso).catch(() => {}); }, []);
+  const failed = new URLSearchParams(window.location.search).get("sso");
+  return (
+    <>
+      {failed && <Notice tone="error">{failed === "no_account" ? "There is no BackupWrap account for that address. Ask for an invitation." : "Single sign-on did not work. Try again, or use your password."}</Notice>}
+      {sso?.enabled && <a className="btn mt-3 w-full justify-center" href="/api/auth/sso/start">Sign in with {sso.name}</a>}
+    </>
+  );
+}
+
 export const SignIn = () => (
   <Shell title="Sign in" subtitle="Use your BackupWrap account.">
     <Form submit="Sign in" fields={[email, { ...password, autoComplete: "current-password" }]} onSubmit={async (values) => {
       const reply = await api("/auth/sign-in", values);
       go(reply.two_factor ? `/two-factor?next=${encodeURIComponent(nextPath())}` : nextPath());
     }} />
+    <SsoButton />
     <p className="muted mt-6">New here? <Link className="link" to={`/sign-up${window.location.search}`}>Create an account</Link></p>
   </Shell>
 );

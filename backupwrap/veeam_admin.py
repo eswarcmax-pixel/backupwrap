@@ -15,8 +15,12 @@ BASE = "/api/v1/backupInfrastructure"
 OPERATIONS = {"proxy_enable": "proxy", "proxy_disable": "proxy", "repository_rescan": "repository",
               "server_rescan": "server", "maintenance_on": "scaleout", "maintenance_off": "scaleout",
               "failover_now": "replica", "failover_undo": "replica",
+              "failover_planned": "replica", "failover_permanent": "replica", "failback_start": "replica",
+              "failback_switch": "replica", "failback_commit": "replica", "failback_undo": "replica",
               "instant_recovery": "restorepoint", "instant_recovery_stop": "restorepoint"}
-DISRUPTIVE = ("proxy_disable", "maintenance_on", "failover_now", "failover_undo", "instant_recovery")  # second person
+DISRUPTIVE = ("proxy_disable", "maintenance_on", "failover_now", "failover_undo", "instant_recovery",
+              "failover_planned", "failover_permanent", "failback_start", "failback_switch", "failback_commit",
+              "failback_undo")  # second person
 # Each family has its own permission and its own switch on the connection: allowing one allows no other.
 PERMISSION = {name: "recovery.execute" if kind == "restorepoint" else "dr.failover" if kind == "replica"
               else "infrastructure.operate" for name, kind in OPERATIONS.items()}
@@ -48,19 +52,39 @@ def _listed(source, path, key):
     return next((item for item in found if item.get("id") == key), None)
 
 
+# operation: (path under /api/v1, the states that show it happened). The state changes between them are our reading
+# of the product's behaviour; the specification lists the states, not which operation leads to which.
+REPLICA = {
+    "failover_now": ("failover/failoverNow", ("Failover",)),
+    "failover_planned": ("failover/plannedFailover", ("Failover",)),
+    "failover_undo": ("failover/undoFailover", ("Ready",)),
+    "failover_permanent": ("failover/permanentFailover", ("PermanentFailover",)),
+    "failback_start": ("failback/failbackToProduction", ("ReadyToSwitch", "Failback")),
+    "failback_switch": ("failback/switchToProduction", ("Failback",)),
+    "failback_commit": ("failback/commitFailback", ("Ready",)),
+    "failback_undo": ("failback/undoFailback", ("Failover",)),
+}
+
+
 def _failover(source, key, operation):
-    """Fail over to the newest point of a snapshot replica, or undo that. Read back from the replica's state."""
+    """Act on the newest point of a snapshot replica and read the replica's state back."""
     quoted = urllib.parse.quote(key, safe="")
     points = source._call("GET", f"/api/v1/replicas/{quoted}/replicaPoints", query={"limit": 500}).get("data")
     if not points:
         raise SourceError("the replica has no restore points")
     newest = max(points, key=lambda p: p.get("creationTime") or "")
-    action, wanted = ("failoverNow", "Failover") if operation == "failover_now" else ("undoFailover", "Ready")
-    source._call("POST", f"/api/v1/failover/{action}/vSphere/snapshot",
-                 json_body={"replicaPointIds": [newest["id"]], "reason": "Requested through BackupWrap"})
+    path, wanted = REPLICA[operation]
+    if operation == "failback_start":  # back to the original machine
+        body = {"restorePointFailbackItems": [{"replicaPointId": newest["id"], "settings": {"type": "OriginalVM"}}],
+                "generalSettings": {"reason": "Requested through BackupWrap", "powerOnTargetVM": True}}
+    else:
+        body = {"replicaPointIds": [newest["id"]]}
+        if path.startswith("failover/"):
+            body["reason"] = "Requested through BackupWrap"
+    source._call("POST", f"/api/v1/{path}/vSphere/snapshot", json_body=body)
     for attempt in range(POLLS):
         state = source._call("GET", f"/api/v1/replicas/{quoted}").get("state")
-        if state == wanted:
+        if state in wanted:
             return f"{CONFIRMED}: the replica is in state {state}, using the point of {newest.get('creationTime')}"
         if attempt < POLLS - 1:
             time.sleep(3)

@@ -58,12 +58,12 @@ export default function RecoveryCenter() {
   return (
     <View resource={resource}>{({ executions }) => {
       const groups = { all: executions, active: executions.filter((x) => ["queued", "dispatched", "accepted", "running"].includes(x.status)),
-        recovery: executions.filter((x) => x.action.startsWith("instant")), failover: executions.filter((x) => x.action.startsWith("failover")) };
+        recovery: executions.filter((x) => x.action.startsWith("instant")), failover: executions.filter((x) => x.action.startsWith("fail")) };
       return (
         <div className="space-y-4">
           <Heading title={PAGES.recovery_center} note="Recoveries and failovers requested through BackupWrap." />
           <Notice tone="info">Start a recovery from a <Link className="link" to="/app/recovery">restore point</Link>, a failover from a replica under <Link className="link" to="/app/infrastructure">infrastructure</Link>. File, database and application restores, and all Commvault recovery, are done in the vendor console. SureBackup verification is not available through the API.</Notice>
-          <Tabs value={tab} onChange={setTab} tabs={[["all", "All", executions.length], ["active", "Active", groups.active.length], ["recovery", "Instant Recovery", groups.recovery.length], ["failover", "Failover", groups.failover.length]]} />
+          <Tabs value={tab} onChange={setTab} tabs={[["all", "All", executions.length], ["active", "Active", groups.active.length], ["recovery", "Instant Recovery", groups.recovery.length], ["failover", "Failover and failback", groups.failover.length]]} />
           {!groups[tab].length ? <p className="panel muted p-4">Nothing here.</p> : groups[tab].map((x) => (
             <article key={x.id} className="panel p-4">
               <Section title={`${actionLabel(x.action, x.source)} · ${x.job_name}`}>
