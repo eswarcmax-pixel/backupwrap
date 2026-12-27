@@ -47,6 +47,20 @@
   }
 }
 
+/* Slim scrollbars in the theme's colours: a rounded thumb, no track, no arrow buttons.
+   Chromium ignores these rules if scrollbar-width or scrollbar-color is set, so Firefox gets those alone. */
+@layer base {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--line-strong); background-clip: content-box; border: 3px solid transparent; border-radius: 9999px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--ink-3); background-clip: content-box; border-width: 2px; }
+  /* The sidebar's shows only while the pointer is over it. */
+  nav[aria-label="Main"]:not(:hover)::-webkit-scrollbar-thumb { background: transparent; }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  }
+}
+
 @layer components {
   .tabular-nums { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
   .panel { @apply rounded-xl border border-line bg-surface; }
