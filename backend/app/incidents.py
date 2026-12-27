@@ -89,7 +89,43 @@ def conditions(org_id):
         if jump:
             add(f"growth:{key}", "abnormal_growth", "warning", f"Unusual growth on “{c['name']}”",
                 f"{size(jump['bytes'])} in a day; typically {size(jump['usual_bytes'])}.", *where)
+    protection_conditions(org_id, offline, add)
     return found
+
+
+def protection_conditions(org_id, offline, add):
+    """One incident per workload problem. An offline agent already has its own incident."""
+    critical = ("critical", "high")
+    for a in db.all_rows("select * from asset where org_id = %s and present", org_id):
+        if a["agent_id"] in offline:
+            continue
+        level = "critical" if a["criticality"] in critical else "warning"
+        name, where = f"“{a['name']}”", (a["agent_id"], a["source"], f"asset:{a['id']}")
+        kind, title = {
+            "rpo_breached": ("rpo_breach", f"{name} is past its recovery point objective"),
+            "no_recovery_point": ("no_recovery_point", f"{name} has no recovery point"),
+            "unprotected": ("unprotected", f"{name} is not protected"),
+            "disabled": ("protection_disabled", f"Protection of {name} is disabled"),
+        }.get(a["state"], (None, None))
+        if kind:
+            add(f"{kind}:{a['id']}", kind, level, title, a["reason"], *where)
+        elif a["state"] == "at_risk" and a["rpo_met"] and "objective" in a["reason"]:
+            add(f"rpo_near:{a['id']}", "rpo_approaching", "warning", f"{name} is close to its objective", a["reason"], *where)
+        elif a["criticality"] in critical and a["state"] in ("backup_failed", "at_risk"):
+            add(f"critical:{a['id']}", "critical_workload", "critical", f"Critical workload {name} is at risk", a["reason"], *where)
+    for r in db.all_rows(
+            "select agent_id, source, job_id, name from job j where org_id = %s and state = 'failed' and "
+            "(select count(*) filter (where state = 'failed') = 3 from (select state from execution e where "
+            "e.agent_id = j.agent_id and e.source = j.source and e.job_id = j.job_id and e.ended is not null "
+            "order by started desc nulls last limit 3) last)", org_id):
+        if r["agent_id"] not in offline:
+            add(f"repeated:{r['agent_id']}:{r['source']}:{r['job_id']}", "repeated_failure", "critical",
+                f"“{r['name']}” failed three times in a row", "", r["agent_id"], r["source"])
+    for r in db.all_rows("select d.agent_id, d.source, a.name from discovery d join agent a on a.id = d.agent_id "
+                         "where d.org_id = %s and d.at < now() - interval '60 minutes'", org_id):
+        if r["agent_id"] not in offline:
+            add(f"inventory:{r['agent_id']}:{r['source']}", "stale_inventory", "warning",
+                f"Workload inventory from {r['source'].title()} at {r['name']} is stale", "", r["agent_id"], r["source"])
 
 
 def in_maintenance(windows, item):

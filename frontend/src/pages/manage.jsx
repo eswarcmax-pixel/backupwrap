@@ -1,4 +1,4 @@
-import { Copy, Download, Plus, Trash2 } from "lucide-react";
+import { Copy, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { api, useResource } from "../api";
@@ -69,43 +69,6 @@ function AuditEvents() {
           ))} />
       </>
     )}</View>
-  );
-}
-
-export function Reports() {
-  const resource = useResource("/reports");
-  return (
-    <View resource={resource}>{({ days, sources }) => {
-      const total = sources.reduce((sum, s) => sum + s.results, 0);
-      const good = sources.reduce((sum, s) => sum + s.good, 0);
-      return (
-        <div className="space-y-5">
-          <Heading title="Reports" note={`${total} finished results in the last ${days} days.`}>
-            <a className="btn btn-primary" href="/api/reports/export.csv"><Download className="size-4" />Download CSV</a>
-          </Heading>
-          <div className="grid gap-5 md:grid-cols-2">
-            {Object.entries(PRODUCTS).map(([key, { label, icon: Icon }]) => {
-              const row = sources.find((s) => s.source === key);
-              const rate = row ? Math.round((100 * row.good) / row.results) : null;
-              return (
-                <Panel key={key} title={`${label} success rate`} hint="Finished runs that did not fail, warnings included, out of all finished runs"
-                  aside={<Icon className="size-4 text-ink-3" />}>
-                  <div className="text-3xl font-semibold tabular-nums">{rate === null ? "—" : `${rate}%`}</div>
-                  <div className="my-4 h-2.5 overflow-hidden rounded-full bg-raised">
-                    <div className="h-full rounded-full bg-accent-fill" style={{ width: `${rate ?? 0}%` }} />
-                  </div>
-                  <dl className="grid grid-cols-3 gap-3">
-                    {[["Results", row?.results ?? 0], ["Succeeded", row?.good ?? 0], ["Failed", row ? row.results - row.good : 0]].map(([name, value]) => (
-                      <div key={name} className="rounded-md bg-raised p-3"><dt className="muted text-xs">{name}</dt><dd className="text-lg font-semibold tabular-nums">{value}</dd></div>
-                    ))}
-                  </dl>
-                </Panel>
-              );
-            })}
-          </div>
-        </div>
-      );
-    }}</View>
   );
 }
 

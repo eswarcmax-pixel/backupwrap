@@ -16,6 +16,8 @@ from ..deps import admin, tenant
 from ..incidents import evaluate
 from ..inventory import store as store_inventory
 from ..operations import expire, move, reconcile
+from ..protection import evaluate as classify_assets
+from ..protection import store as store_protection
 from ..security import digest, limit, new_id, secrets
 
 router = APIRouter(prefix="/api")
@@ -199,6 +201,8 @@ def sync(token, body):
             with db.transaction() as conn:
                 conn.execute("select 1 from agent where id = %s for update", (agent["id"],))
                 store_inventory(conn, agent, source, inventory[source])
+                store_protection(conn, agent, source, inventory[source].get("protection"))
+    classify_assets(agent["org_id"])
     send_alerts(agent["org_id"], agent["name"], changes)
     expire(agent["org_id"])
     evaluate(agent["org_id"])

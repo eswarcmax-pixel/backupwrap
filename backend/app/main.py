@@ -10,11 +10,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import db
+from . import db, delivery
 from .config import APP_URL, STATIC_DIR
 from .incidents import evaluate
 from .operations import expire
-from .routers import agents, auth, infra, jobs, org
+from .protection import evaluate as classify_assets
+from .routers import agents, auth, infra, jobs, org, protection, reporting
 
 HEADERS = {
     "X-Frame-Options": "DENY",
@@ -29,7 +30,9 @@ def housekeeping():
     """Things that must happen even when no agent is calling: offline agents, timeouts, escalations."""
     expire()
     for row in db.all_rows("select id from org"):
+        classify_assets(row["id"])
         evaluate(row["id"])
+    delivery.run()
 
 
 async def every_minute():
@@ -83,7 +86,7 @@ def health():
     return {"ok": True}
 
 
-for module in (auth, org, agents, jobs, infra):
+for module in (auth, org, agents, jobs, infra, protection, reporting):
     app.include_router(module.router)
 
 static = Path(STATIC_DIR).resolve()

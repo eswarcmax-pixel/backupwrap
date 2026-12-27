@@ -145,6 +145,54 @@ SCALE_OUT = [{"id": "sobr-1", "name": "Scale-out repository", "performanceTier":
 GROUPS = [{"type": "IndividualComputers", "id": "pg-1", "name": "Physical servers"}]
 
 
+# Protected objects, with the field names of the documented response samples.
+STARTED = time.time()
+BACKUPS = {  # backup id -> (job id or None for a job since removed, name, repository)
+    "bk-prod": ("7a1f0c52-prod-vms", "Prod VMs - daily", "rep-main"),
+    "bk-sql": ("3b9e4d10-sql", "SQL servers", "ext-01"),
+    "bk-files": ("c04d7e88-files", "File server copy", "rep-hardened"),
+    "bk-old": ("0f0f0f0f-removed", "Retired lab job", "rep-main"),
+}
+OBJECTS = [  # id, backup, object id, name, platform, hours since the newest restore point, hours between points
+    ("obj-1", "bk-prod", "vm-101", "prod-vm01", "VMware", 6, 24),
+    ("obj-2", "bk-prod", "vm-102", "prod-vm02", "VMware", 6, 24),
+    ("obj-3", "bk-prod", "vm-103", "prod-web01", "VMware", 6, 24),
+    ("obj-4", "bk-sql", "vm-201", "sql-vm01", "VMware", 29, 24),
+    ("obj-5", "bk-sql", "vm-202", "sql-vm02", "VMware", 29, 24),
+    ("obj-6", "bk-files", "host-7", "files01", "WindowsPhysical", 11, 24),
+    ("obj-7", "bk-old", "vm-900", "lab-vm07", "VMware", 400, 24),
+]
+
+
+def veeam_backups():
+    return [{"id": key, "jobId": job, "name": name, "jobType": "Backup", "platformName": "VMware",
+             "creationTime": iso(hours_ago(24 * 30)), "repositoryId": repository,
+             "repositoryName": next(r["name"] for r in REPOSITORIES if r["id"] == repository)}
+            for key, (job, name, repository) in BACKUPS.items()]
+
+
+def veeam_objects():
+    return [{"id": key, "backupId": backup, "objectId": object_id, "name": name, "type": "VM",
+             "platformName": platform, "platformId": platform.lower(), "restorePointsCount": 10}
+            for key, backup, object_id, name, platform, _, _ in OBJECTS]
+
+
+def veeam_points(object_key):
+    veeam_states()
+    found = next((o for o in OBJECTS if o[0] == object_key), None)
+    if not found:
+        return []
+    key, backup, _, name, platform, newest, every = found
+    times = [STARTED - (newest + n * every) * 3600 for n in range(10)]
+    # A run that succeeds while the simulator is up creates a new restore point.
+    times += [s["ended"] for s in SESSIONS_BY_JOB.get(BACKUPS[backup][0], [])
+              if s["ended"] and s["ended"] > STARTED and s["result"] in ("Success", "Warning")]
+    return [{"id": f"{key}-rp-{int(at)}", "name": name, "backupId": backup, "platformName": platform,
+             "platformId": platform.lower(), "creationTime": iso(at), "type": "Full" if n % 7 == 6 else "Increment",
+             "malwareStatus": "Clean", "allowedOperations": ["StartViVMInstantRecovery"], "backupFileId": f"file-{n}"}
+            for n, at in enumerate(sorted(times, reverse=True))]
+
+
 def veeam_infrastructure(path, query):
     """The list behind an infrastructure path, or None if this is not one."""
     base = "/api/v1/backupInfrastructure"
@@ -271,6 +319,12 @@ class Handler(BaseHTTPRequestHandler):
         skip, limit = int(query.get("skip", 0)), int(query.get("limit", 200))
         items = veeam_infrastructure(url.path, query) if method == "GET" else None
         parts = url.path.strip("/").split("/")  # api v1 jobs <id> <action>
+        if method == "GET" and url.path == "/api/v1/backups":
+            items = veeam_backups()
+        if method == "GET" and url.path == "/api/v1/backupObjects":
+            items = veeam_objects()
+        if method == "GET" and url.path == "/api/v1/restorePoints":
+            items = veeam_points(query.get("backupObjectIdFilter"))
         if method == "GET" and url.path == "/api/v1/sessions":
             veeam_states()
             every = sorted((s for found in SESSIONS_BY_JOB.values() for s in found),

@@ -90,13 +90,20 @@ class Commvault:
 
     def inventory(self):
         """Client computers named by recent jobs. Nothing else about the estate is known."""
-        clients = {}
+        clients, jobs = {}, {}
         for job in self.jobs():
             if job.workload:
                 clients[job.workload["id"]] = job.workload["name"]
+                jobs.setdefault(job.workload["id"], []).append(job.id)
+        # No documented endpoint for listing all clients or their recovery points has been verified,
+        # so this is what recent jobs show: never complete, and no recovery points.
+        protection = {"ok": True, "complete": False, "points_collected": False, "problems": [
+            "Commvault workloads are the client computers seen in recent jobs. Recovery points are not collected."],
+            "assets": [{"id": f"client:{key}", "name": name, "kind": "Client computer", "platform": "",
+                        "jobs": jobs[key]} for key, name in clients.items()]}
         return {"components": [{"id": f"client:{key}", "type": "client", "name": name, "status": "unknown",
                                 "raw_status": "Seen in recent jobs", "meta": {}, "links": []}
-                               for key, name in clients.items()], "problems": []}
+                               for key, name in clients.items()], "problems": [], "protection": protection}
 
     def _login(self):
         if self.token and time.monotonic() < self.expires:

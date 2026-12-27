@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-27 — Protection, recovery points, compliance and reporting
+
+- Protection Center, Recovery Points (read only) and Compliance screens; details in PROTECTION.md.
+- Veeam objects and restore points; Commvault clients from recent jobs; CSV machine import.
+- Objectives, violation history and protection incidents.
+- Report center with CSV, Excel and PDF exports, saved setups and scheduled email delivery.
+
 ## 2026-12-27 — BackupWrap Obsidian
 
 - New design system (DESIGN-SYSTEM.md) with dark, light and system themes and table density.

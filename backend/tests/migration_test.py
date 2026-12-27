@@ -37,7 +37,7 @@ try:
     with psycopg.connect(target, row_factory=dict_row, options="-c search_path=bw") as conn:
         count = lambda table: conn.execute(f"select count(*) as n from {table}").fetchone()["n"]
         assert [count(t) for t in ("org", "agent", "job", "job_event", "action_request", "server")] == [1, 1, 1, 1, 2, 1]
-        assert count("migration") == 2
+        assert count("migration") == 3
         statuses = {r["id"]: r["status"] for r in conn.execute("select id, status from action_request")}
         assert statuses == {"1": "unknown", "2": "unknown"}, statuses
         assert conn.execute("select ok from server").fetchone()["ok"] is True

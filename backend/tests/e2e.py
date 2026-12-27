@@ -176,6 +176,69 @@ check("component detail shows health history", component[0] == 200 and len(compo
 check("history records the runs", len(owner.call("/api/history")[1]["events"]) >= 7)
 status, report = owner.call("/api/reports/export.csv")
 check("CSV export works", status == 200 and "SQL servers" in report)
+
+
+def protection(points, complete=True):
+    machine = {"id": "vm-1", "name": "e2e-vm", "kind": "VMware VM", "jobs": [], "all_points": True, "points": points}
+    return {"veeam": {"ok": True, "components": [], "problems": [], "protection": {
+        "ok": True, "complete": complete, "points_collected": True, "problems": [], "assets": [machine]}}}
+
+
+def workloads(client=None):
+    return {a["name"]: a for a in (client or owner).call("/api/protection")[1]["assets"]}
+
+
+for window in owner.call("/api/incidents")[1]["windows"]:  # incidents are held back during maintenance
+    owner.call(f"/api/maintenance/{window['id']}", {}, "DELETE")
+old = {"id": "rp-old", "created": "2020-01-01T00:00:00Z", "type": "Full"}
+sync(inventory=protection([old]))
+overview = owner.call("/api/protection")[1]
+check("a discovered workload is listed", "e2e-vm" in workloads())
+check("objective templates exist and none is assigned", len(overview["objectives"]) == 4 and overview["rules"] == [])
+silver = next(o["id"] for o in overview["objectives"] if o["name"] == "Silver")
+check("an objective can be assigned",
+      owner.call("/api/objective-rules", {"scope": "default", "objective_id": silver}, "PUT")[0] == 200)
+machine = workloads()["e2e-vm"]
+check("an old recovery point breaches it", machine["state"] == "rpo_breached" and machine["breached_since"])
+check("the breach raises an incident", any(i["kind"] == "rpo_breach" for i in owner.call("/api/incidents")[1]["incidents"]))
+check("recovery points are listed", len(owner.call("/api/recovery-points")[1]["points"]) == 1)
+inventory_csv = "name,criticality,vendor\ne2e-missing,critical,veeam\ne2e-vm,high,\n"
+check("an import can be previewed without saving",
+      owner.call("/api/inventory/import", {"content": inventory_csv})[1]["count"] == 2 and "e2e-missing" not in workloads())
+owner.call("/api/inventory/import", {"content": inventory_csv, "preview": False})
+states = {a["name"] + ("" if a["agent_id"] else " (imported)"): a["state"]
+          for a in owner.call("/api/protection")[1]["assets"]}
+check("a machine no server holds is unprotected", states["e2e-missing (imported)"] == "unprotected")
+check("a namesake is not merged or called unprotected", states["e2e-vm (imported)"] == "unknown")
+sync(inventory=protection([old], complete=False))
+check("a partial read never confirms absence", workloads()["e2e-missing"]["state"] == "unknown")
+fresh_point = {"id": "rp-new", "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "type": "Increment"}
+sync(inventory=protection([fresh_point, old]))
+machine_id = next(a["id"] for a in owner.call("/api/protection")[1]["assets"] if a["agent_id"] and a["name"] == "e2e-vm")
+detail_reply = owner.call(f"/api/protection/assets/{machine_id}")[1]
+check("a new point ends the violation", detail_reply["violations"][0]["ended"] is not None)
+
+today = time.strftime("%Y-%m-%d", time.gmtime())
+asked = {"template": "protection", "first": today, "last": today}
+check("a report is built", owner.call("/api/report-center/preview", asked)[1]["total"] >= 3)
+for kind in ("csv", "xlsx", "pdf"):
+    status = owner.opener.open(urllib.request.Request(
+        BASE + f"/api/report-center/export?format={kind}", json.dumps(asked).encode(),
+        {"Content-Type": "application/json", "Origin": BASE})).status
+    check(f"{kind} export works", status == 200)
+check("compliance is calculated",
+      owner.call(f"/api/compliance?first={today}&last={today}&tz=Asia/Kolkata")[1]["summary"]["workloads"] >= 2)
+schedule = {"name": "e2e", "template": "executive", "frequency": "daily", "hour": 7, "timezone": "UTC",
+            "format": "pdf", "recipients": ["someone@elsewhere.test"]}
+check("a report cannot be scheduled to an outsider", owner.call("/api/report-center/schedules", schedule)[0] == 400)
+schedule["recipients"] = [f"owner-{RUN}@e2e.test"]
+check("a report can be scheduled to a member", owner.call("/api/report-center/schedules", schedule)[0] == 200)
+planned = owner.call("/api/report-center")[1]["schedules"][0]["id"]
+owner.call(f"/api/report-center/schedules/{planned}/send", {})
+owner.call(f"/api/report-center/schedules/{planned}/send", {})
+deliveries = owner.call("/api/report-center")[1]["deliveries"]
+check("a period is delivered once, and says why if it cannot be", len(deliveries) == 1 and deliveries[0]["status"] == "not_sent")
+
 check("alerts refuse internal addresses",
       owner.call("/api/alerts", {"url": "https://localhost/hook"}, "PUT")[0] == 422)
 
@@ -193,6 +256,17 @@ check("another customer cannot move the agent to a site",
 check("another customer's audit log is separate",
       not any("SQL" in e["target"] for e in other.call("/api/audit")[1]["events"]))
 check("another customer's CSV has none of the jobs", "SQL servers" not in other.call("/api/reports/export.csv")[1])
+check("another customer sees no workloads or recovery points",
+      other.call("/api/protection")[1]["assets"] == [] and other.call("/api/recovery-points")[1]["points"] == [])
+check("another customer cannot open or change a workload",
+      other.call(f"/api/protection/assets/{machine_id}")[0] == 404
+      and other.call(f"/api/protection/assets/{machine_id}", {"criticality": "low"}, "PUT")[0] == 404)
+check("another customer cannot use the objective",
+      other.call("/api/objective-rules", {"scope": "default", "objective_id": silver}, "PUT")[0] == 404)
+check("another customer's report is empty",
+      other.call("/api/report-center/preview", {**asked, "filters": {"asset": machine_id}})[1]["rows"] == [])
+check("another customer cannot touch the schedule",
+      other.call(f"/api/report-center/schedules/{planned}", {}, "DELETE")[0] == 404)
 check("another customer cannot remove the agent",
       other.call(f"/api/agents/{job['agent_id']}", {}, "DELETE")[0] == 404)
 
@@ -209,6 +283,11 @@ check("member cannot run actions", member.call("/api/actions", request)[0] == 40
 check("member cannot read the audit log or change thresholds",
       member.call("/api/audit")[0] == 403 and member.call("/api/storage/settings", {
           "warning_percent": 1, "critical_percent": 2, "forecast_days": 1, "escalate_hours": 1}, "PUT")[0] == 403)
+check("member can read protection but not change it",
+      member.call("/api/protection")[0] == 200
+      and member.call(f"/api/protection/assets/{machine_id}", {"criticality": "low"}, "PUT")[0] == 403
+      and member.call("/api/inventory/import", {"content": "name\nx"})[0] == 403
+      and member.call("/api/report-center/schedules", schedule)[0] == 403)
 
 setup = member.call("/api/auth/2fa/setup", {"password": PASSWORD})[1]
 check("two-factor turns on", member.call("/api/auth/2fa/enable", {"code": totp(setup["uri"])})[0] == 200)

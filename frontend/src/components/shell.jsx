@@ -1,4 +1,4 @@
-import { Activity, Bell, Building2, Check, ChevronsUpDown, Database, FileBarChart, History, LayoutDashboard, ListChecks, LogOut, MapPin, Monitor, Moon, Network, PanelLeft, Plug, Plus, ScrollText, Search, Server, Settings, Siren, Sun, Users, Zap } from "lucide-react";
+import { Activity, ArchiveRestore, BadgeCheck, Bell, Building2, Check, ChevronsUpDown, Database, FileBarChart, History, LayoutDashboard, ListChecks, LogOut, MapPin, Monitor, Moon, Network, PanelLeft, Plug, Plus, ScrollText, Search, Server, Settings, ShieldCheck, Siren, Sun, Users, Zap } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { api, useResource } from "../api";
@@ -9,6 +9,7 @@ import { Mark, Pill } from "./ui";
 /** Only screens that work are listed. */
 export const GROUPS = [
   ["Operations", [["", "Command Center", LayoutDashboard], ["jobs", "Job Center", ListChecks], ["live", "Live Activity", Activity], ["incidents", "Alerts & Incidents", Siren]]],
+  ["Protection", [["protection", "Protection Center", ShieldCheck], ["recovery", "Recovery Points", ArchiveRestore], ["compliance", "Compliance", BadgeCheck]]],
   ["Infrastructure", [["infrastructure", "Infrastructure Center", Network], ["storage", "Storage Intelligence", Database], ["servers", "Connected Servers", Server], ["agents", "Site Agents", Zap]]],
   ["Intelligence", [["reports", "Reports", FileBarChart], ["history", "Run History", History]]],
   ["Administration", [["team", "Users & Roles", Users], ["integrations", "Integrations", Plug], ["audit", "Audit Log", ScrollText, "admin"], ["settings", "Settings", Settings]]],

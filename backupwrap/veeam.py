@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from .common import Job, SourceError
 from .veeam_infra import infrastructure
+from .veeam_protection import protection
 
 PAGE_SIZE = 200
 SESSION_PAGES = 5  # newest first, so this bounds history without missing recent runs
@@ -188,7 +189,7 @@ class Veeam:
         return found
 
     def inventory(self):
-        return infrastructure(self)
+        return {**infrastructure(self), "protection": protection(self)}
 
     def jobs(self):
         items, skip = [], 0

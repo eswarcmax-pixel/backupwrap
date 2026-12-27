@@ -28,7 +28,7 @@ const Infrastructure = page(() => import("./pages/infrastructure"));
 const Storage = page(() => import("./pages/storage"));
 const Servers = page(() => import("./pages/servers"));
 const Agents = page(manage, "Agents");
-const Reports = page(manage, "Reports");
+const Reports = page(() => import("./pages/reports"));
 const History = page(manage, "History");
 const Team = page(manage, "Team");
 const Integrations = page(manage, "Integrations");
@@ -40,7 +40,11 @@ const TwoFactor = page(auth, "TwoFactor");
 const Onboarding = page(auth, "Onboarding");
 const Accept = page(auth, "Accept");
 
-const SCREENS = { jobs: Jobs, live: Live, incidents: Incidents, infrastructure: Infrastructure, storage: Storage, servers: Servers, agents: Agents,
+const Protection = page(() => import("./pages/protection"));
+const Recovery = page(() => import("./pages/recovery"));
+const Compliance = page(() => import("./pages/compliance"));
+
+const SCREENS = { protection: Protection, recovery: Recovery, compliance: Compliance, jobs: Jobs, live: Live, incidents: Incidents, infrastructure: Infrastructure, storage: Storage, servers: Servers, agents: Agents,
   reports: Reports, history: History, team: Team, integrations: Integrations, audit: Audit, settings: Settings };
 
 function AppLayout() {

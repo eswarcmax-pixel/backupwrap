@@ -8,6 +8,7 @@ import { bytes, Figures, Heading, View } from "../components/kit";
 import { useSite } from "../components/shell";
 import { Notice, Pill, STATE, when } from "../components/ui";
 
+const short = (ms) => (ms >= 1728e5 ? `${Math.floor(ms / 864e5)} d` : `${Math.floor(ms / 36e5)} h`);
 const TREND = ["success", "warning", "failed"];
 const RANK = { critical: 0, failed: 1, offline: 1, warning: 2, unknown: 3, stale: 3 };
 const day = (value) => new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -56,6 +57,7 @@ export default function Command() {
   const dashboard = useResource("/dashboard", 15);
   const infrastructure = useResource("/infrastructure", 60);
   const storage = useResource("/storage", 60);
+  const protection = useResource("/protection", 60);
   const { site, agents: allAgents } = useSite();
 
   return (
@@ -75,6 +77,10 @@ export default function Command() {
       const total = stores.reduce((n, r) => n + r.total_bytes, 0);
       const used = stores.reduce((n, r) => n + r.used_bytes, 0);
       const stale = jobs.length - fresh.length;
+      const measured = protection.data && (site ? protection.data.breakdowns.site.find((s) => s.name === site) : protection.data.summary);
+      const workloads = (protection.data?.assets ?? []).filter((a) => !a.linked_to && (!site || a.site === site));
+      const oldest = workloads.filter((a) => a.latest_point).map((a) => a.latest_point).sort()[0];
+      const share = (value) => (value == null ? "—" : `${value}%`);
       const percent = (a, b) => (b ? `${Math.floor((100 * a) / b)}%` : "—");
 
       const attention = [
@@ -82,7 +88,7 @@ export default function Command() {
         ...broken.map((b) => ({ key: b.agent + b.source, state: "offline", title: `${PRODUCTS[b.source].label} at ${b.agent} cannot be read`, detail: b.error, to: "/app/servers" })),
         ...fresh.filter((j) => ["failed", "warning", "unknown"].includes(j.state)).map((j) => ({ key: j.agent_id + j.source + j.job_id, state: j.state, title: j.name,
           detail: `${PRODUCTS[j.source].label} · ${j.agent} · last run ${ago(j.last_run)}${j.message ? ` · ${j.message}` : ""}`, to: `/app/jobs?open=${encodeURIComponent(`${j.agent_id}|${j.source}|${j.job_id}`)}` })),
-        ...incidents.filter((i) => !["agent_offline", "server_unreachable"].includes(i.kind)).map((i) => ({ key: i.id, state: i.severity, title: i.title, detail: `Incident opened ${ago(i.opened_at)}`, to: "/app/incidents" })),
+        ...incidents.filter((i) => !["agent_offline", "server_unreachable"].includes(i.kind)).map((i) => ({ key: i.id, state: i.severity, title: i.title, detail: `Incident opened ${ago(i.opened_at)}`, to: i.component_id?.startsWith("asset:") ? `/app/protection?open=${i.component_id.slice(6)}` : "/app/incidents" })),
       ].sort((a, b) => RANK[a.state] - RANK[b.state]);
       const active = jobs.filter((j) => (j.state === "running" && !j.stale) || inFlight(j));
 
@@ -100,6 +106,17 @@ export default function Command() {
             { label: "Storage used", value: percent(used, total), note: total ? `${bytes(used)} of ${bytes(total)}` : "capacity not reported" },
             { label: "Agents online", value: `${agents.filter((a) => a.online).length}/${agents.length}` },
           ]} />
+
+          {measured && (
+            <Figures items={[
+              { label: "Protection coverage", value: share(measured.coverage), note: <Link className="link" to="/app/protection">{measured.protected} of {measured.workloads} protected</Link> },
+              { label: "RPO compliance", value: share(measured.rpo_compliance), note: <Link className="link" to="/app/compliance">{measured.rpo_judged} judged</Link> },
+              { label: "Critical at risk", value: measured.critical_at_risk, tone: "bad", note: <Link className="link" to="/app/compliance">of {measured.critical} critical</Link> },
+              { label: "Confirmed unprotected", value: measured.unprotected, tone: "bad", note: <Link className="link" to="/app/protection">Protection Center</Link> },
+              { label: "Past RPO", value: measured.rpo_breached, tone: "bad", note: <Link className="link" to="/app/compliance">see workloads</Link> },
+              { label: "Oldest newest point", value: oldest ? short(Date.now() - new Date(oldest)) : "—", note: <Link className="link" to="/app/recovery">age, Recovery Points</Link> },
+            ]} />
+          )}
 
           <div className="grid gap-4 xl:grid-cols-3">
             <Panel title="Requires attention" hint="Most urgent first" className="xl:col-span-2" flush>
@@ -149,7 +166,6 @@ export default function Command() {
                   })}
                 </tbody>
               </table>
-              <p className="muted border-t border-line px-4 py-2 text-xs">Unprotected workloads and recovery point targets are not measured: BackupWrap does not collect them yet.</p>
             </Panel>
           </div>
           {data.agents.length > 0 && <p className="muted text-xs">Last agent contact: {when(data.agents.map((a) => a.last_seen).filter(Boolean).sort().at(-1))}</p>}
