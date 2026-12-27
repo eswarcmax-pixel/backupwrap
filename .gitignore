@@ -1,0 +1,11 @@
+config.json
+audit.log
+__pycache__/
+agent.json
+.env
+node_modules/
+frontend/dist/
+DEMO-LOGIN.md
+backup-old-apps.zip
+ecommerce/
+.claude/

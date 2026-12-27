@@ -1,0 +1,18 @@
+{
+  "veeam": {
+    "url": "https://veeam-server.example.local:9419",
+    "username": "DOMAIN\\backup-viewer",
+    "password_env": "VEEAM_PASSWORD",
+    "api_version": "1.3-rev1",
+    "allow_actions": false,
+    "verify_tls": true
+  },
+  "commvault": {
+    "url": "https://commvault-web.example.local/webconsole/api",
+    "username": "backup-viewer",
+    "password_env": "COMMVAULT_PASSWORD",
+    "lookback_hours": 168,
+    "allow_actions": false,
+    "verify_tls": true
+  }
+}

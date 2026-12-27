@@ -1,0 +1,47 @@
+"""Slack and Microsoft Teams webhooks."""
+
+import json
+import re
+import urllib.request
+from urllib.parse import urlparse
+
+from . import db
+
+# Only known chat services, so the server cannot be pointed at internal addresses.
+ALLOWED = [r"hooks\.slack\.com", r".+\.webhook\.office\.com", r".+\.logic\.azure\.com"]
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def valid_webhook(url):
+    parts = urlparse(url)
+    return parts.scheme == "https" and any(re.fullmatch(p, parts.hostname or "") for p in ALLOWED)
+
+
+def post_webhook(url, message):
+    if not valid_webhook(url):
+        return False
+    request = urllib.request.Request(url, json.dumps({"text": message}).encode(),
+                                     {"Content-Type": "application/json"})
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=5):
+            return True
+    except (OSError, ValueError):
+        return False  # an alert failure must never break the agent's sync
+
+
+def send_alerts(org_id, agent_name, changes):
+    setting = db.one("select * from alert_setting where org_id = %s", org_id)
+    if not setting:
+        return
+    wanted = [c for c in changes if (c["state"] == "failed" and setting["on_failed"])
+              or (c["state"] == "warning" and setting["on_warning"])]
+    if not wanted:
+        return
+    lines = [f"• {c['state'].upper()} {c['source']}: {c['name']}" for c in wanted[:20]]
+    if len(wanted) > 20:
+        lines.append(f"…and {len(wanted) - 20} more")
+    post_webhook(setting["webhook_url"], f"Backup alert from {agent_name}\n" + "\n".join(lines))

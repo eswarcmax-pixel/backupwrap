@@ -1,0 +1,16 @@
+{
+  "veeam": {
+    "url": "https://veeam:9419",
+    "username": "backup-operator",
+    "password_env": "VEEAM_PASSWORD",
+    "allow_actions": true,
+    "ca_file": "/certs/veeam.pem"
+  },
+  "commvault": {
+    "url": "https://commvault:8443/webconsole/api",
+    "username": "backup-operator",
+    "password_env": "COMMVAULT_PASSWORD",
+    "allow_actions": true,
+    "ca_file": "/certs/commvault.pem"
+  }
+}

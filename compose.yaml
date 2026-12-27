@@ -1,0 +1,88 @@
+# The app is published on this computer only (127.0.0.1).
+name: backupwrap
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: backupwrap
+      POSTGRES_DB: backupwrap
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "backupwrap"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    environment:
+      DATABASE_URL: postgresql://backupwrap:${POSTGRES_PASSWORD}@db:5432/backupwrap
+      APP_URL: http://localhost:3100
+    ports: ["127.0.0.1:3100:3000"]
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:3000/api/health')"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
+  # Stand-in for a Veeam server (simulators/server.py): made-up jobs, not the vendor's software.
+  veeam:
+    build: ./simulators
+    image: backupwrap-simulator
+    profiles: [agent]
+    environment:
+      VENDOR: veeam
+      PASSWORD: simulator-only
+    volumes: ["certs:/certs"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import ssl,urllib.request;urllib.request.urlopen('https://localhost:9419/health',context=ssl._create_unverified_context())"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Stand-in for a Commvault server (simulators/server.py): made-up jobs, not the vendor's software.
+  commvault:
+    build: ./simulators
+    image: backupwrap-simulator
+    profiles: [agent]
+    environment:
+      VENDOR: commvault
+      PASSWORD: simulator-only
+    volumes: ["certs:/certs"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import ssl,urllib.request;urllib.request.urlopen('https://localhost:8443/health',context=ssl._create_unverified_context())"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # The site agent, reading the two simulators. Pair it first (see README).
+  agent:
+    build: .
+    image: backupwrap-python
+    profiles: [agent]
+    # Shares the web app's network, so plain http://localhost:3000 never leaves these two containers.
+    network_mode: "service:web"
+    environment:
+      VEEAM_PASSWORD: simulator-only
+      COMMVAULT_PASSWORD: simulator-only
+    volumes:
+      - agent:/state
+      - certs:/certs:ro
+      - ./simulators/agent-config.json:/app/config.json:ro
+    command: ["backupwrap.agent", "run", "--actions", "--interval", "15", "--config", "/app/config.json", "--state", "/state/agent.json"]
+    depends_on:
+      web: {condition: service_started}
+      veeam: {condition: service_healthy}
+      commvault: {condition: service_healthy}
+    restart: unless-stopped
+
+volumes:
+  db:
+  agent:
+  certs:
