@@ -27,7 +27,8 @@ os.environ.setdefault("PASSWORD", "test-only")
 simulator = load("simulator", "simulators/server.py")
 catalog = load("build_catalog", "scripts/build_catalog.py")
 CHANGES = {"POST /Login", "POST /Subclient/{subclientId}/action/backup", "POST /Job/{jobId}/action/kill",
-           "POST /Backupset/{backupsetId}/action/backup", "POST /Subclient", "POST /Backupset"}  # see test_commvault_admin
+           "POST /Backupset/{backupsetId}/action/backup", "POST /Subclient", "POST /Backupset",
+           "POST /Subclient/{subclientId}"}  # see test_commvault_admin
 
 
 class Recording:

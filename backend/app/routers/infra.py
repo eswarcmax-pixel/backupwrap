@@ -62,6 +62,7 @@ class Operation(BaseModel):
     power_on: bool = False
     paths: list[str] = Field(default=[], max_length=100)  # a new subclient's content
     policy: str = Field(default="", max_length=200)
+    plan: str = Field(default="", max_length=200)
     reason: str = Field(default="", max_length=200)
 
 
@@ -127,7 +128,10 @@ def operations(agent_id: str, source: str, component_id: str, t=Depends(tenant))
     policies = [r["name"] for r in db.all_rows(
         "select name from component where org_id = %s and agent_id = %s and source = %s and type = 'storagepolicy' "
         "and present order by lower(name)", org, agent_id, source)] if "cv_create_subclient" in offered else []
-    return {"offered": offered, "reason": reason, "jobs": jobs, "history": history, "policies": policies,
+    plans = [r["name"] for r in db.all_rows(
+        "select name from component where org_id = %s and agent_id = %s and source = %s and type = 'plan' "
+        "and present order by lower(name)", org, agent_id, source)] if "cv_assign_plan" in offered else []
+    return {"offered": offered, "reason": reason, "jobs": jobs, "history": history, "policies": policies, "plans": plans,
             "approval": [name for name in offered if name in component_ops.DISRUPTIVE]}
 
 
@@ -139,8 +143,10 @@ def request_operation(t, body):
     name = body["operation"]
     if name not in offered:
         raise HTTPException(409, "That operation is not available for this component now.")
-    if name in commvault_admin.CREATES:
-        if not body["name"].strip():
+    if name == "cv_assign_plan" and not body["plan"]:
+        raise HTTPException(400, "Choose a plan.")
+    if name in commvault_admin.CONFIGURES:
+        if name in commvault_admin.CREATES and not body["name"].strip():
             raise HTTPException(400, "Give it a name.")
         if name == "cv_create_subclient" and (not body["paths"] or not body["policy"]):
             raise HTTPException(400, "A subclient needs content and a storage policy.")
@@ -174,11 +180,14 @@ def request_operation(t, body):
             "(%s, %s, %s, %s, %s, %s, %s, %s, 'queued', now() + interval '5 minutes', %s, %s, %s, %s, %s)",
             (action_id, org, *key, found["name"], name, email, t["kind"], t["user"]["id"], t.get("approved_by", ""),
              Jsonb({k: v for k, v in t["context"].items() if k in ("context.network", "context.mfa")}),
-             Jsonb({**{k: body[k] for k in ("name", "scan", "power_on", "reason", "paths", "policy")},
+             Jsonb({**{k: body[k] for k in ("name", "scan", "power_on", "reason", "paths", "policy", "plan")},
                     # names come from what was read, never from the request
                     **({"target": found["meta"]} if name in commvault_admin.CREATES else {})})))
         record(conn, action_id, "requested", f"Requested by {email}.")
         record(conn, action_id, "queued", "Waiting to be sent to the backup server.")
+        if body.get("request_id"):  # from an onboarding draft, which now shows this operation's outcome
+            conn.execute("update onboarding_request set submitted = true, action_id = %s, updated_at = now() "
+                         "where id = %s and org_id = %s", (action_id, body["request_id"], org))
     audit(org, email, f"operation.{name}", found["name"], "ok", "queued")
     return f"Operation on “{found['name']}” queued."
 

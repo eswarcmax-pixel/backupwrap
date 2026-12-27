@@ -410,7 +410,7 @@ CV_CLIENTS = {int(sub) - 90: (name, app) for sub, (name, app, _) in SUBCLIENTS.i
 CV_SUBCLIENTS = {int(sub): (int(sub) - 90, name, app) for sub, (name, app, _) in SUBCLIENTS.items()}
 
 
-CV_MADE = {"backupsets": [], "subclients": []}  # what has been created, forgotten on restart
+CV_MADE = {"backupsets": [], "subclients": [], "plans": {}}  # what has been created, forgotten on restart
 
 
 def commvault_read(method, path, query):
@@ -482,7 +482,8 @@ def commvault_read(method, path, query):
     if made:
         return {"subClientProperties": [{"commonProperties": {"enableBackup": True}, "content": made["content"]}]}
     if len(parts) == 2 and parts[0] == "Subclient":
-        return {"subClientProperties": [{
+        plan = CV_MADE["plans"].get(parts[1])
+        return {"subClientProperties": [{**({"planEntity": {"planName": plan}} if plan else {}),
             "commonProperties": {"enableBackup": True, "numberOfBackupStreams": 2,
                                  "storageDevice": {"dataBackupStoragePolicy": {"storagePolicyId": 9}}},
             "content": [{"path": "/data"}, {"excludePath": "/data/tmp"}]}]}
@@ -686,6 +687,10 @@ class Handler(BaseHTTPRequestHandler):
                                           "entity": {"subclientId": number, "subclientName": entity["subclientName"],
                                                      "appName": entity["appName"], "backupsetId": into["backupsetId"]}})
             return self.reply(200, {"response": {"errorCode": 0}})
+        if method == "POST" and len(parts) == 2 and parts[0] == "Subclient":
+            change = json.loads(raw)["subClientProperties"]
+            CV_MADE["plans"][parts[1]] = (change.get("planEntity") or {}).get("planName")
+            return self.reply(200, {"response": [{"errorCode": 0}]})
         if method == "POST" and len(parts) == 4 and parts[2] == "action":
             commvault_jobs()
             kind, key, action = parts[0], parts[1], parts[3]

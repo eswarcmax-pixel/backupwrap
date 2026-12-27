@@ -1,7 +1,7 @@
 """Requests to protect workloads: drafts, templates, submission through the ordinary operation queue.
 
-Only VMware backup jobs on Veeam can be created. Commvault protection is configured through Plans and subclients
-whose request formats have not been verified, so there is nothing to send for it.
+On Veeam a VMware backup job can be created. On Commvault a new subclient can be added to a backup set, or a plan
+assigned to an existing subclient; both go through the component operation, with its approval and read-back.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,6 +16,7 @@ from ..deps import tenant
 from ..iam import access, approvals
 from ..operations import OPEN, expire, record
 from ..security import new_id
+from .infra import request_operation
 
 router = APIRouter(prefix="/api")
 
@@ -40,6 +41,12 @@ class Settings(BaseModel):
     time: str = Field(default="22:00", max_length=5)
     days: str = Field(default="Everyday", max_length=20)
     retries: int = 3
+    # Commvault: a new subclient in a backup set, or a plan for an existing one
+    backupset: str = Field(default="", max_length=200)
+    subclient: str = Field(default="", max_length=200)
+    paths: list[str] = Field(default=[], max_length=100)
+    policy: str = Field(default="", max_length=200)
+    plan: str = Field(default="", max_length=200)
 
 
 class Request(BaseModel):
@@ -60,10 +67,8 @@ def servers(org):
         "from connection c join agent a on a.id = c.data_agent_id left join server s on s.agent_id = c.data_agent_id "
         "and s.source = c.vendor where c.org_id = %s order by lower(c.name)", org)
     for row in rows:
-        create = (row.pop("capabilities") or {}).get("create") or {}
+        create = (row.pop("capabilities") or {}).get("create" if row["vendor"] == "veeam" else "cv_create_subclient") or {}
         row["reason"] = (
-            "BackupWrap cannot create Commvault protection: the request formats have not been verified. Use Command "
-            "Center." if row["vendor"] != "veeam" else
             "Not validated on a real server yet, so nothing is sent." if create.get("status") != "available" else
             "The connection is read-only." if row["access_mode"] != "operations" else
             "Configuration changes are not allowed on this connection." if not row["allow_configuration"] else
@@ -91,7 +96,10 @@ def overview(t=Depends(tenant)):
         "left join action_request a on a.id = r.action_id where r.org_id = %s order by r.updated_at desc limit 200", org)
     templates = db.all_rows("select distinct on (name) name, version, settings, saved_by, saved_at from "
                             "onboarding_template where org_id = %s order by name, version desc", org)
-    return {"servers": mine, "repositories": repositories, "objects": objects, "requests": requests,
+    commvault = db.all_rows(
+        "select agent_id, component_id, type, name, meta from component where org_id = %s and source = 'commvault' "
+        "and present and type in ('backupset', 'subclient', 'plan', 'storagepolicy') order by lower(name) limit 5000", org)
+    return {"commvault": commvault, "servers": mine, "repositories": repositories, "objects": objects, "requests": requests,
             "templates": templates,
             # a name not found among backups is a candidate to check, not proof that it is unprotected
             "candidates": [o for o in objects if o["type"] == "VirtualMachine"
@@ -149,6 +157,15 @@ def submit(t, request_id, approved_settings=None):
     if server["reason"]:
         raise HTTPException(409, server["reason"])
     agent = server["data_agent_id"]
+    if server["vendor"] == "commvault":
+        existing = settings.get("subclient")
+        request_operation(t, {
+            "agent_id": agent, "source": "commvault", "component_id": existing or settings.get("backupset") or "",
+            "operation": "cv_assign_plan" if existing else "cv_create_subclient",
+            "name": "" if existing else settings["name"], "paths": [] if existing else settings["paths"],
+            "policy": "" if existing else settings["policy"], "plan": settings["plan"] if existing else "",
+            "scan": False, "power_on": False, "reason": "Onboarding", "request_id": request_id})
+        return settings["name"] or existing
     try:
         name = veeam_jobs.spec(settings)["name"]
     except ValueError as err:
@@ -193,7 +210,7 @@ def submit(t, request_id, approved_settings=None):
 
 @router.post("/onboarding/requests/{request_id}/submit")
 def submit_request(request_id: str, t=Depends(tenant)):
-    return {"message": f"Creation of “{submit(t, request_id)}” queued."}
+    return {"message": f"The request for “{submit(t, request_id)}” is queued."}
 
 
 @approvals.handler("onboarding")

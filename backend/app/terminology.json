@@ -978,6 +978,32 @@
    "context": "Instance",
    "permission": "jobs.create",
    "risk": "Changes configuration"
+  },
+  "cv_assign_plan": {
+   "unified": "Assign plan",
+   "veeam": null,
+   "commvault": {
+    "label": "Assign plan",
+    "effect": "The subclient takes its content, schedule and retention from the plan, replacing its own.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Subclient",
+   "permission": "jobs.edit",
+   "risk": "Changes configuration"
+  },
+  "cv_remove_plan": {
+   "unified": "Remove plan",
+   "veeam": null,
+   "commvault": {
+    "label": "Remove plan",
+    "effect": "The subclient no longer follows its plan.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Subclient",
+   "permission": "jobs.edit",
+   "risk": "Changes configuration"
   }
  },
  "components": {

@@ -13,13 +13,15 @@ from .veeam_admin import CONFIRMED, NOT_CONFIRMED
 LEVELS = {"cv_backup_incremental": "Incremental", "cv_backup_full": "Full", "cv_backup_differential": "Differential",
           "cv_backup_synthetic_full": "Synthetic_Full", "cv_backup_log": "Transaction_Log"}
 OPERATIONS = {**{name: "subclient" for name in LEVELS}, "cv_backupset_backup": "backupset",
-              "cv_create_subclient": "backupset", "cv_create_backupset": "instance"}
+              "cv_create_subclient": "backupset", "cv_create_backupset": "instance",
+              "cv_assign_plan": "subclient", "cv_remove_plan": "subclient"}
 CREATES = ("cv_create_subclient", "cv_create_backupset")
-DISRUPTIVE = CREATES  # a second person: they change what is configured
-PERMISSION = {name: "jobs.create" if name in CREATES else
+CONFIGURES = (*CREATES, "cv_assign_plan", "cv_remove_plan")
+DISRUPTIVE = CONFIGURES  # a second person: they change what is configured
+PERMISSION = {name: "jobs.create" if name in CREATES else "jobs.edit" if name in CONFIGURES else
               "jobs.full" if name in ("cv_backup_full", "cv_backup_synthetic_full") else "jobs.start"
               for name in OPERATIONS}
-MODE = {name: "allow_configuration" if name in CREATES else None for name in OPERATIONS}  # None: operations access
+MODE = {name: "allow_configuration" if name in CONFIGURES else None for name in OPERATIONS}  # None: operations access
 DATABASES = ("sql", "oracle", "sap", "postgres", "mysql", "db2", "informix", "sybase")
 
 
@@ -109,6 +111,20 @@ def _create_subclient(source, target, name, paths, policy):
     return f"{CONFIRMED}: the subclient {name} is listed with the approved content"
 
 
+def _plan(source, key, plan):
+    """Assign a plan to a subclient, or with no plan remove it, as the SDK's plan setter does; then read it back."""
+    path = f"/Subclient/{urllib.parse.quote(key, safe='')}"
+    change = {"planEntity": {"planName": plan}, "useContentFromPlan": True} if plan else {"removePlanAssociation": True}
+    _accepted(source._call("POST", path, json_body={"subClientProperties": change}))
+    read = source._call("GET", path).get("subClientProperties")
+    if not read:
+        return f"{NOT_CONFIRMED}: Commvault accepted the request, but the subclient could not be read back"
+    now = (read[0].get("planEntity") or {}).get("planName") or ""
+    if now != plan:
+        return f"{NOT_CONFIRMED}: the subclient shows {'plan ' + now if now else 'no plan'}. Check it in Commvault"
+    return f"{CONFIRMED}: the subclient shows {'plan ' + plan if plan else 'no plan'}"
+
+
 def operate(source, component_id, operation, request=None):
     kind, _, key = component_id.partition(":")
     if OPERATIONS.get(operation) != kind or not key:
@@ -119,6 +135,11 @@ def operate(source, component_id, operation, request=None):
     if operation == "cv_backupset_backup":
         return _backup(source, f"/Backupset/{quoted}/action/backup")
     request = request or {}
+    if operation in ("cv_assign_plan", "cv_remove_plan"):
+        plan = "" if operation == "cv_remove_plan" else str(request.get("plan") or "").strip()
+        if operation == "cv_assign_plan" and not plan:
+            raise SourceError("choose a plan")
+        return _plan(source, key, plan)
     target, name = request.get("target") or {}, str(request.get("name") or "").strip()
     if not name or len(name) > 80:
         raise SourceError("a name is needed")

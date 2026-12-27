@@ -347,6 +347,15 @@ if settings["operations"]:
               paths=["/e2e"], policy="Gold") == 409)
         check("and cannot be asked for without content", bs and ask(bs, "cv_create_subclient", name="e2e") == 400)
 
+        draft = {"connection_id": link["id"], "settings": {"name": "e2e-sc", "backupset": bs["component_id"],
+                                                           "paths": ["/e2e"], "policy": "Gold"}}
+        status, saved = owner.call("/api/onboarding/requests", draft)
+        check("a Commvault onboarding draft is saved", status == 200)
+        check("submitting it asks for approval and sends nothing",
+              owner.call(f"/api/onboarding/requests/{saved.get('id')}/submit", {})[0] == 409
+              and any(r["id"] == saved.get("id") and not r["submitted"]
+                      for r in owner.call("/api/onboarding")[1]["requests"]))
+
         run = owner.call(f"/api/dr/plans/{made}/runs", {})[1]["id"]
         step = lambda n, **body: owner.call(f"/api/dr/runs/{run}/steps/{n}", body)[0]
         check("only one run of a plan is open", owner.call(f"/api/dr/plans/{made}/runs", {})[0] == 409)

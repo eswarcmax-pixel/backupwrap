@@ -130,6 +130,66 @@ function Wizard({ data, initial, onDone }) {
   );
 }
 
+/** Commvault: a new subclient with a storage policy, or a plan for a subclient that exists. */
+function CommvaultProtect({ data, initial, onDone }) {
+  const { toast, confirm } = useUi();
+  const [connection, setConnection] = useState(initial.connection_id);
+  const [form, setForm] = useState({ ...EMPTY, backupset: "", subclient: "", paths: [], policy: "", plan: "", ...initial.settings });
+  const [busy, setBusy] = useState(false);
+  const [text, setText] = useState((initial.settings.paths ?? []).join("\n"));
+  const set = (change) => setForm((f) => ({ ...f, ...change }));
+  const server = data.servers.find((s) => s.id === connection);
+  const mine = (type) => data.commvault.filter((c) => c.type === type && c.agent_id === server?.data_agent_id);
+  const [fresh, setFresh] = useState(!initial.settings.subclient);
+  const paths = text.split("\n").map((p) => p.trim()).filter(Boolean);
+  const settings = fresh ? { ...form, subclient: "", plan: "", paths } : { ...form, backupset: "", policy: "", name: "", paths: [] };
+  const missing = [!server && "a server", ...(fresh
+    ? [!form.backupset && "a backup set", !form.name.trim() && "a subclient name", !paths.length && "content", !form.policy && "a storage policy"]
+    : [!form.subclient && "a subclient", !form.plan && "a plan"])].filter(Boolean);
+  const chosen = data.commvault.find((c) => c.component_id === (fresh ? form.backupset : form.subclient) && c.agent_id === server?.data_agent_id);
+
+  async function send(submit) {
+    if (submit && !await confirm({ title: fresh ? `Add subclient “${form.name}”?` : `Assign ${form.plan} to ${chosen?.name}?`, action: "Request",
+      body: fresh ? `In ${chosen?.name}. Content: ${paths.join(", ")}. Storage policy: ${form.policy}.` : "The subclient takes its content, schedule and retention from the plan, replacing its own." })) return;
+    setBusy(true);
+    try {
+      const { id } = await api("/onboarding/requests", { connection_id: connection, settings });
+      if (initial.id) await api(`/onboarding/requests/${initial.id}`, undefined, "DELETE");
+      toast(submit ? (await api(`/onboarding/requests/${id}/submit`, {})).message : "Draft saved.", "success");
+      onDone(submit ? "history" : "drafts");
+    } catch (e) { toast(e.message, "error"); if (submit) onDone("drafts"); }
+    finally { setBusy(false); }
+  }
+
+  const select = (label, value, change, options, empty) => (
+    <Field label={label}><select className="input mt-1" value={value} onChange={(e) => change(e.target.value)}>
+      <option value="">{empty}</option>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select></Field>
+  );
+  return (
+    <section className="panel max-w-2xl space-y-4 p-4">
+      {select("CommCell connection", connection, (v) => { setConnection(v); set({ backupset: "", subclient: "", plan: "", policy: "" }); }, data.servers.filter((s) => s.vendor === "commvault").map((s) => [s.id, s.name]), "Choose a server")}
+      {server?.reason && <Notice>{server.reason}</Notice>}
+      <div className="flex gap-4"><label className="flex gap-2"><input type="radio" checked={fresh} onChange={() => setFresh(true)} />New subclient</label><label className="flex gap-2"><input type="radio" checked={!fresh} onChange={() => setFresh(false)} />Plan for an existing subclient</label></div>
+      {fresh ? <>
+        {select("Client, agent and backup set", form.backupset, (v) => set({ backupset: v }), mine("backupset").map((c) => [c.component_id, c.name]), "Choose a backup set")}
+        <Field label="Subclient name"><input className="input mt-1" maxLength={60} value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>
+        <Field label="Content, one path per line" hint="Exclusions and filters are not set here; use Command Center."><textarea className="input mt-1" rows={3} value={text} onChange={(e) => setText(e.target.value)} /></Field>
+        {select("Storage policy", form.policy, (v) => set({ policy: v }), mine("storagepolicy").map((c) => [c.name, c.name]), "Choose a storage policy")}
+      </> : <>
+        {select("Subclient", form.subclient, (v) => set({ subclient: v }), mine("subclient").map((c) => [c.component_id, c.name]), "Choose a subclient")}
+        {select("Plan", form.plan, (v) => set({ plan: v }), mine("plan").map((c) => [c.name, c.name]), "Choose a plan")}
+      </>}
+      {missing.length > 0 && <Notice>Still needed: {missing.join(", ")}.</Notice>}
+      <div className="flex flex-wrap gap-2">
+        <button className="btn btn-primary" disabled={busy || missing.length > 0 || !!server?.reason} onClick={() => send(true)}>Submit for approval</button>
+        <button className="btn" disabled={busy || !server} onClick={() => send(false)}>Save draft</button>
+        <button className="btn" onClick={() => onDone("new")}>Cancel</button>
+      </div>
+    </section>
+  );
+}
+
 const Table = ({ head, rows, empty }) => !rows.length ? <p className="panel muted p-4">{empty}</p> : (
   <div className="panel overflow-x-auto"><table className="table"><thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows}</tbody></table></div>
 );
@@ -158,14 +218,16 @@ export default function Onboarding() {
         <div className="space-y-4">
           <Heading title={PAGES.onboarding} note="Protect workloads with a new backup job. Approval rules apply before anything is sent." />
           <Tabs value={tab} onChange={go} tabs={[["new", "New job"], ["candidates", "Without a known backup", data.candidates.length], ["templates", "Templates", data.templates.length], ["drafts", "Drafts", drafts.length], ["history", "History", sent.length]]} />
-          {tab === "new" && (wizard ? <Wizard key={wizard.key} data={data} initial={wizard} onDone={go} /> : (
+          {tab === "new" && (wizard ? (data.servers.find((s) => s.id === wizard.connection_id)?.vendor === "commvault" || wizard.commvault
+            ? <CommvaultProtect key={wizard.key} data={data} initial={wizard} onDone={go} /> : <Wizard key={wizard.key} data={data} initial={wizard} onDone={go} />) : (
             <div className="space-y-3">
               <div className="panel space-y-3 p-4">
-                <button className="btn btn-primary" onClick={() => start(fallback)}>Start a new backup job</button>
-                <ul className="space-y-1 text-[13px]">{data.servers.map((s) => <li key={s.id} className="flex flex-wrap gap-2"><Pill state={s.reason ? "idle" : "success"} label={s.reason ? "Not available" : "Ready"} /><strong>{s.name}</strong><span className="muted">{s.reason || "New VMware backup jobs can be created."}</span></li>)}</ul>
+                <div className="flex flex-wrap gap-2"><button className="btn btn-primary" onClick={() => start(fallback)}>Start a new Veeam backup job</button>
+                  <button className="btn" onClick={() => { setWizard({ connection_id: "", settings: {}, commvault: true, key: Math.random() }); setParams({ tab: "new" }, { replace: true }); }}>Protect with Commvault</button></div>
+                <ul className="space-y-1 text-[13px]">{data.servers.map((s) => <li key={s.id} className="flex flex-wrap gap-2"><Pill state={s.reason ? "idle" : "success"} label={s.reason ? "Not available" : "Ready"} /><strong>{s.name}</strong><span className="muted">{s.reason || (s.vendor === "veeam" ? "New VMware backup jobs can be created." : "Subclients can be added and plans assigned.")}</span></li>)}</ul>
                 {!data.servers.length && <p className="muted">No server is connected in BackupWrap. Servers read by a collector from its own file cannot take new jobs. <Link className="link" to="/app/servers">{PAGES.servers}</Link></p>}
               </div>
-              <p className="muted text-xs">Adding a workload to an existing job, assigning a Plan and importing are not built. Use the vendor console for those, and for approvals see <Link className="link" to="/app/approvals">Approval Requests</Link>.</p>
+              <p className="muted text-xs">Adding a workload to an existing Veeam job and importing are not built. Use the vendor console for those, and for approvals see <Link className="link" to="/app/approvals">Approval Requests</Link>.</p>
             </div>
           ))}
           {tab === "candidates" && <>
@@ -179,10 +241,10 @@ export default function Onboarding() {
             rows={data.templates.map((t) => <tr key={t.name}><td className="font-medium">{t.name}</td><td>{t.version}</td><td className="muted">{t.saved_by}</td><td className="muted">{when(t.saved_at)}</td>
               <td className="text-right"><button className="btn btn-sm" onClick={() => start(fallback, t.settings)}>Use</button></td></tr>)} />}
           {tab === "drafts" && <Table empty="No drafts." head={["Job name", "Server", "Saved by", "Changed", ""]}
-            rows={drafts.map((r) => <tr key={r.id}><td className="font-medium">{r.settings.name || "Unnamed"}</td><td>{r.server}</td><td className="muted">{r.created_by}</td><td className="muted">{when(r.updated_at)}</td>
+            rows={drafts.map((r) => <tr key={r.id}><td className="font-medium">{r.settings.name || r.settings.plan || "Unnamed"}</td><td>{r.server}</td><td className="muted">{r.created_by}</td><td className="muted">{when(r.updated_at)}</td>
               <td className="space-x-2 text-right"><button className="btn btn-sm" onClick={() => start(r.connection_id, r.settings, r.id)}>Continue</button><button className="btn btn-sm" onClick={() => remove(r.id)}>Delete</button></td></tr>)} />}
           {tab === "history" && <Table empty="Nothing has been submitted." head={["Job name", "Server", "Submitted by", "Result", "Detail"]}
-            rows={sent.map((r) => <tr key={r.id}><td className="font-medium">{r.settings.name}</td><td>{r.server}</td><td className="muted">{r.created_by}</td><td><Pill state={outcome(r)[0]} label={outcome(r)[1]} /></td><td className="muted">{r.detail}</td></tr>)} />}
+            rows={sent.map((r) => <tr key={r.id}><td className="font-medium">{r.settings.name || r.settings.plan}</td><td>{r.server}</td><td className="muted">{r.created_by}</td><td><Pill state={outcome(r)[0]} label={outcome(r)[1]} /></td><td className="muted">{r.detail}</td></tr>)} />}
         </div>
       );
     }}</View>

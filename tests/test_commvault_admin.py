@@ -76,6 +76,26 @@ class CommvaultOperations(unittest.TestCase):
                          {"clientName": "fs01", "appName": "File System", "instanceName": "default",
                           "backupsetName": "weekly"})
 
+    def test_a_plan_is_sent_as_the_sdk_sends_it_and_read_back(self):
+        class Planned(Fake):
+            def _call(self, method, path, query=None, json_body=None, headers=None):
+                if method == "POST":
+                    server.CV_MADE["plans"]["102"] = (json_body["subClientProperties"].get("planEntity") or {}).get("planName")
+                return super()._call(method, path, query, json_body, headers)
+
+        fake = Planned()
+        said = commvault_admin.operate(fake, "subclient:102", "cv_assign_plan", {"plan": "Server plan"})
+        self.assertTrue(said.startswith(component_ops.CONFIRMED), said)
+        self.assertEqual(fake.sent[0][3], {"subClientProperties": {"planEntity": {"planName": "Server plan"},
+                                                                   "useContentFromPlan": True}})
+        fake = Planned()
+        self.assertTrue(commvault_admin.operate(fake, "subclient:102", "cv_remove_plan").startswith(component_ops.CONFIRMED))
+        self.assertEqual(fake.sent[0][3], {"subClientProperties": {"removePlanAssociation": True}})
+        said = commvault_admin.operate(Fake(), "subclient:102", "cv_assign_plan", {"plan": "Server plan"})
+        self.assertTrue(said.startswith("Not confirmed"), said)  # accepted, but the plan is not there
+        for name in ("cv_assign_plan", "cv_remove_plan"):
+            self.assertIn(name, component_ops.DISRUPTIVE)
+
     def test_what_was_not_read_is_never_guessed(self):
         fake = Fake()
         with self.assertRaises(SourceError):

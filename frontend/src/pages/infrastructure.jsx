@@ -54,13 +54,13 @@ function Operations({ agent_id, source, component_id, name }) {
     e.preventDefault();
     const paths = form.paths.split("\n").map((p) => p.trim()).filter(Boolean);
     const { label } = actionFor(form.operation, [source]);
-    const what = form.operation === "cv_create_subclient" ? `Content: ${paths.join(", ")}. Storage policy: ${form.policy}.` : `In ${name}.`;
-    if (!await confirm({ title: `${label}: ${form.name}?`, body: `${what} A second person approves it.`, action: "Request" })) return;
-    try { toast((await api("/infrastructure/operations", { agent_id, source, component_id, operation: form.operation, name: form.name, paths, policy: form.policy })).message, "success"); setForm(null); resource.reload(); }
+    const what = form.operation === "cv_assign_plan" ? `${actionFor(form.operation, [source]).effect} Plan: ${form.plan}.` : form.operation === "cv_create_subclient" ? `Content: ${paths.join(", ")}. Storage policy: ${form.policy}.` : `In ${name}.`;
+    if (!await confirm({ title: `${label}: ${form.name || name}?`, body: `${what} A second person approves it.`, action: "Request" })) return;
+    try { toast((await api("/infrastructure/operations", { agent_id, source, component_id, operation: form.operation, name: form.name, paths, policy: form.policy, plan: form.plan })).message, "success"); setForm(null); resource.reload(); }
     catch (err) { toast(err.message, "error"); }
   }
   async function run(operation) {
-    if (operation.startsWith("cv_create")) return setForm({ operation, name: "", paths: "", policy: "" });
+    if (operation.startsWith("cv_create") || operation === "cv_assign_plan") return setForm({ operation, name: "", paths: "", policy: "", plan: "" });
     const { label, effect } = actionFor(operation, [source]);
     const affected = data.jobs.length ? ` Jobs writing here: ${data.jobs.join(", ")}.` : "";
     if (!await confirm({ title: `${label}: ${name}?`, body: `${effect}${affected}`, action: label, danger: data.approval.includes(operation) })) return;
@@ -74,7 +74,11 @@ function Operations({ agent_id, source, component_id, name }) {
       )}
       {form && (
         <form className="mt-2 space-y-2" onSubmit={create}>
-          <input className="input" required maxLength={80} aria-label="Name" placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          {form.operation === "cv_assign_plan" ? (
+            <select className="input" required aria-label="Plan" value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value })}>
+              <option value="">Choose a plan</option>{data.plans.map((p) => <option key={p}>{p}</option>)}
+            </select>
+          ) : <input className="input" required maxLength={80} aria-label="Name" placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
           {form.operation === "cv_create_subclient" && <>
             <textarea className="input" required rows={3} aria-label="Content, one path per line" placeholder="Content, one path per line" value={form.paths} onChange={(e) => setForm({ ...form, paths: e.target.value })} />
             <select className="input" required aria-label="Storage policy" value={form.policy} onChange={(e) => setForm({ ...form, policy: e.target.value })}>

@@ -38,7 +38,7 @@ Real-server validation is blocked: it needs your authorization and an independen
 
 ## Commvault discovery (read-only)
 
-42 of 206 listed operations are built (see COMMVAULT-FEATURE-CATALOG.md): job details, events, console alerts and alert
+43 of 206 listed operations are built (see COMMVAULT-FEATURE-CATALOG.md): job details, events, console alerts and alert
 definitions; clients, groups, agents, instances, virtualization clients, access nodes and index servers; MediaAgents,
 libraries, storage pools, policies, copies and deduplication databases; backup sets, subclients with content, plans and
 what they protect; schedule policies and schedules. Unit and simulator tested; **not tried on a real CommServe**. Where an
@@ -57,3 +57,12 @@ backup set, each read back before it is called confirmed. A backup is reported a
 
 Built from Commvault's API pages (SP46) and Python SDK; **tried only on the simulator, so a real CommServe is never
 offered them.** Not built: editing existing content, filters, schedules or plan association; deleting anything.
+
+## Commvault plans and onboarding (C6B)
+
+A plan can be assigned to or removed from an existing subclient (second person, read back). Backup Onboarding has a
+Commvault path: a new subclient with a storage policy, or a plan for an existing subclient, saved as a draft without
+touching the CommServe and sent only after approval. Requests follow Commvault's Python SDK; **simulator only**.
+
+Not built: creating or changing plans and their retention or schedules (the SDK shows no `/Plan/{id}/sla`, and the API
+documentation refused the fetch), adding or installing clients, virtual machine and database discovery, client groups.

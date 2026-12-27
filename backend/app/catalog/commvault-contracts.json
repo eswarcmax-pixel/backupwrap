@@ -238,5 +238,10 @@
   "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/backupset.py",
   "evidence": "SDK request body; API page not read",
   "reply": "response[].{errorCode, errorString}; body {association.entity[], backupSetInfo.commonBackupSet.onDemandBackupset}"
+ },
+ "POST /Subclient/{subclientId}": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/subclient.py",
+  "evidence": "SDK plan setter; API page not read (403)",
+  "reply": "response[].{errorCode, errorString}; body subClientProperties.{planEntity.planName, useContentFromPlan} or {removePlanAssociation}"
  }
 }

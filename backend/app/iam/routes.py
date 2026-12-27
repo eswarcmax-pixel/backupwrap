@@ -81,7 +81,7 @@ ROUTES = _table([[
     ("GET", "/onboarding", ("jobs.view", PART)),
     # authorized again for the server concerned inside
     ("POST", "/onboarding/requests", ("jobs.create", PART)), ("DELETE", "/onboarding/requests/{request_id}", ("jobs.create", PART)),
-    ("POST", "/onboarding/requests/{request_id}/submit", ("jobs.create", PART)),
+    ("POST", "/onboarding/requests/{request_id}/submit", (("jobs.create", "jobs.edit"), PART)),
     ("POST", "/onboarding/templates", ("jobs.create", ORG)),
     ("GET", "/protection", ("workloads.view", PART)), ("GET", "/protection/assets/{asset_id}", ("workloads.view", PART)),
     ("PUT", "/protection/assets/{asset_id}", ("workloads.manage", PART)),
