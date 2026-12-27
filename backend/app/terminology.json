@@ -20,7 +20,11 @@
   "history": "Job History",
   "audit": "Audit Logs",
   "onboarding": "Backup Onboarding",
-  "plans": "Plans & Schedules"
+  "plans": "Plans & Schedules",
+  "recovery_center": "Recovery Center",
+  "cyber": "Cyber Resilience",
+  "automation": "Automation",
+  "administration": "Licenses & Versions"
  },
  "entities": {
   "backup_server": {
@@ -591,6 +595,58 @@
    "context": "Infrastructure",
    "permission": "infrastructure.operate",
    "risk": "Routine"
+  },
+  "failover_now": {
+   "unified": "Failover now",
+   "veeam": {
+    "label": "Failover now",
+    "effect": "The replica is started and takes over from the source.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Replica",
+   "permission": "dr.failover",
+   "risk": "Changes production"
+  },
+  "failover_undo": {
+   "unified": "Undo failover",
+   "veeam": {
+    "label": "Undo failover",
+    "effect": "The replica is stopped and what changed on it is lost.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Replica",
+   "permission": "dr.failover",
+   "risk": "Changes production"
+  },
+  "instant_recovery": {
+   "unified": "Instant Recovery",
+   "veeam": {
+    "label": "Instant Recovery",
+    "effect": "A copy of the machine is published under a new name, network disconnected.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Restore point",
+   "permission": "recovery.execute",
+   "risk": "Uses production capacity"
+  },
+  "instant_recovery_stop": {
+   "unified": "Stop publishing",
+   "veeam": {
+    "label": "Stop publishing",
+    "effect": "The published copy and changes made to it are removed.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Restore point",
+   "permission": "recovery.execute",
+   "risk": "Removes the copy"
   }
  },
  "components": {

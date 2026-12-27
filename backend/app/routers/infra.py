@@ -57,18 +57,37 @@ class Operation(BaseModel):
     source: str
     component_id: str = Field(max_length=200)
     operation: str = Field(max_length=40)
+    name: str = Field(default="", max_length=80)  # Instant Recovery: the new machine's name
+    scan: bool = False
+    power_on: bool = False
+    reason: str = Field(default="", max_length=200)
+
+
+def find_target(org, agent_id, source, component_id):
+    """A component, or a restore point of a workload on that server."""
+    if component_id.startswith("restorepoint:"):
+        return db.one("select 'restorepoint' as type, a.name || ' at ' || to_char(p.created, 'YYYY-MM-DD HH24:MI') as name, "
+                      "coalesce(p.malware, '') as status, '' as raw_status, p.operations from recovery_point p "
+                      "join asset a on a.id = p.asset_id where p.org_id = %s and a.agent_id = %s and a.source = %s "
+                      "and p.point_id = %s limit 1", org, agent_id, source, component_id.split(":", 1)[1])
+    return db.one("select type, name, status, raw_status from component where org_id = %s and agent_id = %s and "
+                  "source = %s and component_id = %s and present", org, agent_id, source, component_id)
 
 
 def operable(org, agent_id, source, component_id):
     """The operations this component offers now, and why none if none."""
-    found = db.one("select type, name, status from component where org_id = %s and agent_id = %s and source = %s "
-                   "and component_id = %s and present", org, agent_id, source, component_id)
+    found = find_target(org, agent_id, source, component_id)
     if not found:
         raise HTTPException(404, "Component not found.")
     offered = [name for name, kind in veeam_admin.OPERATIONS.items() if kind == found["type"]] if source == "veeam" else []
     if found["type"] == "proxy":
         offered = ["proxy_enable" if found["status"] == "maintenance" else "proxy_disable"]
-    connection = db.one("select c.access_mode, c.allow_infrastructure, c.paused, a.actions_allowed, s.capabilities "
+    if found["type"] == "replica":
+        state = found["raw_status"]
+        offered = ["failover_now"] if state == "Ready" else ["failover_undo"] if state == "Failover" else []
+    if found["type"] == "restorepoint" and "StartViVMInstantRecovery" not in found["operations"]:
+        offered = []
+    connection = db.one("select c.access_mode, c.allow_infrastructure, c.allow_recovery, c.allow_failover, c.paused, a.actions_allowed, s.capabilities "
                         "from connection c join agent a on a.id = c.data_agent_id left join server s on s.agent_id = "
                         "c.data_agent_id and s.source = c.vendor where c.org_id = %s and c.data_agent_id = %s and "
                         "c.vendor = %s", org, agent_id, source)
@@ -77,8 +96,8 @@ def operable(org, agent_id, source, component_id):
         "No operations are available for this kind of component." if not offered else
         "Connect this server in BackupWrap to operate its infrastructure." if not connection else
         "Not validated on a real server yet, so nothing is sent." if capability.get("status") != "available" else
-        "Infrastructure operations are not allowed on this connection." if connection["access_mode"] != "operations"
-        or not connection["allow_infrastructure"] else
+        "That kind of operation is not allowed on this connection." if connection["access_mode"] != "operations"
+        or not connection[veeam_admin.MODE[offered[0]]] else
         "The connection is paused." if connection["paused"] else
         "Operations are turned off where this connection runs." if not connection["actions_allowed"] else "")
     return found, offered, reason
@@ -108,12 +127,18 @@ def request_operation(t, body):
     name = body["operation"]
     if name not in offered:
         raise HTTPException(409, "That operation is not available for this component now.")
+    if name == "instant_recovery":
+        if not body["name"].strip():
+            raise HTTPException(400, "Give the recovered machine a new name.")
+        if found["status"] not in ("", "Clean") and not body["scan"]:
+            raise HTTPException(400, f"This point is marked {found['status']}: it can only be published with a scan.")
     resource = access.resource_for(org, body["agent_id"], body["source"])
+    permission = veeam_admin.PERMISSION[name]
     if t.get("approved_by"):
-        if not t["principal"].can("infrastructure.operate", resource):
-            raise HTTPException(403, "The requester may no longer operate this infrastructure.")
+        if not t["principal"].can(permission, resource):
+            raise HTTPException(403, "The requester may no longer do this.")
     else:
-        approvals.authorize(t, "infrastructure.operate", resource, "infrastructure", body,
+        approvals.authorize(t, permission, resource, "infrastructure", body,
                             f"{name.replace('_', ' ')}: {found['name']}",
                             minimum=1 if name in veeam_admin.DISRUPTIVE else 0)
     key = (body["agent_id"], body["source"], body["component_id"])
@@ -125,10 +150,11 @@ def request_operation(t, body):
         action_id = new_id()
         conn.execute(
             "insert into action_request (id, org_id, agent_id, source, job_id, job_name, action, requested_by, status, "
-            "expires_at, requester_type, requester_id, approved_by, requester_context) values "
-            "(%s, %s, %s, %s, %s, %s, %s, %s, 'queued', now() + interval '5 minutes', %s, %s, %s, %s)",
+            "expires_at, requester_type, requester_id, approved_by, requester_context, payload) values "
+            "(%s, %s, %s, %s, %s, %s, %s, %s, 'queued', now() + interval '5 minutes', %s, %s, %s, %s, %s)",
             (action_id, org, *key, found["name"], name, email, t["kind"], t["user"]["id"], t.get("approved_by", ""),
-             Jsonb({k: v for k, v in t["context"].items() if k in ("context.network", "context.mfa")})))
+             Jsonb({k: v for k, v in t["context"].items() if k in ("context.network", "context.mfa")}),
+             Jsonb({k: body[k] for k in ("name", "scan", "power_on", "reason")})))
         record(conn, action_id, "requested", f"Requested by {email}.")
         record(conn, action_id, "queued", "Waiting to be sent to the backup server.")
     audit(org, email, f"operation.{name}", found["name"], "ok", "queued")
@@ -143,6 +169,38 @@ def operate(body: Operation, t=Depends(tenant)):
 @approvals.handler("infrastructure")
 def approved(t, payload):
     return request_operation(t, payload)
+
+
+@router.get("/recovery/executions")
+def executions(t=Depends(tenant)):
+    """Recoveries and failovers asked for, with what each request went through."""
+    org = t["org_id"]
+    rows = db.all_rows(
+        "select r.id, r.action, r.status, r.detail, r.job_name, r.job_id, r.agent_id, r.source, r.requested_by, "
+        "r.approved_by, r.created_at, r.updated_at, r.payload, a.name as server from action_request r join agent a "
+        "on a.id = r.agent_id where r.org_id = %s and r.action = any(%s) order by r.created_at desc limit 200", org,
+        [n for n, p in veeam_admin.PERMISSION.items() if p != "infrastructure.operate"])
+    return {"executions": rows}
+
+
+class Check(BaseModel):
+    result: str = Field(pattern="^(application_verified|recovered|failed|not_tested)$")
+    note: str = Field(default="", max_length=500)
+
+
+@router.post("/recovery/executions/{request_id}/check")
+def record_check(request_id: str, body: Check, t=Depends(tenant)):
+    """What a person found afterwards. A mounted machine is not proof that the application works."""
+    row = db.one("select agent_id, source, job_name from action_request where id = %s and org_id = %s and action = any(%s)",
+                 request_id, t["org_id"], ["instant_recovery", "failover_now"])
+    if not row:
+        raise HTTPException(404, "Recovery not found.")
+    if not t["principal"].can("recovery.execute", access.resource_for(t["org_id"], row["agent_id"], row["source"])):
+        raise HTTPException(403, "You may not record results for this server.")
+    check = {**body.model_dump(), "by": t["user"]["email"], "at": datetime.now(timezone.utc).isoformat()}
+    db.run("update action_request set payload = payload || %s where id = %s", Jsonb({"check": check}), request_id)
+    audit(t["org_id"], t["user"]["email"], "recovery.check", row["job_name"], "ok", body.result)
+    return {"ok": True}
 
 
 @router.get("/infrastructure/component")

@@ -16,6 +16,7 @@ function Page({ back, to, children }) {
   return <PageMode.Provider value={{ back, to }}>{children}</PageMode.Provider>;
 }
 
+import { RecoveryActions } from "./recovery_center";
 export function ComponentPage() {
   const { agent_id, source, component_id } = useParams();
   const navigate = useNavigate();
@@ -104,7 +105,7 @@ export function RestorePointPage() {
           <nav aria-label="Breadcrumb" className="muted text-xs"><Link className="link" to="/app/recovery">{PAGES.restore_points}</Link> / <Link className="link" to={workloadPath(asset_id)}>{asset.name}</Link> / {when(point.created)}</nav>
           <header><h1 className="text-lg font-semibold">{term("restore_point", asset.source)} of {asset.name}</h1><p className="muted text-xs">{when(point.created)}</p></header>
           <section className="panel space-y-5 p-5">
-            <Notice tone="info">Read only. Restores are started in your backup product.</Notice>
+            <RecoveryActions asset={asset} point={point} />
             <Section title="Restore point">
               <Facts items={[["Workload", <Link className="link" to={workloadPath(asset_id)}>{asset.name}</Link>], ["Created", when(point.created)], ["Type", point.type || "Not reported"],
                 ["Backup", point.backup_name], ["Job", job ? <Link className="link" to={jobPath({ ...asset, job_id: job.job_id })}>{job.name}</Link> : "Not reported"],

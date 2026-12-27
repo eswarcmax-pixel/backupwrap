@@ -261,6 +261,42 @@ if settings["operations"]:
                 (h for h in offered_on(repo)["history"] if h["status"] == "completed"), None), 90))
             check("an operation of another component kind is refused", on(repo, "proxy_disable") == 409)
             check("disabling a proxy needs a second person", on(pick("proxy"), "proxy_disable") == 409)
+        owner.call(f"/api/connections/{veeam}", {**unchanged, "access_mode": "operations", "allow_recovery": True}, "PUT")
+        replica = wait(lambda: pick("replica"), 90)
+        check("a failover is not offered while only recovery is allowed",
+              replica and offered_on(replica)["reason"] and on(replica, "failover_now") == 409)
+        owner.call(f"/api/connections/{veeam}", {**unchanged, "access_mode": "operations", "allow_recovery": True,
+                                                 "allow_failover": True}, "PUT")
+        check("failover is offered once allowed, and needs a second person",
+              wait(lambda: pick("replica") and not offered_on(pick("replica"))["reason"], 90)
+              and on(pick("replica"), "failover_now") == 409)
+        points = lambda: owner.call("/api/recovery-points")[1]["points"]
+        point = wait(lambda: next((p for p in points() if p["source"] == "veeam"), None), 90)
+        asset = point and owner.call(f"/api/protection/assets/{point['asset_id']}")[1]["asset"]
+        if asset and asset["agent_id"] == server["data_agent_id"]:
+            target = {"agent_id": asset["agent_id"], "source": "veeam", "component_id": f"restorepoint:{point['point_id']}"}
+            ask = lambda **more: owner.call("/api/infrastructure/operations",
+                                            {**target, "operation": "instant_recovery", **more})[0]
+            check("a recovery needs a new name", ask() == 400)
+            check("and a second person", ask(name="e2e-copy") == 409)
+        check("security events and copies are reported", owner.call("/api/cyber")[1]["protection"] is not None)
+        rule = owner.call("/api/automation/rules", {"name": "e2e retry", "action": "retry"})[1]["id"]
+        saved = owner.call("/api/automation")[1]["rules"][0]
+        check("a new automation rule is off", saved["enabled"] is False)
+        check("a dry run lists matches and queues nothing", isinstance(
+            owner.call(f"/api/automation/rules/{rule}/dry-run")[1]["jobs"], list) and not owner.call("/api/automation")[1]["runs"])
+        check("licenses and versions are listed", owner.call("/api/administration")[1]["versions"])
+        other = owner.call("/api/automation/rules", {"name": "e2e warnings", "action": "start",
+                                                     "trigger_state": "warning"})[1]["id"]
+        ready = [r for r in (rule, other) if any(not j["skip"] for j in owner.call(f"/api/automation/rules/{r}/dry-run")[1]["jobs"])]
+        if ready:
+            owner.call(f"/api/automation/rules/{ready[0]}", {"enabled": True}, "PUT")
+            runs = wait(lambda: owner.call("/api/automation")[1]["runs"], 150)
+            check("an enabled rule acts once and records what happened", runs and runs[0]["outcome"])
+        else:
+            print("SKIPPED no job in a state a rule could act on")
+        owner.call("/api/automation/stop", {})
+        check("all rules can be turned off at once", not any(r["enabled"] for r in owner.call("/api/automation")[1]["rules"]))
         owner.call("/api/onboarding/templates", {"name": "nightly", "settings": job})
         kept = offered()["templates"][0]
         check("a template keeps no server, repository or workload",

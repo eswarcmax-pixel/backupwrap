@@ -11,7 +11,10 @@ MODULES = (  # label, {permission: description}
                            "jobs.edit": "Change a job's retention, schedule and workloads"}),
     ("Protected workloads", {"workloads.view": "See workloads and compliance",
                              "workloads.manage": "Set criticality and owners, import machines"}),
-    ("Restore points", {"recovery.view": "See restore points"}),
+    ("Restore points", {"recovery.view": "See restore points",
+                        "recovery.execute": "Publish a restore point (Instant Recovery) and stop it"}),
+    ("Disaster recovery", {"dr.failover": "Fail over to a replica and undo it", "dr.manage": "Edit recovery plans and record drills",
+                           "dr.view": "See recovery plans and readiness"}),
     ("SLA objectives", {"policies.view": "See objectives", "policies.manage": "Change objectives and thresholds"}),
     ("Infrastructure", {"infrastructure.view": "See infrastructure",
                         "infrastructure.operate": "Enable, disable, rescan and maintain infrastructure"}),
@@ -47,7 +50,7 @@ OPERATE = {"jobs.start", "jobs.stop", "jobs.retry", "jobs.enable", "jobs.disable
 
 MEMBER = VIEW | {"reports.export"}
 ADMIN = MEMBER | OPERATE | {
-    "infrastructure.operate", "jobs.clone", "jobs.create", "jobs.edit",
+    "infrastructure.operate", "recovery.execute", "dr.failover", "dr.manage", "dr.view", "jobs.clone", "jobs.create", "jobs.edit",
     "workloads.manage", "policies.manage", "storage.manage", "incidents.manage", "reports.schedule",
     "connections.manage", "connections.delete", "agents.manage", "integrations.manage", "audit.view",
     "users.manage", "approvals.decide"}
@@ -66,8 +69,8 @@ BUILTIN = {  # key: (name, description, permissions)
     "backup_operator": ("Backup Operator", "Start, stop and retry jobs; handle alerts.",
                         {"dashboard.view", "jobs.view", "jobs.start", "jobs.stop", "jobs.retry", "incidents.view",
                          "incidents.manage", "infrastructure.view", "agents.view", "workloads.view"}),
-    "recovery_operator": ("Recovery Operator", "Inspect restore points. Restores are not available.",
-                          {"dashboard.view", "workloads.view", "recovery.view", "jobs.view"}),
+    "recovery_operator": ("Recovery Operator", "Inspect restore points and publish copies of them.",
+                          {"dashboard.view", "workloads.view", "recovery.view", "recovery.execute", "jobs.view", "dr.view"}),
     "infra_admin": ("Infrastructure Administrator", "Infrastructure, storage, servers and agents.",
                     {"dashboard.view", "infrastructure.view", "infrastructure.operate", "storage.view", "storage.manage", "connections.view",
                      "connections.manage", "agents.view", "agents.manage", "incidents.view", "incidents.manage"}),

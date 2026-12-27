@@ -52,8 +52,18 @@ ROUTES = _table([[
 
     ("GET", "/plans", ("jobs.view", PART)), ("GET", "/plans/{agent_id}/{job_id}", ("jobs.view", PART)),
     ("POST", "/plans/{agent_id}/{job_id}/preview", ("jobs.edit", PART)), ("POST", "/plans/{agent_id}/{job_id}/change", ("jobs.edit", PART)),
-    ("GET", "/infrastructure/operations", ("infrastructure.view", PART)),
-    ("POST", "/infrastructure/operations", ("infrastructure.operate", PART)),
+    ("GET", "/infrastructure/operations", (("infrastructure.view", "recovery.view"), PART)),
+    ("POST", "/infrastructure/operations", (("infrastructure.operate", "recovery.execute", "dr.failover"), PART)),
+    ("GET", "/recovery/executions", ("recovery.view", PART)),
+    ("POST", "/recovery/executions/{request_id}/check", ("recovery.execute", PART)),
+    ("GET", "/cyber", ("incidents.view", PART)), ("GET", "/cyber/event", ("incidents.view", PART)),
+    ("POST", "/cyber/event", ("incidents.manage", PART)),
+    # rules act across the organization, so managing them needs organization-wide settings permission
+    ("GET", "/automation", ("settings.manage", ORG)), ("POST", "/automation/rules", ("settings.manage", ORG)),
+    ("GET", "/automation/rules/{rule_id}/dry-run", ("settings.manage", ORG)),
+    ("PUT", "/automation/rules/{rule_id}", ("settings.manage", ORG)),
+    ("DELETE", "/automation/rules/{rule_id}", ("settings.manage", ORG)), ("POST", "/automation/stop", ("settings.manage", ORG)),
+    ("GET", "/administration", ("infrastructure.view", PART)),
     ("GET", "/onboarding", ("jobs.view", PART)),
     # authorized again for the server concerned inside
     ("POST", "/onboarding/requests", ("jobs.create", PART)), ("DELETE", "/onboarding/requests/{request_id}", ("jobs.create", PART)),

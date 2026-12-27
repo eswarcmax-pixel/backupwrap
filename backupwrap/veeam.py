@@ -80,10 +80,11 @@ class Veeam:
     name = "veeam"
 
     def __init__(self, http, username=None, password=None, api_version=None, allow_actions=False,
-                 client_id=None, history_hours=168, allow_configuration=False, allow_infrastructure=False):
+                 client_id=None, history_hours=168, allow_configuration=False, allow_infrastructure=False, allow_recovery=False, allow_failover=False):
         self.allow_actions = allow_actions
         self.allow_configuration = allow_configuration  # separate: it changes what is configured
         self.allow_infrastructure = allow_infrastructure
+        self.allow_recovery, self.allow_failover = allow_recovery, allow_failover
         self.http = http
         self.username = username
         self.password = password  # the application's secret when client_id is set
@@ -198,12 +199,12 @@ class Veeam:
             raise SourceError("changing jobs has not been validated on a real server, so nothing is sent")
         return veeam_jobs.edit(self, job_id, request)
 
-    def operate(self, component_id, operation):
-        if not (self.allow_actions and self.allow_infrastructure):
-            raise SourceError("this connection does not allow infrastructure operations")
+    def operate(self, component_id, operation, request=None):
+        if not (self.allow_actions and getattr(self, veeam_admin.MODE.get(operation, ""), False)):
+            raise SourceError("this connection does not allow that kind of operation")
         if not self._simulated():
             raise SourceError("this operation has not been validated on a real server, so nothing is sent")
-        return veeam_admin.operate(self, component_id, operation)
+        return veeam_admin.operate(self, component_id, operation, request)
 
     def act(self, job, action):
         """Returns (what happened, the session id of the run it started, if any)."""

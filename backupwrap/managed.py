@@ -126,11 +126,14 @@ def build(connection, credential, allow_actions, store=None, key=None):
     secrets = credential["secrets"]
     configure = actions and bool(connection.get("allow_configuration"))
     infrastructure = actions and bool(connection.get("allow_infrastructure"))
+    recovery = actions and bool(connection.get("allow_recovery"))
+    failover = actions and bool(connection.get("allow_failover"))
     if connection["vendor"] == "veeam":
         client = credential["method"] == "client"
         return Veeam(http, None if client else credential["username"], secrets["secret"],
                      client_id=credential["username"] if client else None, allow_actions=actions,
-                     allow_configuration=configure, allow_infrastructure=infrastructure)
+                     allow_configuration=configure, allow_infrastructure=infrastructure,
+                     allow_recovery=recovery, allow_failover=failover)
     if credential["method"] == "token":
         def renewed(access, refresh):  # the old pair stops working, so keep the new one at once
             kept = {k: v for k, v in credential.items() if k != "guard"}
@@ -265,6 +268,7 @@ class Manager:
         state = credential_state(connection, credential)
         mark = (origin(connection), connection["auth_method"], connection["access_mode"], connection["verify_tls"],
                 connection.get("revision"), connection.get("allow_configuration"), connection.get("allow_infrastructure"),
+                    connection.get("allow_recovery"), connection.get("allow_failover"),
                     self.store.modified())
         if state != "present":
             self.sources.pop(key, None)
@@ -313,7 +317,7 @@ class Manager:
             if not hasattr(source, "operate"):
                 raise SourceError("BackupWrap cannot operate this vendor's infrastructure")
             self.next_inventory.pop(key, None)
-            return f"{source.operate(job_id, action)} (as {identity(credential)})", None
+            return f"{source.operate(job_id, action, payload)} (as {identity(credential)})", None
         if action in ("create", "edit", "clone"):
             self.next_inventory.pop(key, None)  # read the settings again now, not at the next interval
         if action == "edit":

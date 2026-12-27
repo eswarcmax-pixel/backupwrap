@@ -32,7 +32,7 @@ const SUPPORT = { available: ["success", "Supported"], restricted: ["warning", "
   unavailable: ["disabled", "Unsupported"], configuration: ["idle", "Requires configuration"] };
 const STEP = { pass: ["success", "Passed"], warn: ["warning", "Note"], fail: ["failed", "Failed"], skipped: ["disabled", "Skipped"] };
 const BLANK = { username: "", secret: "", refresh: "", ca_pem: "" };
-const FIELDS = ["vendor", "name", "host", "path", "agent_id", "site", "auth_method", "access_mode", "allow_configuration", "allow_infrastructure", "verify_tls", "adopt", "console_url", "environment"];
+const FIELDS = ["vendor", "name", "host", "path", "agent_id", "site", "auth_method", "access_mode", "allow_configuration", "allow_infrastructure", "allow_recovery", "allow_failover", "verify_tls", "adopt", "console_url", "environment"];
 
 const Health = ({ c }) => <Pill state={HEALTH[c.health]?.[0]} label={HEALTH[c.health]?.[1]} />;
 const Simulator = () => <span className="rounded border border-info px-1.5 text-[11px] font-semibold text-info uppercase">Simulator</span>;
@@ -113,7 +113,10 @@ function AccessMode({ data, form, set }) {
       <label className="mt-2 flex items-start gap-2 text-[13px]"><input type="checkbox" checked={!!form.allow_infrastructure} onChange={(e) => set({ allow_infrastructure: e.target.checked })} />
         <span>Also allow infrastructure operations (proxies, rescans, maintenance mode). Offered only on our simulators until validated.</span></label>
     )}
-    <p className="muted mt-1 text-xs">Restores are not available.</p>
+    {form.access_mode === "operations" && [["allow_recovery", "Also allow Instant Recovery (publishes a copy of a machine)."], ["allow_failover", "Also allow failover to replicas and undoing it."]].map(([key, text]) => (
+      <label key={key} className="mt-2 flex items-start gap-2 text-[13px]"><input type="checkbox" checked={!!form[key]} onChange={(e) => set({ [key]: e.target.checked })} /><span>{text} Simulators only until validated.</span></label>
+    ))}
+    <p className="muted mt-1 text-xs">File, database and application restores are not available.</p>
     </fieldset>
   );
 }
@@ -145,7 +148,7 @@ function Checks({ steps }) {
 
 function AddServer({ data, initial, onSaved, onCancel }) {
   const [form, setForm] = useState(() => ({ vendor: "veeam", name: "", host: "", port: 9419, path: "", agent_id: data.direct.available ? "" : data.agents[0]?.id ?? "",
-    site: "", environment: "", tags: "", console_url: "", auth_method: "password", access_mode: "monitor", allow_configuration: false, allow_infrastructure: false, verify_tls: true, adopt: false, ...initial }));
+    site: "", environment: "", tags: "", console_url: "", auth_method: "password", access_mode: "monitor", allow_configuration: false, allow_infrastructure: false, allow_recovery: false, allow_failover: false, verify_tls: true, adopt: false, ...initial }));
   const [secret, setSecret] = useState(BLANK);
   const [at, setAt] = useState(0);
   const [checked, setChecked] = useState(null);

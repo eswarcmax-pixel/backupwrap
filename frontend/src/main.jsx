@@ -69,10 +69,14 @@ const BackupOnboarding = page(() => import("./pages/onboarding"));
 const Plans = page(() => import("./pages/plans"));
 const PlanPage = page(() => import("./pages/plans"), "PlanPage");
 const Protection = page(() => import("./pages/protection"));
+const RecoveryCenter = page(() => import("./pages/recovery_center"));
+const Cyber = page(() => import("./pages/cyber"));
+const Automation = page(() => import("./pages/automation"));
+const Administration = page(() => import("./pages/automation"), "Administration");
 const Recovery = page(() => import("./pages/recovery"));
 const Compliance = page(() => import("./pages/compliance"));
 
-const SCREENS = { plans: Plans, onboarding: BackupOnboarding, protection: Protection, recovery: Recovery, compliance: Compliance, jobs: Jobs, live: Live, incidents: Incidents, infrastructure: Infrastructure, storage: Storage, coverage: Coverage, servers: Servers, agents: Agents,
+const SCREENS = { automation: Automation, administration: Administration, cyber: Cyber, "recovery-center": RecoveryCenter, plans: Plans, onboarding: BackupOnboarding, protection: Protection, recovery: Recovery, compliance: Compliance, jobs: Jobs, live: Live, incidents: Incidents, infrastructure: Infrastructure, storage: Storage, coverage: Coverage, servers: Servers, agents: Agents,
   reports: Reports, history: History, team: Team, roles: Roles, policies: Policies, approvals: Approvals, services: Services,
   sessions: Sessions, reviews: Reviews, authentication: Authentication, integrations: Integrations, audit: Audit, settings: Settings };
 

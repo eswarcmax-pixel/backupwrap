@@ -9,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import db, delivery, direct
+from . import automation, db, delivery, direct
 from .config import HISTORY_DAYS
 from .incidents import evaluate
 from .operations import expire
@@ -32,6 +32,7 @@ def housekeeping():
         with db.for_org(org):
             classify_assets(org)
             evaluate(org)
+            automation.evaluate(org)
 
 
 def main():

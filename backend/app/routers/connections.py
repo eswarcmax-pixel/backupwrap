@@ -174,7 +174,9 @@ class Connection(BaseModel):
     auth_method: str = Field(max_length=20)
     access_mode: Literal["monitor", "operations"] = "monitor"
     allow_configuration: bool = False
-    allow_infrastructure: bool = False  # only meaningful with operations
+    allow_infrastructure: bool = False
+    allow_recovery: bool = False
+    allow_failover: bool = False  # only meaningful with operations
     verify_tls: bool = True
     adopt: bool = False  # take over a server already configured in this agent's file
     console_url: str = Field(default="", max_length=300)
@@ -320,11 +322,13 @@ def add(body: Connection, t=Depends(platform)):
                          "values (%s, %s, %s, %s, %s, %s)",  # its token is never given out, so nothing can sign in as it
                          (data_agent, org, body.name, digest(secrets.token_urlsafe(32)), reader, site))
         conn.execute("insert into connection (id, org_id, agent_id, data_agent_id, vendor, name, host, port, path, "
-                     "auth_method, access_mode, verify_tls, adopted, console_url, allow_configuration, allow_infrastructure) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                     "auth_method, access_mode, verify_tls, adopted, console_url, allow_configuration, allow_infrastructure, allow_recovery, allow_failover) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                      (connection_id, org, reader, data_agent, body.vendor, body.name, body.host, body.port,
                       body.path, body.auth_method, body.access_mode, body.verify_tls, body.adopt, body.console_url,
                       body.allow_configuration and body.access_mode == "operations",
-               body.allow_infrastructure and body.access_mode == "operations"))
+               body.allow_infrastructure and body.access_mode == "operations",
+               body.allow_recovery and body.access_mode == "operations",
+               body.allow_failover and body.access_mode == "operations"))
         server_attributes(conn, org, data_agent, body.vendor, body)
     if not body.agent_id:  # after the connection exists, which the credential row refers to
         entry = credential_entry(body.credential, body.auth_method, origin(body.model_dump()))
@@ -357,11 +361,13 @@ def edit(connection_id: str, body: Connection, t=Depends(platform)):
         direct_allowed(body)
     with db.transaction() as conn:
         conn.execute("update connection set name = %s, host = %s, port = %s, path = %s, auth_method = %s, "
-                     "access_mode = %s, verify_tls = %s, console_url = %s, allow_configuration = %s, allow_infrastructure = %s, revision = revision + 1, test_result = null "
+                     "access_mode = %s, verify_tls = %s, console_url = %s, allow_configuration = %s, allow_infrastructure = %s, allow_recovery = %s, allow_failover = %s, revision = revision + 1, test_result = null "
                      "where id = %s", (body.name, body.host, body.port, body.path, body.auth_method, body.access_mode,
                                        body.verify_tls, body.console_url,
                                        body.allow_configuration and body.access_mode == "operations",
-           body.allow_infrastructure and body.access_mode == "operations", connection_id))
+           body.allow_infrastructure and body.access_mode == "operations",
+           body.allow_recovery and body.access_mode == "operations",
+           body.allow_failover and body.access_mode == "operations", connection_id))
         server_attributes(conn, org, row["data_agent_id"], row["vendor"], body)
         if not row["adopted"]:
             conn.execute("update agent set name = %s, site_id = %s where id = %s",

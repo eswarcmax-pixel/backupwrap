@@ -39,7 +39,8 @@ class Registry(unittest.TestCase):
 
     def test_offered_operations_are_the_implemented_ones(self):
         offered = {"veeam": veeam_actions() | {"create", "edit", "proxy_enable", "proxy_disable", "repository_rescan",
-                                                            "server_rescan", "maintenance_on", "maintenance_off"}, "commvault": commvault_actions()}
+                                                            "server_rescan", "maintenance_on", "maintenance_off",
+                                                            "failover_now", "failover_undo", "instant_recovery", "instant_recovery_stop"}, "commvault": commvault_actions()}
         for vendor, actions in offered.items():
             implemented = {k for k, a in REGISTRY["actions"].items() if (a[vendor] or {}).get("implemented")}
             self.assertEqual(actions, implemented, vendor)

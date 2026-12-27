@@ -210,7 +210,7 @@ def veeam_infrastructure(path, query):
                  "trafficPort": 6165}, "cache": {"cacheSize": 100, "cacheSizeUnit": "GB"}}]
     if path == "/api/v1/replicas":
         return [{"id": "rep-dr-web01", "type": "Snapshot", "jobId": "dr", "name": "prod-web01_replica",
-                 "platformName": "VMware", "creationTime": iso(hours_ago(24 * 20)), "state": "Ready",
+                 "platformName": "VMware", "creationTime": iso(hours_ago(24 * 20)), "state": REPLICA_STATE["rep-dr-web01"],
                  "restorePointsCount": 7, "replicaSizeBytes": 42 * 1024 ** 3}]
     if path == "/api/v1/malwareDetection/events":
         return [{"id": "mw-1", "type": "EncryptedData", "typeDisplayName": "Encrypted data", "severity": "Suspicious",
@@ -241,6 +241,40 @@ def veeam_create(spec):
 
 
 OPERATION_SESSIONS = {}
+MOUNTS = {}
+REPLICA_STATE = {"rep-dr-web01": "Ready"}
+VEEAM_RECOVERY = "/api/v1/restore/instantRecovery/vSphere/vm"
+
+
+def operation_session():
+    key = f"op-{len(OPERATION_SESSIONS) + 1}"
+    OPERATION_SESSIONS[key] = {"id": key, "state": "Stopped", "result": {"result": "Success"}}
+    return OPERATION_SESSIONS[key]
+
+
+def veeam_recovery(method, path, raw):
+    """Instant Recovery mounts and replica failover. Returns (status, body) or None if the path is neither."""
+    parts = path.strip("/").split("/")
+    if path == VEEAM_RECOVERY and method == "GET":
+        return 200, {"data": list(MOUNTS.values())}
+    if path == VEEAM_RECOVERY and method == "POST":
+        spec = json.loads(raw)
+        key = f"mount-{len(MOUNTS) + 1}"
+        MOUNTS[key] = {"id": key, "sessionId": key, "state": "Mounted", "spec": spec,
+                       "vmName": spec["destination"]["restoredVmName"]}
+        return 201, operation_session()
+    if method == "POST" and path.startswith(VEEAM_RECOVERY) and parts[-1] == "unmount" and parts[-2] in MOUNTS:
+        del MOUNTS[parts[-2]]
+        return 200, operation_session()
+    if parts[:3] == ["api", "v1", "replicas"] and len(parts) >= 4 and parts[3] in REPLICA_STATE and method == "GET":
+        if len(parts) == 4:
+            return 200, {"id": parts[3], "state": REPLICA_STATE[parts[3]]}
+        return 200, {"data": [{"id": f"{parts[3]}-p{n}", "creationTime": iso(hours_ago(24 * n + 2))} for n in range(3)]}
+    if method == "POST" and parts[:3] == ["api", "v1", "failover"]:
+        for point in json.loads(raw)["replicaPointIds"]:
+            REPLICA_STATE[point.rsplit("-p", 1)[0]] = "Failover" if parts[3] == "failoverNow" else "Ready"
+        return 201, {"data": [operation_session()]}
+    return None
 
 
 def veeam_operation(parts):
@@ -251,9 +285,7 @@ def veeam_operation(parts):
             return 404, None
         proxy["isDisabled"] = parts[5] == "disable"
         return 204, None
-    key = f"op-{len(OPERATION_SESSIONS) + 1}"
-    OPERATION_SESSIONS[key] = {"id": key, "state": "Stopped", "result": {"result": "Success"}}
-    return 201, OPERATION_SESSIONS[key]
+    return 201, operation_session()
 
 
 def job_model(job):
@@ -408,6 +440,9 @@ class Handler(BaseHTTPRequestHandler):
         skip, limit = int(query.get("skip", 0)), int(query.get("limit", 200))
         items = veeam_infrastructure(url.path, query) if method == "GET" else None
         parts = url.path.strip("/").split("/")  # api v1 jobs <id> <action>
+        found = veeam_recovery(method, url.path, raw)
+        if found:
+            return self.reply(*found)
         if method == "POST" and parts[:3] == ["api", "v1", "backupInfrastructure"]:
             return self.reply(*veeam_operation(parts))
         if method == "GET" and len(parts) == 4 and parts[2] == "sessions" and parts[3] in OPERATION_SESSIONS:
