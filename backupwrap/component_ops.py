@@ -7,4 +7,4 @@ OPERATIONS = {**veeam_admin.OPERATIONS, **commvault_admin.OPERATIONS}
 DISRUPTIVE = (*veeam_admin.DISRUPTIVE, *commvault_admin.DISRUPTIVE)
 PERMISSION = {**veeam_admin.PERMISSION, **commvault_admin.PERMISSION}
 MODE = {**veeam_admin.MODE, **commvault_admin.MODE}
-WITH_REQUEST = ("instant_recovery", *commvault_admin.CONFIGURES)  # operations that carry what was asked for
+WITH_REQUEST = ("instant_recovery", *commvault_admin.CONFIGURES, "cv_aux_copy")  # operations that carry what was asked for

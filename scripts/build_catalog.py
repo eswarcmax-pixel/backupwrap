@@ -49,6 +49,8 @@ IMPLEMENTED = {
         "POST /Login",
         "POST /Subclient/{subclientId}/action/backup", "POST /Backupset/{backupsetId}/action/backup",
         "POST /Subclient", "POST /Backupset", "POST /Subclient/{subclientId}",
+        "POST /Job/{jobId}/action/pause", "POST /Job/{jobId}/action/resume", "POST /DoBrowse", "POST /CreateTask",
+        "GET /Library/{libraryId}",
         "POST /Job/{jobId}/action/kill",
         "GET /Job",
         "GET /CommServ",
@@ -262,7 +264,7 @@ def document(lists, features):
     return "\n".join(out) + "\n"
 
 
-READING_POSTS = {"POST /JobDetails", "POST /Login"}  # requests that change nothing on the CommServe
+READING_POSTS = {"POST /JobDetails", "POST /Login", "POST /DoBrowse"}  # requests that change nothing on the CommServe
 
 
 def commvault_catalog(lists, features):

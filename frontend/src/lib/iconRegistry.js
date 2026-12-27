@@ -9,6 +9,6 @@ export const TECHNOLOGY_ICONS = { windows: AppWindow, fileshare: FolderTree, obj
 export const RESOURCE_ICONS = {
   server: Server, client: Laptop, proxy: Waypoints, repository: HardDrive, scaleout: Boxes, protectiongroup: ShieldCheck,
   mountserver: FolderSymlink, wanaccelerator: Gauge, replica: Copy, license: BadgeCheck, malwareevent: ShieldAlert,
-  mediaagent: Network, storagepool: Archive, vm: Monitor,
+  mediaagent: Network, storagepool: Archive, tapedrive: HardDrive, vm: Monitor,
 };
 export const UNKNOWN_ICON = CircleHelp;

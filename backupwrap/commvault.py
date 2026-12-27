@@ -74,11 +74,13 @@ class Commvault:
     api_version = None
 
     def __init__(self, http, username, password, lookback_hours=168, allow_actions=False, access_token=None,
-                 refresh_token=None, on_renewed=None, unverified=False, allow_configuration=False):
+                 refresh_token=None, on_renewed=None, unverified=False, allow_configuration=False,
+                 allow_infrastructure=False, allow_recovery=False):
         # With an access token (sent as a bearer token) no password is used.
         self.access_token, self.refresh_token, self.on_renewed = access_token, refresh_token, on_renewed
         self.allow_actions = allow_actions
         self.allow_configuration = allow_configuration  # separate: it changes what is configured
+        self.allow_infrastructure, self.allow_recovery = allow_infrastructure, allow_recovery
         self.unverified = unverified  # offer Resubmit although its request is unconfirmed
         self.http = http
         self.username = username

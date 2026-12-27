@@ -28,7 +28,8 @@ simulator = load("simulator", "simulators/server.py")
 catalog = load("build_catalog", "scripts/build_catalog.py")
 CHANGES = {"POST /Login", "POST /Subclient/{subclientId}/action/backup", "POST /Job/{jobId}/action/kill",
            "POST /Backupset/{backupsetId}/action/backup", "POST /Subclient", "POST /Backupset",
-           "POST /Subclient/{subclientId}"}  # see test_commvault_admin
+           "POST /Subclient/{subclientId}",
+           "POST /Job/{jobId}/action/pause", "POST /Job/{jobId}/action/resume", "POST /DoBrowse", "POST /CreateTask"}  # see test_commvault_admin
 
 
 class Recording:
@@ -80,6 +81,7 @@ class CommvaultContract(unittest.TestCase):
         self.assertIn("subclient:102", linked("plan:3"))
         self.assertEqual(linked("storagecopy:9-14"), {"storagepolicy:9", "library:4", "mediaagent:1", "storagepool:5"})
         self.assertEqual(linked("ddbpartition:77-1"), {"ddb:77", "mediaagent:1"})
+        self.assertEqual((by_id["library:7"]["meta"]["libraryType"], linked("tapedrive:1")), ("Tape", {"library:7"}))
         self.assertGreater(by_id["ddbpartition:77-1"]["capacity"]["total_bytes"], 0)
         self.assertEqual(self.jobs[0].native["storage_policy"], "Gold")
 

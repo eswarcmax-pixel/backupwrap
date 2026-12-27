@@ -140,10 +140,10 @@ def build(connection, credential, allow_actions, store=None, key=None):
             store.put(key, {**kept, "secrets": {"secret": access, "refresh": refresh}})
             secrets.update(secret=access, refresh=refresh)
 
-        return Commvault(http, None, None, allow_actions=actions, allow_configuration=configure, access_token=secrets["secret"],
+        return Commvault(http, None, None, allow_actions=actions, allow_configuration=configure, allow_infrastructure=infrastructure, allow_recovery=recovery, access_token=secrets["secret"],
                          refresh_token=secrets.get("refresh"), on_renewed=renewed)
     return Commvault(http, credential["username"], secrets["secret"], allow_actions=actions,
-                     allow_configuration=configure)
+                     allow_configuration=configure, allow_infrastructure=infrastructure, allow_recovery=recovery)
 
 
 def preflight(connection, credential, allow_actions=False, store=None, key=None):

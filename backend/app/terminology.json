@@ -483,6 +483,13 @@
    "commvault": "Site Agent",
    "context": "Connections",
    "description": "BackupWrap's own program at your site. It is not a Commvault agent or a Veeam Agent."
+  },
+  "tape_drive": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Tape Drive",
+   "context": "Storage",
+   "description": "A drive of a tape library."
   }
  },
  "actions": {
@@ -1004,6 +1011,19 @@
    "context": "Subclient",
    "permission": "jobs.edit",
    "risk": "Changes configuration"
+  },
+  "cv_aux_copy": {
+   "unified": "Run auxiliary copy",
+   "veeam": null,
+   "commvault": {
+    "label": "Run auxiliary copy",
+    "effect": "Copies the backup data that waits to the policy's secondary copies.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Storage Policy",
+   "permission": "infrastructure.operate",
+   "risk": "Uses storage and network"
   }
  },
  "components": {
@@ -1040,6 +1060,7 @@
   "schedule": "cv_schedule",
   "alertrule": "alert_definition",
   "consolealert": "console_alert",
-  "cvevent": "commserve_event"
+  "cvevent": "commserve_event",
+  "tapedrive": "tape_drive"
  }
 }

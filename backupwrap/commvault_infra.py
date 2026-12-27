@@ -14,7 +14,7 @@ from .common import SourceError
 DETAIL_LIMIT = 200   # objects of one kind that are read one request each in a sync
 EVENT_HOURS = 24
 
-TYPES = ("commserve", "client", "clientgroup", "mediaagent", "library", "storagepool", "storagepolicy",
+TYPES = ("commserve", "client", "clientgroup", "mediaagent", "library", "storagepool", "tapedrive", "storagepolicy",
          "storagecopy", "ddb", "ddbpartition", "plan", "ida", "instance", "backupset", "subclient", "subclientpolicy",
          "hypervisor", "accessnode", "indexserver", "schedulepolicy", "schedule", "alertrule", "consolealert", "cvevent")
 
@@ -201,6 +201,16 @@ def _storage(found):
                   meta=lambda row, e: {"os": first(row, "osInfo", "OsDisplayInfo", "OSName"),
                                        "reportedStatus": row.get("status")})
     found.listing("libraries", "library", "/Library", "response", (), ("entityInfo",), "id", "name")
+    def library(item, key):
+        info = first(get(found.source, f"/Library/{quote(key)}", "libraryInfo"), "libraryInfo") or {}
+        if info.get("libraryType") is None:
+            return
+        item["meta"]["libraryType"] = "Tape" if str(info["libraryType"]) == "1" else "Other"
+        for drive in walk(info, "DriveList"):
+            found.add(component("tapedrive", drive.get("driveId"), drive.get("driveName"),
+                                links=[(item["id"], "drive of")]))
+
+    found.each("library details", "tapedrive", "library", library)
     found.listing("storage pools", "storagepool", "/StoragePool", "storagePoolList", (), ("storagePoolEntity",),
                   "storagePoolId", "storagePoolName", meta=lambda row, e: {"poolType": row.get("storageType")},
                   headers={"Accept": "application/json"})
@@ -304,7 +314,10 @@ def _protection(found):
             parent = f"backupset:{row.get('backupsetId')}"
             found.add(component("subclient", row.get("subclientId"),
                                 f"{row.get('subclientName')} ({row.get('appName')}, {client['name']})",
-                                meta={"agentType": row.get("appName")},
+                                meta={"agentType": row.get("appName"), "clientName": row.get("clientName") or client["name"],
+                                      "clientId": key, **{k: row.get(k) for k in (
+                                          "appName", "applicationId", "instanceName", "instanceId", "backupsetName",
+                                          "backupsetId", "subclientName", "subclientId")}},
                                 links=[(client["id"], "protects data of")] +
                                       ([(parent, "in backup set")] if parent in found.components else [])))
 
@@ -319,7 +332,9 @@ def _protection(found):
         subclient["meta"].update({k: str(v)[:1000] for k, v in (
             ("content", ", ".join(c["path"] for c in items if c.get("path"))),
             ("exclusions", ", ".join(c["excludePath"] for c in items if c.get("excludePath"))),
-            ("backupEnabled", common.get("enableBackup")), ("streams", common.get("numberOfBackupStreams"))) if v not in (None, "")})
+            ("backupEnabled", common.get("enableBackup")), ("streams", common.get("numberOfBackupStreams")),
+            ("intelliSnap", first(common, "snapCopyInfo", "isSnapBackupEnabled")),
+            ("snapEngine", first(common, "snapCopyInfo", "snapToTapeSelectedEngine", "snapShotEngineName"))) if v not in (None, "")})
         if policy is not None:
             subclient["links"].append({"to": f"storagepolicy:{policy}", "kind": "backs up to"})
 

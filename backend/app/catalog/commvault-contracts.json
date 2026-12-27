@@ -243,5 +243,30 @@
   "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/subclient.py",
   "evidence": "SDK plan setter; API page not read (403)",
   "reply": "response[].{errorCode, errorString}; body subClientProperties.{planEntity.planName, useContentFromPlan} or {removePlanAssociation}"
+ },
+ "POST /Job/{jobId}/action/pause": {
+  "source": "https://api.commvault.com/docs/latest/api/cv/JobOperations/suspend-a-a-job/",
+  "evidence": "API page (SP46); no reply sample",
+  "reply": "response error fields as the SDK reads them; no body"
+ },
+ "POST /Job/{jobId}/action/resume": {
+  "source": "https://api.commvault.com/docs/latest/api/cv/JobOperations/resume-a-job/",
+  "evidence": "API page (SP46); no reply sample",
+  "reply": "response error fields as the SDK reads them; no body"
+ },
+ "POST /DoBrowse": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/backupset.py",
+  "evidence": "SDK request and reply parsing; API page not read",
+  "reply": "browseResponses[].browseResult.dataResultSet[].{displayName, path, size, modificationTime, flags.file}"
+ },
+ "POST /CreateTask": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/instance.py",
+  "evidence": "SDK: file restore (operationType 1001) and auxiliary copy (4003, policies/storage_policies.py); API page not read",
+  "reply": "{taskId, jobIds[]} or {errorCode, errorMessage}"
+ },
+ "GET /Library/{libraryId}": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/storage.py",
+  "evidence": "SDK reply parsing, partly summarised",
+  "reply": "libraryInfo.{libraryType (1 = tape), DriveList[].{driveId, driveName}}"
  }
 }

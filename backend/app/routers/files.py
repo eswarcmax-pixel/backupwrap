@@ -1,10 +1,11 @@
 """Restoring files from a restore point. Every step is permission-checked and audited; putting files back also
-needs a second person. Only direct connections: a site agent cannot be browsed."""
+needs a second person. Only direct connections: a site agent cannot be browsed. Commvault has no session: each
+listing names the subclient, and a restore goes to a new folder on the same client."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backupwrap import veeam_files
+from backupwrap import commvault_files, veeam_files
 from backupwrap.common import SourceError
 from backupwrap.managed import Manager
 
@@ -32,20 +33,20 @@ class Items(BaseModel):
     paths: list[str] = Field(min_length=1, max_length=100)
 
 
-def allowed(t, agent_id):
-    resource = access.resource_for(t["org_id"], agent_id, "veeam")
+def allowed(t, agent_id, vendor_name="veeam"):
+    resource = access.resource_for(t["org_id"], agent_id, vendor_name)
     if not t["principal"].can("recovery.execute", resource):
         raise HTTPException(403, "You may not restore from this server.")
     return resource
 
 
-def server(org, agent_id):
+def server(org, agent_id, vendor_name="veeam"):
     """A signed-in connector for the connection, or why there is none."""
     with db.unscoped():
         row = db.one("select c.*, a.direct from connection c join agent a on a.id = c.agent_id where c.org_id = %s "
-                     "and c.data_agent_id = %s and c.vendor = 'veeam'", org, agent_id)
+                     "and c.data_agent_id = %s and c.vendor = %s", org, agent_id, vendor_name)
     if not row or not row["direct"]:
-        raise HTTPException(409, "File restore is only available on a direct Veeam connection.")
+        raise HTTPException(409, "File restore is only available on a direct connection.")
     if row["paused"] or row["access_mode"] != "operations" or not row["allow_recovery"] or not direct.OPERATIONS:
         raise HTTPException(409, "Restores are not allowed on this connection.")
     refused = direct.refusal(row["host"], row["port"])
@@ -81,6 +82,58 @@ def point_of(org, agent_id, point_id):
     if not row:
         raise HTTPException(404, "Restore point not found.")
     return row
+
+
+class Subclient(BaseModel):
+    agent_id: str = Field(max_length=64)
+    component_id: str = Field(max_length=200)
+
+
+class CommvaultFolder(Subclient):
+    path: str = Field(default="", max_length=1000)
+    skip: int = Field(default=0, ge=0, le=1_000_000)
+
+
+class CommvaultItems(Subclient):
+    paths: list[str] = Field(min_length=1, max_length=100)
+    destination: str = Field(min_length=2, max_length=500)
+
+
+def subclient_of(t, body):
+    allowed(t, body.agent_id, "commvault")
+    row = db.one("select name, meta from component where org_id = %s and agent_id = %s and source = 'commvault' and "
+                 "component_id = %s and type = 'subclient' and present", t["org_id"], body.agent_id, body.component_id)
+    if not row:
+        raise HTTPException(404, "Subclient not found.")
+    return row, server(t["org_id"], body.agent_id, "commvault")
+
+
+# declared before the session routes, so "commvault" is never taken for a session id
+@router.post("/commvault/browse")
+def commvault_browse(body: CommvaultFolder, t=Depends(tenant)):
+    row, source = subclient_of(t, body)
+    found = vendor(lambda: commvault_files.browse(source, row["meta"], body.path, body.skip))
+    audit(t["org_id"], t["user"]["email"], "files.browse", row["name"], "ok", body.path[:500] or "(top)")
+    return found
+
+
+@router.post("/commvault/restore")
+def commvault_restore(body: CommvaultItems, t=Depends(tenant)):
+    org = t["org_id"]
+    row, source = subclient_of(t, body)
+    vendor(lambda: commvault_files.destination_of(body.destination))
+    if not t.get("approved_by"):
+        approvals.authorize(t, "recovery.execute", access.resource_for(org, body.agent_id, "commvault"),
+                            "commvault-restore", body.model_dump(),
+                            f"Restore {len(body.paths)} item(s) of {row['name']} into {body.destination}", minimum=1)
+    said = vendor(lambda: commvault_files.restore(source, row["meta"], body.paths, body.destination))
+    audit(org, t["user"]["email"], "files.restore", row["name"], "ok", f"{said} {'; '.join(body.paths)}"[:500])
+    return {"message": said}
+
+
+@approvals.handler("commvault-restore")
+def commvault_approved(t, payload):
+    return commvault_restore(CommvaultItems(**payload), t)["message"]
 
 
 @router.post("")

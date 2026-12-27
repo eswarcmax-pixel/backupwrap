@@ -423,6 +423,11 @@ def commvault_read(method, path, query):
             "progressInfo": {"reasonForJobDelay": "Sample delay reason"}}}}
     if method != "GET":
         return None
+    if path == "/Library/4":
+        return {"libraryInfo": {"libraryType": 3}}
+    if path == "/Library/7":
+        return {"libraryInfo": {"libraryType": 1, "DriveList": [{"driveId": 1, "driveName": "Drive 1"},
+                                                               {"driveId": 2, "driveName": "Drive 2"}]}}
     client = int(query.get("clientId") or 0)
     name, app = CV_CLIENTS.get(client, ("", ""))
     mine = [(sub, v) for sub, v in CV_SUBCLIENTS.items() if v[0] == client]
@@ -445,7 +450,8 @@ def commvault_read(method, path, query):
         "/IndexServers": {"indexServers": [{"cloudId": 1, "clients": [{"clientId": 13, "clientName": "exch01"}]}]},
         "/V2/MediaAgents": {"mediaAgentList": [{"mediaAgent": {"mediaAgentId": 1, "mediaAgentName": "ma01"}, "status": 1,
                                                 "osInfo": {"OsDisplayInfo": {"OSName": "Windows Server 2022"}}}]},
-        "/Library": {"response": [{"entityInfo": {"id": 4, "name": "Disk library 1"}}]},
+        "/Library": {"response": [{"entityInfo": {"id": 4, "name": "Disk library 1"}},
+                                 {"entityInfo": {"id": 7, "name": "Tape library 1"}}]},
         "/StoragePool": {"storagePoolList": [{"storagePoolEntity": {"storagePoolId": 5, "storagePoolName": "Pool 1"}}]},
         "/StoragePolicy": {"policies": [{"storagePolicyId": 9, "storagePolicyName": "Gold"}]},
         "/SubclientPolicies": {"subClientPolicies": [{"idaType": "File System", "subclientPolicyEntity": {
@@ -470,8 +476,10 @@ def commvault_read(method, path, query):
         rows += [{"backupSetEntity": b} for b in CV_MADE["backupsets"] if b["client"] == client]
         return {"backupsetProperties": rows} if name else {}
     if path == "/Subclient":
-        rows = [{"subClientEntity": {"subclientId": sub, "subclientName": v[1], "appName": v[2],
-                                     "backupsetId": client * 100}} for sub, v in mine]
+        rows = [{"subClientEntity": {"subclientId": sub, "subclientName": v[1], "appName": v[2], "applicationId": 33,
+                                     "clientName": name, "instanceName": "default", "instanceId": client * 10,
+                                     "backupsetName": "defaultBackupSet", "backupsetId": client * 100}}
+                for sub, v in mine]
         rows += [{"subClientEntity": s["entity"]} for s in CV_MADE["subclients"] if s["client"] == client]
         return {"subClientProperties": rows} if rows else {}
     if path == "/Schedules":
@@ -687,6 +695,13 @@ class Handler(BaseHTTPRequestHandler):
                                           "entity": {"subclientId": number, "subclientName": entity["subclientName"],
                                                      "appName": entity["appName"], "backupsetId": into["backupsetId"]}})
             return self.reply(200, {"response": {"errorCode": 0}})
+        if method == "POST" and path == "/DoBrowse":
+            at = json.loads(raw)["paths"][0]["path"]
+            rows = ([{"displayName": "data", "path": "/data", "flags": {"file": False}}] if at == "\\" else
+                    [{"displayName": "report.txt", "path": f"{at}/report.txt", "size": 2048, "flags": {"file": True}}])
+            return self.reply(200, {"browseResponses": [{"browseResult": {"dataResultSet": rows}}]})
+        if method == "POST" and path == "/CreateTask":
+            return self.reply(200, {"taskId": 900, "jobIds": ["9001"]})
         if method == "POST" and len(parts) == 2 and parts[0] == "Subclient":
             change = json.loads(raw)["subClientProperties"]
             CV_MADE["plans"][parts[1]] = (change.get("planEntity") or {}).get("planName")

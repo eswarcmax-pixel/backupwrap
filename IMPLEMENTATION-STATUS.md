@@ -38,7 +38,7 @@ Real-server validation is blocked: it needs your authorization and an independen
 
 ## Commvault discovery (read-only)
 
-43 of 206 listed operations are built (see COMMVAULT-FEATURE-CATALOG.md): job details, events, console alerts and alert
+48 of 207 listed operations are built (see COMMVAULT-FEATURE-CATALOG.md): job details, events, console alerts and alert
 definitions; clients, groups, agents, instances, virtualization clients, access nodes and index servers; MediaAgents,
 libraries, storage pools, policies, copies and deduplication databases; backup sets, subclients with content, plans and
 what they protect; schedule policies and schedules. Unit and simulator tested; **not tried on a real CommServe**. Where an
@@ -66,3 +66,16 @@ touching the CommServe and sent only after approval. Requests follow Commvault's
 
 Not built: creating or changing plans and their retention or schedules (the SDK shows no `/Plan/{id}/sla`, and the API
 documentation refused the fetch), adding or installing clients, virtual machine and database discovery, client groups.
+
+## Commvault C6C to C9 (simulator only)
+
+- **Jobs:** suspend, resume and kill (now recorded in the registry); the job is named and its outcome read back.
+- **Storage policy:** run an auxiliary copy of all copies.
+- **Recovery:** browse a subclient's backed-up files; restore chosen items into a new folder on the same client, after a
+  second person approves, never overwriting. Reported as started.
+- **Tape and IntelliSnap:** tape libraries are marked and their drives listed; a subclient shows whether IntelliSnap is on.
+
+Not built, mostly because no verifiable request or listing was found: Data Aging (high risk; its request body is only
+summarised in the SDK), retention and copy changes, a Lifecycle Center, database, virtual machine and application
+recovery, restore to another client or in place, recovery point listing, storage arrays and snapshot inventory, tape
+media, vaults and tape operations.

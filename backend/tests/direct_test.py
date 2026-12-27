@@ -356,6 +356,18 @@ if settings["operations"]:
               and any(r["id"] == saved.get("id") and not r["submitted"]
                       for r in owner.call("/api/onboarding")[1]["requests"]))
 
+        owner.call(f"/api/connections/{link['id']}", {**{k: v for k, v in cv.items() if k != "credential"},
+                                                      "access_mode": "operations", "allow_configuration": True,
+                                                      "allow_recovery": True}, "PUT")
+        files = {"agent_id": sc["agent_id"], "component_id": sc["component_id"]}
+        listing = wait(lambda: (lambda r: r if r[0] == 200 else None)(
+            owner.call("/api/files/commvault/browse", files)), 90)
+        check("a Commvault subclient's backed-up files can be listed", listing and listing[1]["items"])
+        check("a Commvault file restore asks for a second person", owner.call(
+            "/api/files/commvault/restore", {**files, "paths": ["/data"], "destination": "/restore/e2e"})[0] == 409)
+        check("another organization cannot browse Commvault backups",
+              stranger.call("/api/files/commvault/browse", files)[0] in (403, 404))
+
         run = owner.call(f"/api/dr/plans/{made}/runs", {})[1]["id"]
         step = lambda n, **body: owner.call(f"/api/dr/runs/{run}/steps/{n}", body)[0]
         check("only one run of a plan is open", owner.call(f"/api/dr/plans/{made}/runs", {})[0] == 409)

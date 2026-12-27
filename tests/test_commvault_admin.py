@@ -1,6 +1,6 @@
 import unittest
 
-from backupwrap import commvault_admin, component_ops
+from backupwrap import commvault_admin, commvault_files, component_ops
 from backupwrap.common import SourceError
 from tests.test_commvault_contract import simulator as server
 
@@ -95,6 +95,39 @@ class CommvaultOperations(unittest.TestCase):
         self.assertTrue(said.startswith("Not confirmed"), said)  # accepted, but the plan is not there
         for name in ("cv_assign_plan", "cv_remove_plan"):
             self.assertIn(name, component_ops.DISRUPTIVE)
+
+    def test_auxiliary_copy_names_the_policy_and_needs_a_job_in_reply(self):
+        fake = Fake({"/CreateTask": {"taskId": 1, "jobIds": ["55"]}})
+        said = commvault_admin.operate(fake, "storagepolicy:9", "cv_aux_copy", {"target": {"name": "Gold"}})
+        self.assertIn("job 55", said)
+        task = fake.sent[0][3]["taskInfo"]
+        self.assertEqual(task["associations"], [{"copyName": "", "storagePolicyName": "Gold"}])
+        self.assertEqual(task["subTasks"][0]["subTask"], {"subTaskType": 1, "operationType": 4003})
+        with self.assertRaises(SourceError):
+            commvault_admin.operate(Fake(), "storagepolicy:9", "cv_aux_copy", {"target": {"name": "Gold"}})
+
+    def test_a_file_restore_never_overwrites_and_goes_to_a_folder_of_its_own(self):
+        class Source(Fake):
+            allow_actions = allow_recovery = True
+
+            def _simulated(self):
+                return True
+
+        subclient = {k: "1" for k in commvault_files.IDS}
+        fake = Source({"/CreateTask": {"jobIds": ["77"]}})
+        self.assertIn("job 77", commvault_files.restore(fake, subclient, ["/data/a"], "/restore/today"))
+        options = fake.sent[-1][3]["taskInfo"]["subTasks"][0]["options"]["restoreOptions"]
+        self.assertFalse(options["commonOptions"]["unconditionalOverwrite"])
+        self.assertEqual((options["destination"]["inPlace"], options["destination"]["destPath"]),
+                         (False, ["/restore/today"]))
+        for bad in ("/", "C:\\", "relative/path", "/restore/../etc"):
+            with self.assertRaises(SourceError, msg=bad):
+                commvault_files.restore(Source(), subclient, ["/data/a"], bad)
+        refused = Source()
+        refused.allow_recovery = False
+        with self.assertRaises(SourceError):
+            commvault_files.browse(refused, subclient)
+        self.assertEqual(refused.sent, [])
 
     def test_what_was_not_read_is_never_guessed(self):
         fake = Fake()

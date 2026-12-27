@@ -14,14 +14,14 @@ LEVELS = {"cv_backup_incremental": "Incremental", "cv_backup_full": "Full", "cv_
           "cv_backup_synthetic_full": "Synthetic_Full", "cv_backup_log": "Transaction_Log"}
 OPERATIONS = {**{name: "subclient" for name in LEVELS}, "cv_backupset_backup": "backupset",
               "cv_create_subclient": "backupset", "cv_create_backupset": "instance",
-              "cv_assign_plan": "subclient", "cv_remove_plan": "subclient"}
+              "cv_assign_plan": "subclient", "cv_remove_plan": "subclient", "cv_aux_copy": "storagepolicy"}
 CREATES = ("cv_create_subclient", "cv_create_backupset")
 CONFIGURES = (*CREATES, "cv_assign_plan", "cv_remove_plan")
 DISRUPTIVE = CONFIGURES  # a second person: they change what is configured
-PERMISSION = {name: "jobs.create" if name in CREATES else "jobs.edit" if name in CONFIGURES else
+PERMISSION = {name: "infrastructure.operate" if name == "cv_aux_copy" else "jobs.create" if name in CREATES else "jobs.edit" if name in CONFIGURES else
               "jobs.full" if name in ("cv_backup_full", "cv_backup_synthetic_full") else "jobs.start"
               for name in OPERATIONS}
-MODE = {name: "allow_configuration" if name in CONFIGURES else None for name in OPERATIONS}  # None: operations access
+MODE = {name: "allow_configuration" if name in CONFIGURES else "allow_infrastructure" if name == "cv_aux_copy" else None for name in OPERATIONS}  # None: operations access
 DATABASES = ("sql", "oracle", "sap", "postgres", "mysql", "db2", "informix", "sybase")
 
 
@@ -125,6 +125,24 @@ def _plan(source, key, plan):
     return f"{CONFIRMED}: the subclient shows {'plan ' + plan if plan else 'no plan'}"
 
 
+def _aux_copy(source, policy):
+    """Copy what waits on every copy of a storage policy, as the SDK's run_aux_copy does. It deletes nothing."""
+    if not policy:
+        raise SourceError("the storage policy's name has not been read")
+    body = source._call("POST", "/CreateTask", json_body={"taskInfo": {
+        "associations": [{"copyName": "", "storagePolicyName": policy}],
+        "task": {"initiatedFrom": 2, "taskType": 1, "policyType": 0, "taskFlags": {"disabled": False}},
+        "subTasks": [{"subTaskOperation": 1, "subTask": {"subTaskType": 1, "operationType": 4003}, "options": {
+            "backupOpts": {"mediaOpt": {"auxcopyJobOption": {
+                "maxNumberOfStreams": 0, "useMaximumStreams": True, "useScallableResourceManagement": True,
+                "totalJobsToProcess": 1000, "allCopies": True, "mediaAgent": {"mediaAgentName": ""}}}},
+            "commonOpts": {"jobDescription": "Requested through BackupWrap"}}}]}})
+    _accepted(body)
+    if not body.get("jobIds"):
+        raise SourceError("Commvault's reply did not name a job, so it is not known whether one started")
+    return f"{CONFIRMED}: Commvault started auxiliary copy job {body['jobIds'][0]}. Its outcome is shown in Commvault"
+
+
 def operate(source, component_id, operation, request=None):
     kind, _, key = component_id.partition(":")
     if OPERATIONS.get(operation) != kind or not key:
@@ -135,6 +153,8 @@ def operate(source, component_id, operation, request=None):
     if operation == "cv_backupset_backup":
         return _backup(source, f"/Backupset/{quoted}/action/backup")
     request = request or {}
+    if operation == "cv_aux_copy":
+        return _aux_copy(source, (request.get("target") or {}).get("name"))
     if operation in ("cv_assign_plan", "cv_remove_plan"):
         plan = "" if operation == "cv_remove_plan" else str(request.get("plan") or "").strip()
         if operation == "cv_assign_plan" and not plan:

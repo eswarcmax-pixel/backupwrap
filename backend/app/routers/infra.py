@@ -182,7 +182,8 @@ def request_operation(t, body):
              Jsonb({k: v for k, v in t["context"].items() if k in ("context.network", "context.mfa")}),
              Jsonb({**{k: body[k] for k in ("name", "scan", "power_on", "reason", "paths", "policy", "plan")},
                     # names come from what was read, never from the request
-                    **({"target": found["meta"]} if name in commvault_admin.CREATES else {})})))
+                    **({"target": {**found["meta"], "name": found["name"]}}
+                       if name in (*commvault_admin.CREATES, "cv_aux_copy") else {})})))
         record(conn, action_id, "requested", f"Requested by {email}.")
         record(conn, action_id, "queued", "Waiting to be sent to the backup server.")
         if body.get("request_id"):  # from an onboarding draft, which now shows this operation's outcome

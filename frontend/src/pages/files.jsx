@@ -5,6 +5,49 @@ import { Notice, useUi, when } from "../components/ui";
 
 const size = (bytes) => (bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`);
 
+/** Commvault: look through a subclient's backups and restore chosen items into a new folder on the same client. */
+export function CommvaultFiles({ agent_id, component_id }) {
+  const { toast, confirm } = useUi();
+  const [folder, setFolder] = useState(null);
+  const [trail, setTrail] = useState([]);
+  const [chosen, setChosen] = useState([]);
+  const [destination, setDestination] = useState("");
+  const [busy, setBusy] = useState(false);
+  const work = async (job) => { setBusy(true); try { await job(); } catch (e) { toast(e.message, "error"); } finally { setBusy(false); } };
+  const show = async (path, next) => { setFolder(await api("/files/commvault/browse", { agent_id, component_id, path })); setTrail(next); };
+  async function restore() {
+    if (!await confirm({ title: `Restore ${chosen.length} item(s) into ${destination}?`, body: "Into that folder on the same client. Existing files are not overwritten. Another person must approve.", action: "Request restore", danger: true })) return;
+    work(async () => toast((await api("/files/commvault/restore", { agent_id, component_id, paths: chosen, destination })).message, "success"));
+  }
+  return (
+    <Section title="Backed-up files">
+      {!folder ? <button className="btn" disabled={busy} onClick={() => work(() => show("", [""]))}>Browse backup</button> : (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button className="btn btn-sm" disabled={busy || trail.length < 2} onClick={() => work(() => show(trail[trail.length - 2], trail.slice(0, -1)))}>Up</button>
+            <code className="grow text-xs">{folder.path || "Top"}</code>
+            <button className="btn btn-sm" disabled={busy} onClick={() => { setFolder(null); setChosen([]); }}>Close</button>
+          </div>
+          <div className="panel overflow-x-auto"><table className="table"><tbody>
+            {folder.items.map((item) => (
+              <tr key={item.location}>
+                <td className="w-8"><input type="checkbox" aria-label={`Select ${item.name}`} checked={chosen.includes(item.location)} onChange={(e) => setChosen(e.target.checked ? [...chosen, item.location] : chosen.filter((p) => p !== item.location))} /></td>
+                <td>{item.type === "Folder" ? <button className="link" disabled={busy} onClick={() => work(() => show(item.location, [...trail, item.location]))}>{item.name}</button> : item.name}</td>
+                <td className="muted">{item.type}</td><td className="muted">{item.type === "File" && item.size != null ? size(item.size) : ""}</td>
+              </tr>
+            ))}
+            {!folder.items.length && <tr><td className="muted">Empty.</td></tr>}
+          </tbody></table></div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input className="input !w-80" aria-label="Restore into folder" placeholder="Restore into folder, e.g. /restore/today" value={destination} onChange={(e) => setDestination(e.target.value)} />
+            <button className="btn btn-sm" disabled={busy || !chosen.length || destination.trim().length < 2} onClick={restore}>Restore {chosen.length || ""}</button>
+          </div>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 /** Mount the point, look through it, and put chosen items back beside what is there. */
 export function FileRestore({ asset, point }) {
   const { toast, confirm } = useUi();

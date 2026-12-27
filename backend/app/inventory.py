@@ -7,7 +7,7 @@ from psycopg.types.json import Jsonb
 STATUSES = ("online", "offline", "degraded", "maintenance", "unknown")
 TYPES = ("server", "proxy", "repository", "scaleout", "protectiongroup", "mountserver", "wanaccelerator",
          "replica", "license", "malwareevent", "commserve", "client", "clientgroup", "mediaagent", "library",
-         "storagepool", "storagepolicy", "storagecopy", "ddb", "ddbpartition", "plan", "ida", "instance",
+         "storagepool", "tapedrive", "storagepolicy", "storagecopy", "ddb", "ddbpartition", "plan", "ida", "instance",
          "backupset", "subclient", "subclientpolicy", "hypervisor", "accessnode", "indexserver",
          "schedulepolicy", "schedule", "alertrule", "consolealert", "cvevent")
 
