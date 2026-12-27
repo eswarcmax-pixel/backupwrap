@@ -85,13 +85,59 @@ second factor again, and webhook addresses must be re-entered.
 ## A dedicated Windows Server
 
 **Docker Desktop is not supported on Windows Server**
-([Docker's documentation](https://docs.docker.com/desktop/setup/install/windows-install/)). Choose one of:
+([Docker's documentation](https://docs.docker.com/desktop/setup/install/windows-install/)).
 
-1. A Linux virtual machine (Hyper-V) on that server, running Docker Engine and this compose file.
-2. Running natively: PostgreSQL and Python 3.12 on Windows, the frontend built once with `npm run build`,
-   then `uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 3000` with `PYTHONPATH` set to the
-   repository folder and `STATIC_DIR` to `frontend/dist`, run as a service.
+**Recommended: a Linux virtual machine on Hyper-V**, running Docker Engine and these compose files. It is the
+layout everything here was built and tested as (Linux containers), with one set of files and one upgrade path.
+Running PostgreSQL, the web app and the worker natively on Windows is possible but is **not provided or
+tested**: there are no service definitions, and the isolation setup and backup scripts assume the containers.
 
-Either way, put an HTTPS reverse proxy in front, set `APP_URL` to the https address, and back up the database.
+### Virtual machine
 
-**Neither production layout has been built or tested yet.** That is Phase H work.
+- 4 vCPU, 8 GB memory, 100 GB disk to start. These are estimates: no load test has been run yet (finding M5).
+- A supported Linux server release, Docker Engine with the compose plugin, Python 3 for the backup script,
+  automatic security updates, time synchronised.
+- Store the VM disk on an encrypted volume (BitLocker on the host).
+
+### Network
+
+| Direction | Allow |
+| --- | --- |
+| In | TCP 443 (and 80, which only redirects) from the networks your administrators use; SSH from a management host |
+| Out | each Veeam server (usually 9419), each Commvault web service (443 or 8443), your mail and webhook services |
+
+Everything else stays closed. The database is never published.
+
+### Install
+
+1. Copy the project to `/opt/backupwrap`, then `python3 scripts/init_env.py`.
+2. In `.env` set `BACKUPWRAP_HOSTNAME` to the name people will type, and `BACKUPWRAP_ALLOWED_NETWORKS`.
+3. Put the certificate chain and key in `certs/fullchain.pem` and `certs/privkey.pem` (from your own
+   certificate authority or a public one; readable by root only). Renew them and then
+   `docker compose -f compose.yaml -f compose.https.yaml restart proxy`.
+4. Start:
+
+   ```
+   docker compose -f compose.yaml -f compose.https.yaml up -d --build --wait
+   ```
+
+5. Open the site at once and register: the first account becomes the platform administrator.
+6. Set up backups: [BACKUP-AND-RECOVERY.md](BACKUP-AND-RECOVERY.md).
+
+The containers restart with the machine (`restart: unless-stopped`; enable the Docker service).
+
+### Upgrade and roll back
+
+1. `python3 scripts/backup.py run`, and note the version (`git rev-parse --short HEAD`).
+2. Get the new version, then run the `up -d --build --wait` command above. `setup` applies database changes first;
+   the web app does not start if that fails.
+3. To roll back, check out the noted version. Database changes are not reversed automatically: if the new
+   version added any, restore the backup from step 1.
+
+### What was tested
+
+On 27 December 2026, on Windows 11 with Docker Desktop, as a separate throwaway stack with a self-signed
+certificate: HTTPS with HSTS, the redirect from HTTP, secure cookies, a forged `X-Forwarded-For` being ignored,
+and a request for another host name being dropped. **Not tested:** a Linux VM on Windows Server, a certificate
+from a real authority, the firewall rules, or behaviour under load. The test used the nginx 1.30 image already
+on that computer; a new server downloads the current `nginx:stable-alpine`.

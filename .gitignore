@@ -9,3 +9,6 @@ DEMO-LOGIN.md
 backup-old-apps.zip
 ecommerce/
 .claude/
+backups/
+*.pem
+certs/

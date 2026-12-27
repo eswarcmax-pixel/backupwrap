@@ -7,8 +7,8 @@ independent reviewer, and every test runs against the simulators on one Windows 
 | --- | --- | --- | --- |
 | H1 Open sign-up and network probing | High | Fixed, tested locally | 70eed89 |
 | H2 Application ran as the database superuser | High | Fixed, tested locally | 92d6671 |
-| H3 No HTTPS or production deployment | High | Open | |
-| H4 No database backup or restore | High | Open | |
+| H3 No HTTPS or production deployment | High | Configuration built and tested locally; no real server yet | see below |
+| H4 No database backup or restore | High | Built and restore rehearsed; scheduling is yours to set up | see below |
 | H5 Nothing proven against real vendor servers | High | Open: needs an authorized read-only pilot | |
 | M1 Second-factor secrets stored in the clear | Medium | Fixed, tested locally | 82943b0 |
 | M2 Demo password in the repository | Medium | Fixed in current code; remains in history | cd54d96 |
@@ -85,3 +85,19 @@ After the changes above: all suites and 48 unit tests passed.
   `migrations/012_rate_limit.sql`, `Dockerfile.app`.
 - **Tests:** `tests/test_client_address.py`, `backend/tests/auth_test.py`.
 - **Limits:** an attacker with many addresses can still lock one account for an hour (100 attempts).
+
+## H3: HTTPS and deployment
+
+- **Reproduced:** the only way to run it was plain HTTP on 127.0.0.1.
+- **Fix:** `compose.https.yaml` and `deploy/nginx.conf.template`; a Linux VM on the Windows Server host is the
+  documented layout ([DEPLOYMENT.md](DEPLOYMENT.md)).
+- **Evidence:** manual checks against a throwaway stack (listed in DEPLOYMENT.md). Not automated.
+- **Limits:** never run on a server operating system, with a real certificate, or under load.
+
+## H4: database backup and restore
+
+- **Reproduced:** no backup or restore existed.
+- **Fix:** `scripts/backup.py` (encrypted, checksummed, retention, age check, failure webhook, restore drill).
+- **Evidence:** a drill restored every counted table and 52 isolation rules, opened an encrypted vendor credential
+  and second factor (temporary test values), and failed with a wrong key. 17 seconds on sample data.
+- **Limits:** nothing is scheduled or copied off the machine until you set that up; no point-in-time recovery.

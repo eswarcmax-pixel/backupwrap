@@ -10,11 +10,10 @@ Second-factor secrets and webhook addresses are encrypted. Accounts are by invit
 administrators decide what the server connects to.
 
 Before anyone but you uses it:
-- Serve over HTTPS; it is published on 127.0.0.1 only.
+- Serve over HTTPS with `compose.https.yaml`; the plain compose file publishes on 127.0.0.1 only.
 - Change the local sample password; an earlier one is still in the repository's history.
-- Set up database backups; none exist.
+- Schedule the database backups and keep their key elsewhere ([BACKUP-AND-RECOVERY.md](BACKUP-AND-RECOVERY.md)).
 - `verify_tls: false` must stay out of production.
-- Fix the rate limiting and client-address handling (audit finding M3).
 - Have someone independent review it. See [AUDIT-REMEDIATION.md](AUDIT-REMEDIATION.md) for what is open.
 - Use a Viewer-level vendor account for agents that only monitor.
 

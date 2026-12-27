@@ -1,0 +1,48 @@
+# HTTPS in front of the application. Use together with compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.https.yaml up -d
+#
+# .env needs BACKUPWRAP_HOSTNAME (the name people type). Put fullchain.pem and privkey.pem in ./certs.
+services:
+  proxy:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    ports:
+      - "${BACKUPWRAP_BIND:-0.0.0.0}:${BACKUPWRAP_HTTPS_PORT:-443}:443"
+      - "${BACKUPWRAP_BIND:-0.0.0.0}:${BACKUPWRAP_HTTP_PORT:-80}:80"
+    environment:
+      HOSTNAME_PUBLIC: ${BACKUPWRAP_HOSTNAME:?set BACKUPWRAP_HOSTNAME in .env}
+      HTTPS_SUFFIX: ${BACKUPWRAP_HTTPS_SUFFIX:-}
+      NGINX_ENVSUBST_FILTER: "HOSTNAME_PUBLIC|HTTPS_SUFFIX"
+    volumes:
+      - ./deploy/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./certs:/etc/nginx/certs:ro
+    networks:
+      edge: {ipv4_address: 172.31.250.10}
+    depends_on:
+      web: {condition: service_healthy}
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "10"}}
+    mem_limit: 256m
+    security_opt: ["no-new-privileges:true"]
+
+  web:
+    ports: !reset []
+    environment:
+      # https turns on secure cookies and HSTS; only the proxy's forwarding header is believed
+      APP_URL: https://${BACKUPWRAP_HOSTNAME}${BACKUPWRAP_HTTPS_SUFFIX:-}
+      BACKUPWRAP_TRUSTED_PROXIES: 172.31.250.10/32
+    networks: [default, edge]
+    mem_limit: 1g
+
+  worker:
+    environment:
+      APP_URL: https://${BACKUPWRAP_HOSTNAME}${BACKUPWRAP_HTTPS_SUFFIX:-}
+    mem_limit: 1g
+
+  db:
+    mem_limit: 2g
+
+networks:
+  edge:
+    ipam:
+      config: [{subnet: 172.31.250.0/24}]
