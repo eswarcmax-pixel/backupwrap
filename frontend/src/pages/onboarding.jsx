@@ -163,7 +163,7 @@ export default function Onboarding() {
               <div className="panel space-y-3 p-4">
                 <button className="btn btn-primary" onClick={() => start(fallback)}>Start a new backup job</button>
                 <ul className="space-y-1 text-[13px]">{data.servers.map((s) => <li key={s.id} className="flex flex-wrap gap-2"><Pill state={s.reason ? "idle" : "success"} label={s.reason ? "Not available" : "Ready"} /><strong>{s.name}</strong><span className="muted">{s.reason || "New VMware backup jobs can be created."}</span></li>)}</ul>
-                {!data.servers.length && <p className="muted">No connected servers yet. <Link className="link" to="/app/servers">{PAGES.servers}</Link></p>}
+                {!data.servers.length && <p className="muted">No server is connected in BackupWrap. Servers read by a collector from its own file cannot take new jobs. <Link className="link" to="/app/servers">{PAGES.servers}</Link></p>}
               </div>
               <p className="muted text-xs">Adding a workload to an existing job, assigning a Plan and importing are not built. Use the vendor console for those, and for approvals see <Link className="link" to="/app/approvals">Approval Requests</Link>.</p>
             </div>

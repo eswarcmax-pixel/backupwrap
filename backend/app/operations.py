@@ -6,6 +6,7 @@ read of the backup server can move it to completed.
 """
 
 from .audit import job_resource
+
 from backupwrap import veeam_jobs
 
 from . import db
@@ -77,6 +78,9 @@ def reconcile(conn, agent_id, source):
                 move(conn, "id = %s", (op["id"],), "failed" if run["state"] == "failed" else "completed",
                      f"Run {run['run_id']} finished: {run['state']}.")
             conn.execute("update action_request set run_id = %s where id = %s", (run["run_id"], op["id"]))
+        elif op["action"] == "edit":  # read back by the connector when it made the change
+            ok = veeam_jobs.EDITED in (op["detail"] or "")
+            move(conn, "id = %s", (op["id"],), "completed" if ok else "failed", op["detail"] or "Not confirmed.")
         elif op["action"] in ("clone", "create"):  # run_id holds the new job's id
             if op["run_id"] and conn.execute("select 1 from job where agent_id = %s and source = %s and job_id = %s",
                                              (agent_id, source, op["run_id"])).fetchone():

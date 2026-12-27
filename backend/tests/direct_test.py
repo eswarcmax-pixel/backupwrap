@@ -227,6 +227,23 @@ if settings["operations"]:
         check("it cannot be submitted twice", submit(key)[0] == 409)
         done = wait(lambda: next((r for r in offered()["requests"] if r["id"] == key and r["status"] == "completed"), None), 90)
         check("the job is created, compared with what was approved, and listed", done and "matches" in done["detail"])
+        plans = lambda: owner.call("/api/plans")[1]
+        made = wait(lambda: next((j for j in plans()["jobs"] if j["name"] == job["name"]), None), 90)
+        check("the new job's settings are read", made and made["config"]["retention"] == 7)
+        if made:
+            path = f"/api/plans/{made['agent_id']}/{made['job_id']}"
+            longer = {"changes": {"retention": 30}}
+            seen = owner.call(f"{path}/preview", longer)[1]
+            check("a change shows before and after, with no risk", seen["changes"] == {"retention": [7, 30]} and not seen["risks"])
+            check("a stale review is refused", owner.call(
+                f"{path}/change", {**longer, "expected": {**seen["expected"], "retention": 1}})[0] == 409)
+            check("shortening retention needs a second person", owner.call(
+                f"{path}/change", {"changes": {"retention": 2}, "expected": seen["expected"]})[0] == 409)
+            check("a longer retention is accepted", owner.call(f"{path}/change", {**longer, "expected": seen["expected"]})[0] == 200)
+            check("it is completed only after it is read back", wait(lambda: next(
+                (r for r in owner.call(path)[1]["requests"] if r["status"] == "completed" and "matches" in r["detail"]), None), 90))
+            check("the change is recorded as ours", wait(lambda: next(
+                (c for c in owner.call(path)[1]["changes"] if c["origin"] == "backupwrap" and "retention" in c["fields"]), None), 90))
         owner.call("/api/onboarding/templates", {"name": "nightly", "settings": job})
         kept = offered()["templates"][0]
         check("a template keeps no server, repository or workload",

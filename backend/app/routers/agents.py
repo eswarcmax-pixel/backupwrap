@@ -300,7 +300,7 @@ def _sync(agent, body):
         if connection and connection["credential"] != "present":
             connection = None  # an adopted server still read from the agent's file
         actions.append({**{k: row[k] for k in ("id", "source", "job_id", "action")},
-                        **({"payload": row["payload"]} if row["action"] == "create" else {}),
+                        **({"payload": row["payload"]} if row["action"] in ("create", "edit") else {}),
                         **({"connection": connection["id"]} if connection else {})})
     return {"actions": actions, "connections": connections}
 

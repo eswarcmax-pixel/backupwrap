@@ -108,7 +108,7 @@ class Veeam:
             "capacity": yes,
             **{key: yes if getattr(self.http, "simulator", False) else
                {"status": "unverified", "reason": "Documented, but not yet validated on a real server, so it is not offered."}
-               for key in ("full", "clone", "create")},
+               for key in ("full", "clone", "create", "edit")},
         }
 
     def _login(self):
@@ -184,6 +184,13 @@ class Veeam:
             raise SourceError("creating jobs has not been validated on a real server, so nothing is sent")
         return veeam_jobs.create(self, request)
 
+    def edit_job(self, job_id, request):
+        if not (self.allow_actions and self.allow_configuration):
+            raise SourceError("this connection does not allow configuration changes")
+        if not getattr(self.http, "simulator", False):
+            raise SourceError("changing jobs has not been validated on a real server, so nothing is sent")
+        return veeam_jobs.edit(self, job_id, request)
+
     def act(self, job, action):
         """Returns (what happened, the session id of the run it started, if any)."""
         if action in UNVALIDATED and not getattr(self.http, "simulator", False):
@@ -247,6 +254,7 @@ class Veeam:
         found = {**infrastructure(self), "protection": protection(self)}
         try:
             found["objects"] = veeam_jobs.objects(self)
+            found["configurations"] = veeam_jobs.configurations(self)
         except SourceError as err:  # the list kept from the last complete read stays
             found["problems"].append({"part": "virtual infrastructure", "error": str(err), "kind": err.kind})
         return found

@@ -66,11 +66,13 @@ const Onboarding = page(auth, "Onboarding");
 const Accept = page(auth, "Accept");
 
 const BackupOnboarding = page(() => import("./pages/onboarding"));
+const Plans = page(() => import("./pages/plans"));
+const PlanPage = page(() => import("./pages/plans"), "PlanPage");
 const Protection = page(() => import("./pages/protection"));
 const Recovery = page(() => import("./pages/recovery"));
 const Compliance = page(() => import("./pages/compliance"));
 
-const SCREENS = { onboarding: BackupOnboarding, protection: Protection, recovery: Recovery, compliance: Compliance, jobs: Jobs, live: Live, incidents: Incidents, infrastructure: Infrastructure, storage: Storage, coverage: Coverage, servers: Servers, agents: Agents,
+const SCREENS = { plans: Plans, onboarding: BackupOnboarding, protection: Protection, recovery: Recovery, compliance: Compliance, jobs: Jobs, live: Live, incidents: Incidents, infrastructure: Infrastructure, storage: Storage, coverage: Coverage, servers: Servers, agents: Agents,
   reports: Reports, history: History, team: Team, roles: Roles, policies: Policies, approvals: Approvals, services: Services,
   sessions: Sessions, reviews: Reviews, authentication: Authentication, integrations: Integrations, audit: Audit, settings: Settings };
 
@@ -142,6 +144,7 @@ createRoot(document.getElementById("root")).render(
               <Route path="infrastructure/:agent_id/:source/:component_id" element={<ComponentPage />} />
               <Route path="jobs/:agent_id/:source/:job_id" element={<JobPage />} />
               <Route path="job-executions/:agent_id/:source/:job_id/:run_id" element={<ExecutionPage />} />
+              <Route path="plans/:agent_id/:job_id" element={<PlanPage />} />
               <Route path="protection/:asset_id" element={<WorkloadPage />} />
               <Route path="recovery/:asset_id/:point_id" element={<RestorePointPage />} />
               <Route path="servers/:connection_id" element={<ServerPage />} />

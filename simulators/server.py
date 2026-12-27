@@ -240,6 +240,21 @@ def veeam_create(spec):
     return job["spec"]
 
 
+def job_model(job):
+    """The job's full settings, made once and kept, so that edits stay."""
+    if "spec" not in job:
+        names = {"Prod VMs - daily": ["prod-vm01", "prod-vm02", "prod-web01"], "SQL servers": ["sql-vm01", "sql-vm02"]}
+        job["spec"] = {
+            "id": job["id"], "name": job["name"], "type": job["type"], "description": "", "isHighPriority": False,
+            "virtualMachines": {"includes": [{"platform": "VSphere", "hostName": VM_ROOT, "name": n, "type": "VirtualMachine"}
+                                             for n in names.get(job["name"], [])]},
+            "storage": {"backupRepositoryId": job["repository"], "backupProxies": {"autoSelectEnabled": True},
+                        "retentionPolicy": {"type": "RestorePoints", "quantity": 14}},
+            "schedule": {"runAutomatically": True, "daily": {"isEnabled": True, "localTime": "22:00", "dailyKind": "Everyday"},
+                         "retry": {"isEnabled": True, "retryCount": 3, "awaitMinutes": 10}}}
+    return {**job["spec"], "isDisabled": bool(job.get("disabled"))}
+
+
 def veeam_clone(job):
     copy = {**job, "id": f"{job['id']}-clone{len(VEEAM)}", "name": f"{job['name']}_clone", "until": None,
             "result": "None", "disabled": True}
@@ -331,6 +346,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.handle_request("POST")
 
+    def do_PUT(self):
+        self.handle_request("PUT")
+
     def handle_request(self, method):
         url = urllib.parse.urlparse(self.path)
         raw = self.body()
@@ -379,7 +397,12 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and url.path == f"/api/v1/inventory/vmware/hosts/{VM_ROOT}":
             items = veeam_inventory()
         if method == "GET" and len(parts) == 4 and parts[:3] == ["api", "v1", "jobs"] and parts[3] in VEEAM:
-            return self.reply(200, VEEAM[parts[3]].get("spec") or {"id": parts[3], "name": VEEAM[parts[3]]["name"]})
+            return self.reply(200, job_model(VEEAM[parts[3]]))
+        if method == "PUT" and len(parts) == 4 and parts[:3] == ["api", "v1", "jobs"] and parts[3] in VEEAM:
+            VEEAM[parts[3]]["spec"] = json.loads(raw)
+            return self.reply(200, job_model(VEEAM[parts[3]]))
+        if method == "GET" and url.path == "/api/v1/jobs":
+            items = [job_model(j) for j in VEEAM.values()]
         if method == "POST" and url.path == "/api/v1/jobs":
             return self.reply(201, veeam_create(json.loads(raw)))
         if method == "GET" and url.path == "/api/v1/backups":

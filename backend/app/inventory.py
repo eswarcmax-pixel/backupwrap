@@ -78,6 +78,8 @@ def store(conn, agent, source, report):
                      "and not (component_id = any(%s))", (agent["id"], source, seen))
     if ok and isinstance(report.get("objects"), list):
         store_objects(conn, agent, source, report["objects"])
+    if ok and isinstance(report.get("configurations"), list):
+        store_configurations(conn, agent, source, report["configurations"])
     conn.execute("insert into inventory_sync (agent_id, org_id, source, ok, components, problems) "
                  "values (%s, %s, %s, %s, %s, %s)",
                  (agent["id"], agent["org_id"], source, ok, len(seen), Jsonb(problems[:20])))
@@ -118,3 +120,34 @@ def store_objects(conn, agent, source, objects):
                          "values (%s, %s, %s, %s, %s, %s, %s) on conflict do nothing",
                          (agent["id"], agent["org_id"], source, _text(item["host"]), _text(item["name"]),
                           _text(item.get("type"), 40), _text(item.get("object_id"), 200)))
+
+
+def store_configurations(conn, agent, source, found):
+    """Keep what each job is set to do, and note what differs from the last read."""
+    key = (agent["id"], source)
+    known = {r["job_id"]: r for r in conn.execute(
+        "select job_id, name, config from job_config where agent_id = %s and source = %s", key).fetchall()}
+    seen = []
+    for item in found[:5000]:
+        job_id, config = _text(item.get("job_id"), 200) if isinstance(item, dict) else "", None
+        if job_id:
+            config = item.get("config")
+        if not isinstance(config, dict):
+            continue
+        name = _text(item.get("name"))
+        seen.append(job_id)
+        before = known.get(job_id)
+        if before and before["config"] != config:
+            ours = conn.execute("select 1 from action_request where agent_id = %s and source = %s and job_id = %s and "
+                                "action = 'edit' and accepted_at > now() - interval '30 minutes'", (*key, job_id)).fetchone()
+            fields = {f: [before["config"].get(f), config.get(f)] for f in set(before["config"]) | set(config)
+                      if before["config"].get(f) != config.get(f)}
+            conn.execute("insert into job_config_change (agent_id, org_id, source, job_id, name, origin, fields) "
+                         "values (%s, %s, %s, %s, %s, %s, %s)",
+                         (agent["id"], agent["org_id"], source, job_id, name, "backupwrap" if ours else "unknown",
+                          Jsonb(fields)))
+        conn.execute("insert into job_config (agent_id, org_id, source, job_id, name, type, config) values "
+                     "(%s, %s, %s, %s, %s, %s, %s) on conflict (agent_id, source, job_id) do update set "
+                     "name = excluded.name, type = excluded.type, config = excluded.config, seen = now()",
+                     (agent["id"], agent["org_id"], source, job_id, name, _text(item.get("type"), 80), Jsonb(config)))
+    conn.execute("delete from job_config where agent_id = %s and source = %s and not job_id = any(%s)", (*key, seen))

@@ -19,7 +19,8 @@
   "reports": "Reports",
   "history": "Job History",
   "audit": "Audit Logs",
-  "onboarding": "Backup Onboarding"
+  "onboarding": "Backup Onboarding",
+  "plans": "Plans & Schedules"
  },
  "entities": {
   "backup_server": {
@@ -498,6 +499,19 @@
    "commvault": null,
    "context": "Backup onboarding",
    "permission": "jobs.create",
+   "risk": "Changes configuration"
+  },
+  "edit": {
+   "unified": "Edit job",
+   "veeam": {
+    "label": "Edit job",
+    "effect": "Changes the job's settings on the backup server.",
+    "implemented": true,
+    "destructive": false
+   },
+   "commvault": null,
+   "context": "Plans & Schedules",
+   "permission": "jobs.edit",
    "risk": "Changes configuration"
   }
  },

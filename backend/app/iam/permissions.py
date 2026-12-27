@@ -7,7 +7,8 @@ MODULES = (  # label, {permission: description}
                            "jobs.enable": "Enable a job", "jobs.disable": "Disable a job",
                            "jobs.full": "Run a full backup", "jobs.suspend": "Suspend a running job",
                            "jobs.resume": "Resume a suspended job", "jobs.clone": "Clone a job (changes configuration)",
-                           "jobs.create": "Create a backup job (changes configuration)"}),
+                           "jobs.create": "Create a backup job (changes configuration)",
+                           "jobs.edit": "Change a job's retention, schedule and workloads"}),
     ("Protected workloads", {"workloads.view": "See workloads and compliance",
                              "workloads.manage": "Set criticality and owners, import machines"}),
     ("Restore points", {"recovery.view": "See restore points"}),
@@ -45,7 +46,7 @@ OPERATE = {"jobs.start", "jobs.stop", "jobs.retry", "jobs.enable", "jobs.disable
 
 MEMBER = VIEW | {"reports.export"}
 ADMIN = MEMBER | OPERATE | {
-    "jobs.clone", "jobs.create",
+    "jobs.clone", "jobs.create", "jobs.edit",
     "workloads.manage", "policies.manage", "storage.manage", "incidents.manage", "reports.schedule",
     "connections.manage", "connections.delete", "agents.manage", "integrations.manage", "audit.view",
     "users.manage", "approvals.decide"}

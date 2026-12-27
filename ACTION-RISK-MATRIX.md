@@ -17,11 +17,11 @@ a time (stop excepted). Everything is audited.
 | Full Backup | Commvault | subclient backup with `backupLevel=Full` | heavy load | `jobs.full` | operations | **refused** |
 | Suspend, resume | Commvault | `/Job/{id}/action/pause`, `…/resume` | interrupts work | `jobs.suspend`, `jobs.resume` | operations | **refused** |
 | Clone | Veeam | `POST /api/v1/jobs/{id}/clone` | changes configuration | `jobs.clone` | operations **and** "allow configuration changes" | **refused** |
-
 | Create backup job | Veeam | `POST /api/v1/jobs`, then `GET /api/v1/jobs/{id}` to compare | changes configuration | `jobs.create` | operations **and** "allow configuration changes" | **refused** |
+| Edit job (description, retention, daily time and days, retries, run automatically, workloads) | Veeam | `GET` then `PUT /api/v1/jobs/{id}`, then read back | changes configuration | `jobs.edit`; a second person for anything that removes protection | operations **and** "allow configuration changes" | **refused** |
 
 "Refused": the connector neither offers nor sends it unless the server is one of BackupWrap's simulators.
 
-Not implemented: delete, edit, reschedule, change priority, export of configuration, synthetic full, and any
+Not implemented: delete, change priority, export of configuration, synthetic full, and any
 restore or deletion of backup data. Verified job schemas for edit and create exist in the Veeam specification;
 none is available for Commvault.

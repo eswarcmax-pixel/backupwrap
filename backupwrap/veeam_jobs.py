@@ -6,6 +6,7 @@ Deliberately not sent: application-aware processing (it needs guest credentials,
 handle), encryption, secondary destinations and GFS. The backup server applies its own defaults to them.
 """
 
+import json
 import re
 import urllib.parse
 
@@ -115,3 +116,129 @@ def create(source, request):
     if wrong:
         return f"Veeam created the job, but its {', '.join(wrong)} differ from what was approved", job_id
     return MATCHES, job_id
+
+
+# --- reading and changing existing jobs: GET /api/v1/jobs, GET and PUT /api/v1/jobs/{id} -------------------------
+
+EDITED = "Veeam saved the change, and it matches what was approved"
+EDITABLE = ("description", "retention_type", "retention", "scheduled", "time", "days", "retries", "objects")
+
+
+def settings_of(model):
+    """The parts of a job that are shown, compared and, for some, changed."""
+    storage, schedule = model.get("storage") or {}, model.get("schedule") or {}
+    daily, retry = schedule.get("daily") or {}, schedule.get("retry") or {}
+    retention = storage.get("retentionPolicy") or {}
+    kind = next((name for name in ("daily", "monthly", "periodically", "continuously", "afterThisJob")
+                 if (schedule.get(name) or {}).get("isEnabled")), None)
+    return {
+        "description": model.get("description") or "", "repository_id": storage.get("backupRepositoryId"),
+        "retention_type": retention.get("type"), "retention": retention.get("quantity"),
+        "gfs": bool((storage.get("gfsPolicy") or {}).get("isEnabled")),
+        "scheduled": bool(schedule.get("runAutomatically")), "schedule_kind": kind,
+        "time": daily.get("localTime") if kind == "daily" else None,
+        "days": daily.get("dailyKind") if kind == "daily" else None,
+        "retries": retry.get("retryCount", 0) if retry.get("isEnabled") else 0,
+        "objects": sorted(({"host": o.get("hostName") or "", "name": o.get("name") or "", "type": o.get("type") or "",
+                            "object_id": o.get("objectId") or ""}
+                           for o in (model.get("virtualMachines") or {}).get("includes") or []),
+                          key=lambda o: (o["host"], o["name"], o["type"])),
+    }
+
+
+def configurations(source):
+    found, skip = [], 0
+    while len(found) < MAX_OBJECTS:
+        data = source._call("GET", "/api/v1/jobs", query={"skip": skip, "limit": 200}).get("data")
+        if not isinstance(data, list):
+            raise SourceError("unexpected response from /api/v1/jobs")
+        found += [{"job_id": j["id"], "name": j.get("name") or j["id"], "type": j.get("type") or "",
+                   "config": settings_of(j)} for j in data if j.get("id")]
+        if len(data) < 200:
+            break
+        skip += 200
+    return found
+
+
+def check_changes(current, changes):
+    """The settings the job would have. Raises ValueError for a change that cannot be made."""
+    if not changes or set(changes) - set(EDITABLE):
+        raise ValueError("Nothing that can be changed was changed.")
+    wanted = {**current, **changes}
+    if wanted["retention_type"] not in ("RestorePoints", "Days") or not isinstance(wanted["retention"], int) \
+            or not 1 <= wanted["retention"] <= 999:
+        raise ValueError("Retention is between 1 and 999 restore points or days.")
+    if {"time", "days"} & set(changes):
+        if current["schedule_kind"] != "daily":
+            raise ValueError("Only a daily schedule can be changed here. Use the Veeam console.")
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(wanted["time"])[:5]) \
+                or wanted["days"] not in ("Everyday", "WeekDays", "SelectedDays"):
+            raise ValueError("Give a start time as HH:MM and choose the days.")
+    if "scheduled" in changes and wanted["scheduled"] and not current["schedule_kind"]:
+        raise ValueError("This job has no schedule to turn on. Set one in the Veeam console.")
+    if not isinstance(wanted["retries"], int) or not 0 <= wanted["retries"] <= 10:
+        raise ValueError("Retries are between 0 and 10.")
+    if "objects" in changes and (not 0 < len(wanted["objects"]) <= 200 or any(
+            not o.get("name") or not o.get("host") or o.get("type") not in KINDS for o in wanted["objects"])):
+        raise ValueError("A job keeps between 1 and 200 virtual machines or containers.")
+    return wanted
+
+
+def risks(current, wanted):
+    """What a change takes away. Any of these needs a second person."""
+    found = []
+    if wanted["retention_type"] != current["retention_type"]:
+        found.append("Retention is counted differently, so existing restore points may be removed sooner.")
+    elif (wanted["retention"] or 0) < (current["retention"] or 0):
+        found.append("Shorter retention: older restore points will be removed.")
+    if current["scheduled"] and not wanted["scheduled"]:
+        found.append("The job will no longer run by itself.")
+    gone = {o["name"] for o in current["objects"]} - {o["name"] for o in wanted["objects"]}
+    if gone:
+        found.append(f"No longer protected by this job: {', '.join(sorted(gone))}.")
+    return found
+
+
+def apply(model, changes, wanted):
+    """The job's full model with only the changed parts replaced."""
+    new = json.loads(json.dumps(model))
+    if "description" in changes:
+        new["description"] = str(wanted["description"])[:250]
+    if {"retention", "retention_type"} & set(changes):
+        new["storage"]["retentionPolicy"] = {"type": wanted["retention_type"], "quantity": wanted["retention"]}
+    if "objects" in changes:
+        kept = {(o.get("hostName"), o.get("name"), o.get("type")): o for o in new["virtualMachines"].get("includes") or []}
+        new["virtualMachines"]["includes"] = [
+            kept.get((o["host"], o["name"], o["type"])) or
+            {"platform": "VSphere", "hostName": o["host"], "name": o["name"], "type": o["type"],
+             **({"objectId": o["object_id"]} if o.get("object_id") else {})} for o in wanted["objects"]]
+    schedule = new.setdefault("schedule", {})
+    if "scheduled" in changes:
+        schedule["runAutomatically"] = bool(wanted["scheduled"])
+    if {"time", "days"} & set(changes):
+        schedule["daily"].update(localTime=wanted["time"], dailyKind=wanted["days"])
+    if "retries" in changes:
+        schedule["retry"] = {**(schedule.get("retry") or {"awaitMinutes": 10}), "isEnabled": wanted["retries"] > 0,
+                             "retryCount": wanted["retries"] or 1}
+    return new
+
+
+def edit(source, job_id, request):
+    """Change a job, but only if it is still as it was when the change was approved."""
+    path = f"/api/v1/jobs/{urllib.parse.quote(job_id, safe='')}"
+    model = source._call("GET", path)
+    current = settings_of(model)
+    if current != request.get("expected"):
+        raise SourceError("the job changed on the backup server after this was requested; review it and ask again")
+    changes = request.get("changes") or {}
+    try:
+        wanted = check_changes(current, changes)
+    except ValueError as err:
+        raise SourceError(str(err)) from None
+    source._call("PUT", path, json_body=apply(model, changes, wanted))
+    made = settings_of(source._call("GET", path))
+    wrong = [key for key in changes if made[key] != (sorted(wanted[key], key=lambda o: (o["host"], o["name"], o["type"]))
+                                                      if key == "objects" else wanted[key])]
+    if wrong:
+        return f"Veeam accepted the change, but its {', '.join(wrong)} differ from what was approved"
+    return EDITED

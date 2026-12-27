@@ -21,7 +21,7 @@ def handler(kind):
     return register
 
 
-def authorize(t, permission, resource, kind, payload, summary):
+def authorize(t, permission, resource, kind, payload, summary, minimum=0):
     """Return when the caller may do this now. Otherwise refuse, or file an approval request and say so."""
     with db.unscoped():
         decision = t["principal"].decide(permission, resource)
@@ -29,9 +29,10 @@ def authorize(t, permission, resource, kind, payload, summary):
             audit(t["org_id"], t["user"]["email"], "access.denied", summary, "denied",
                   f"{permission}: {decision['reason']}")
             raise HTTPException(403, decision["reason"] if decision["matched"] else "You do not have permission for this.")
-        if not decision["approvals"]:
+        steps = max(decision["approvals"] or 0, minimum)
+        if not steps:
             return
-        request_approval(t, permission, kind, payload, summary, decision["approvals"])
+        request_approval(t, permission, kind, payload, summary, steps)
     raise HTTPException(409, "This needs approval. A request was filed: add a justification under Approval Requests.")
 
 

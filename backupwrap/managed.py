@@ -303,6 +303,15 @@ class Manager:
         source = connection and self.source(connection)[0]
         if not source:
             raise SourceError("this connection is not available")
+        if action in ("create", "edit", "clone"):
+            self.next_inventory.pop(key, None)  # read the settings again now, not at the next interval
+        if action == "edit":
+            credential = self.credential(key)
+            if not permitted(credential, job_id, ["edit"]):
+                raise SourceError("changing this job is not allowed by this agent's local settings")
+            if not hasattr(source, "edit_job"):
+                raise SourceError("BackupWrap cannot change this vendor's backup configuration")
+            return f"{source.edit_job(job_id, payload or {})} (as {identity(credential)})", None
         if action == "create":
             credential = self.credential(key)
             # a machine owner who limited jobs has not allowed new ones
