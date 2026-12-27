@@ -130,9 +130,6 @@ function AccountMenu({ me }) {
 
 export function Header({ me, expanded, onToggle }) {
   const now = useNow();
-  const section = useLocation().pathname.split("/")[2] ?? "";
-  const [group, links] = GROUPS.find(([, list]) => list.some(([path]) => path === section)) ?? GROUPS[0];
-  const [, label] = links.find(([path]) => path === section) ?? links[0];
   return (
     <header className="sticky top-0 z-20 h-16 border-b border-slate-200 bg-white dark:border-white/[0.06] dark:bg-slate-950">
       <div className="flex h-full items-center gap-3 px-4 sm:px-6">
@@ -142,11 +139,6 @@ export function Header({ me, expanded, onToggle }) {
         </button>
         <span className="h-5 w-px bg-slate-200 dark:bg-white/10" />
         <OrgSwitcher me={me} />
-        <span className="hidden h-5 w-px bg-slate-200 sm:block dark:bg-white/10" />
-        <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-2 text-[13.5px] sm:flex">
-          <span className="muted hidden sm:inline">{group}</span><span className="hidden text-slate-400 sm:inline dark:text-slate-600">/</span>
-          <span className="truncate font-semibold">{label}</span>
-        </nav>
         <div className="ml-auto flex items-center gap-3">
           <time className="muted hidden text-xs tabular-nums md:inline" dateTime={now.toISOString()}>
             {now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })} · {now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
@@ -156,6 +148,19 @@ export function Header({ me, expanded, onToggle }) {
         </div>
       </div>
     </header>
+  );
+}
+
+/** Sits at the top of every page, above its banner. */
+export function Breadcrumb() {
+  const section = useLocation().pathname.split("/")[2] ?? "";
+  const [group, links] = GROUPS.find(([, list]) => list.some(([path]) => path === section)) ?? GROUPS[0];
+  const [, label] = links.find(([path]) => path === section) ?? links[0];
+  return (
+    <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2 text-[13px]">
+      <span className="muted">{group}</span><span className="text-slate-400 dark:text-slate-600">/</span>
+      <span className="font-medium" aria-current="page">{label}</span>
+    </nav>
   );
 }
 

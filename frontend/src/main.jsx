@@ -8,7 +8,7 @@ import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useResource } from "./api";
-import { Footer, Header } from "./components/chrome";
+import { Breadcrumb, Footer, Header } from "./components/chrome";
 import Sidebar from "./components/sidebar";
 import { Loading, Notice, UiProvider } from "./components/ui";
 import "./index.css";
@@ -45,6 +45,7 @@ function AppLayout() {
       <Sidebar me={me} open={open} collapsed={collapsed} onClose={() => setOpen(false)} />
       <Header me={me} expanded={wide ? !collapsed : open} onToggle={toggle} />
       <main className="mx-auto w-full max-w-7xl p-4 sm:p-8">
+        <Breadcrumb />
         <Outlet context={me} />
       </main>
       <Footer />
