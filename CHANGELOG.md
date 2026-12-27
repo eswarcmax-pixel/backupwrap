@@ -1,5 +1,11 @@
 # Changelog
 
+## 27 December 2026: audit, coverage and resource pages
+
+- A page with its own address for jobs, runs, components, workloads, restore points and connected servers.
+- Feature Coverage screen and vendor feature parity matrix.
+- Application audit (AUDIT.md) and documentation (DOCUMENTATION.md).
+
 ## 2026-12-27 — Direct connections
 
 - The server connects to Veeam and Commvault itself. **Add Server** wizard with read-only checks before saving,

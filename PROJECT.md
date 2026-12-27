@@ -1,5 +1,7 @@
 # BackupWrap: what we are building
 
+Full documentation: [DOCUMENTATION.md](DOCUMENTATION.md). Audit: [AUDIT.md](AUDIT.md).
+
 *As of 27 December 2026*
 
 One web app to **monitor and operate Veeam Backup & Replication and Commvault** backups, across sites,
@@ -63,7 +65,7 @@ A started job runs for about a minute, then succeeds. Stopping it leaves it fail
 
 ## Tested
 
-41 unit tests and the end-to-end, access-control, protection, connection, direct-connection and migration checks pass, all against
+45 unit tests and the end-to-end, access-control, protection, connection, direct-connection and migration checks pass, all against
 the simulators.
 Capacity forecasts need seven days of real readings and say so until then.
 

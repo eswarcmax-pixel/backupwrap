@@ -1,12 +1,21 @@
 # Roadmap
 
-Built: monitoring, Job Center, operations, Veeam infrastructure and storage, incidents, sites, audit.
+Updated 27 December 2026. Order follows [AUDIT.md](AUDIT.md). Nothing below is started unless marked.
 
-Next:
-1. Read-only test against one real Veeam and one real Commvault server.
-2. Commvault MediaAgents, storage pools and libraries from verified responses.
-3. Job actions on test jobs only.
-4. A deployment others can reach.
+| Phase | Work | Done when |
+|---|---|---|
+| 0 | Inventory of vendor features and API operations | Done for Veeam; Commvault incomplete |
+| 1 | Security findings: close sign-up, database isolation, encrypt two-factor secrets, demo password | Tests prove each |
+| 2 | Deployment: TLS proxy, supported server layout, backup and tested restore, locked dependencies, CI | A second machine installs and restores it |
+| 3 | Read-only pilot: one Veeam server, one CommServe (needs your authorization) | REAL-SERVER-VALIDATION.md filled in |
+| 4 | Scale: server-side paging, collector separated, retention | Load test with 50 environments |
+| 5 | Commvault depth: clients, MediaAgents, libraries, plans, storage policies, recovery points | Verified against the pilot |
+| 6 | Job actions on agreed test jobs | Validated on real servers |
+| 7 | Detail pages for the remaining resources; schedules, retention and task metrics | Coverage screen updated |
+| 8 | Configuration: job and policy changes, with approval | Per-operation validation |
+| 9 | Recovery operations, with approval | Per-operation validation |
+| 10 | Replication, tape, malware and recovery assurance, where licensed | Per-operation validation |
+| 11 | Single sign-on, vendor administration | |
 
-Not started: protected assets, onboarding, policies and schedules, recovery, automation, security posture,
-assistant features.
+**Depends on things outside BackupWrap:** a licensed lab or pilot environment for both vendors; a Commvault
+API specification; an SMTP server for emailed reports; an identity provider for single sign-on.
