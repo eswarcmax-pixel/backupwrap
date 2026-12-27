@@ -14,7 +14,7 @@ import { Loading, Notice, UiProvider } from "./components/ui";
 import "./index.css";
 import Dashboard from "./pages/dashboard";
 import { ActivityLog, Agents, Alerts, History, Reports, Security, Team } from "./pages/manage";
-import { Accept, Home, Onboarding, SignIn, SignUp, TwoFactor } from "./pages/public";
+import { Accept, Onboarding, SignIn, SignUp, TwoFactor } from "./pages/public";
 
 function AppLayout() {
   const { data: me, error } = useResource("/auth/me");
@@ -58,7 +58,7 @@ createRoot(document.getElementById("root")).render(
     <UiProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<Navigate to="/app" replace />} />
           <Route path="/sign-in" element={<SignIn />} />
           <Route path="/sign-up" element={<SignUp />} />
           <Route path="/two-factor" element={<TwoFactor />} />
