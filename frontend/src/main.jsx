@@ -1,28 +1,53 @@
 import "@fontsource/ibm-plex-sans/400.css";
 import "@fontsource/ibm-plex-sans/500.css";
 import "@fontsource/ibm-plex-sans/600.css";
-import "@fontsource/ibm-plex-sans/700.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
-import { StrictMode, useCallback, useEffect, useState } from "react";
+import { lazy, StrictMode, Suspense, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, Outlet } from "react-router-dom";
 import { useResource } from "./api";
-import { Breadcrumb, Footer, Header } from "./components/chrome";
-import Sidebar from "./components/sidebar";
+import { Boundary } from "./components/kit";
+import Palette from "./components/palette";
+import Sidebar, { Header, SiteProvider } from "./components/shell";
 import { Loading, Notice, UiProvider } from "./components/ui";
 import "./index.css";
-import Dashboard from "./pages/dashboard";
-import Incidents from "./pages/incidents";
-import Infrastructure from "./pages/infrastructure";
-import Jobs from "./pages/jobs";
-import { ActivityLog, Agents, Alerts, History, Reports, Security, Team } from "./pages/manage";
-import { Accept, Onboarding, SignIn, SignUp, TwoFactor } from "./pages/public";
-import Storage from "./pages/storage";
+import { applyPrefs } from "./prefs";
+
+applyPrefs();
+
+// Each screen is loaded when first opened.
+const page = (load, name = "default") => lazy(() => load().then((m) => ({ default: m[name] })));
+const manage = () => import("./pages/manage");
+const auth = () => import("./pages/public");
+const Command = page(() => import("./pages/command"));
+const Jobs = page(() => import("./pages/jobs"));
+const Live = page(() => import("./pages/live"));
+const Incidents = page(() => import("./pages/incidents"));
+const Infrastructure = page(() => import("./pages/infrastructure"));
+const Storage = page(() => import("./pages/storage"));
+const Servers = page(() => import("./pages/servers"));
+const Agents = page(manage, "Agents");
+const Reports = page(manage, "Reports");
+const History = page(manage, "History");
+const Team = page(manage, "Team");
+const Integrations = page(manage, "Integrations");
+const Audit = page(manage, "Audit");
+const Settings = page(manage, "Settings");
+const SignIn = page(auth, "SignIn");
+const SignUp = page(auth, "SignUp");
+const TwoFactor = page(auth, "TwoFactor");
+const Onboarding = page(auth, "Onboarding");
+const Accept = page(auth, "Accept");
+
+const SCREENS = { jobs: Jobs, live: Live, incidents: Incidents, infrastructure: Infrastructure, storage: Storage, servers: Servers, agents: Agents,
+  reports: Reports, history: History, team: Team, integrations: Integrations, audit: Audit, settings: Settings };
 
 function AppLayout() {
   const { data: me, error } = useResource("/auth/me");
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);  // drawer on small screens
+  const [search, setSearch] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("sidebar") === "collapsed");
   const [wide, setWide] = useState(() => matchMedia("(min-width: 64rem)").matches);
   useEffect(() => {
@@ -35,7 +60,13 @@ function AppLayout() {
   const toggle = useCallback(() => (wide ? setCollapsed((v) => !v) : setOpen((v) => !v)), [wide]);
   useEffect(() => {
     const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); toggle(); }
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && key === "b") { e.preventDefault(); toggle(); }
+      if ((e.ctrlKey || e.metaKey) && key === "k") { e.preventDefault(); setSearch((v) => !v); }
+      if (key === "/" && !e.target.closest("input, textarea, select, dialog")) {
+        const box = document.querySelector("[data-search]");
+        if (box) { e.preventDefault(); box.focus(); }
+      }
       if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
@@ -45,15 +76,19 @@ function AppLayout() {
   if (!me) return <div className="p-8">{error ? <Notice tone="error">{error}</Notice> : <Loading />}</div>;
   if (!me.org) return <Navigate to="/onboarding" replace />;
   return (
-    <div className={`flex min-h-screen flex-col transition-all duration-200 ${collapsed ? "lg:pl-20" : "lg:pl-64"}`}>
-      <Sidebar me={me} open={open} collapsed={collapsed} onClose={() => setOpen(false)} />
-      <Header me={me} expanded={wide ? !collapsed : open} onToggle={toggle} />
-      <main className="mx-auto w-full max-w-7xl p-4 sm:p-8">
-        <Breadcrumb />
-        <Outlet context={me} />
-      </main>
-      <Footer />
-    </div>
+    <SiteProvider>
+      <div className={`min-h-screen transition-[padding] duration-150 ${collapsed ? "lg:pl-14" : "lg:pl-60"}`}>
+        <a href="#main" className="btn btn-primary sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50">Skip to content</a>
+        <Sidebar me={me} open={open} collapsed={collapsed} onClose={() => setOpen(false)} />
+        <Header me={me} expanded={wide ? !collapsed : open} onToggle={toggle} onSearch={() => setSearch(true)} />
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[120rem] p-4 outline-none sm:p-6">
+          <Boundary key={pathname}>
+            <Suspense fallback={<Loading />}><Outlet context={me} /></Suspense>
+          </Boundary>
+        </main>
+        {search && <Palette me={me} onClose={() => setSearch(false)} />}
+      </div>
+    </SiteProvider>
   );
 }
 
@@ -61,29 +96,24 @@ createRoot(document.getElementById("root")).render(
   <StrictMode>
     <UiProvider>
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Navigate to="/app" replace />} />
-          <Route path="/sign-in" element={<SignIn />} />
-          <Route path="/sign-up" element={<SignUp />} />
-          <Route path="/two-factor" element={<TwoFactor />} />
-          <Route path="/onboarding" element={<Onboarding />} />
-          <Route path="/accept" element={<Accept />} />
-          <Route path="/app" element={<AppLayout />}>
-            <Route index element={<Dashboard />} />
-            <Route path="jobs" element={<Jobs />} />
-            <Route path="infrastructure" element={<Infrastructure />} />
-            <Route path="storage" element={<Storage />} />
-            <Route path="incidents" element={<Incidents />} />
-            <Route path="history" element={<History />} />
-            <Route path="activity" element={<ActivityLog />} />
-            <Route path="reports" element={<Reports />} />
-            <Route path="agents" element={<Agents />} />
-            <Route path="alerts" element={<Alerts />} />
-            <Route path="team" element={<Team />} />
-            <Route path="security" element={<Security />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<div className="p-8"><Loading /></div>}>
+          <Routes>
+            <Route path="/" element={<Navigate to="/app" replace />} />
+            <Route path="/sign-in" element={<SignIn />} />
+            <Route path="/sign-up" element={<SignUp />} />
+            <Route path="/two-factor" element={<TwoFactor />} />
+            <Route path="/onboarding" element={<Onboarding />} />
+            <Route path="/accept" element={<Accept />} />
+            <Route path="/app" element={<AppLayout />}>
+              <Route index element={<Command />} />
+              {Object.entries(SCREENS).map(([path, Screen]) => <Route key={path} path={path} element={<Screen />} />)}
+              <Route path="activity" element={<Navigate to="/app/live" replace />} />
+              <Route path="alerts" element={<Navigate to="/app/integrations" replace />} />
+              <Route path="security" element={<Navigate to="/app/settings" replace />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     </UiProvider>
   </StrictMode>,

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-27 — BackupWrap Obsidian
+
+- New design system (DESIGN-SYSTEM.md) with dark, light and system themes and table density.
+- New shell: grouped navigation, breadcrumb, organization and site switchers, command palette,
+  notifications, data freshness. The permanent footer is gone.
+- Command Center, tabbed job investigation, Live Activity, Connected Servers, Audit Log, Settings.
+- Screens load on demand.
+
 ## 2026-12-27 — Job Center, Infrastructure Center, Storage
 
 - Connectors: API version negotiation (Veeam), token renewal, structured errors, read-only mode, run history,

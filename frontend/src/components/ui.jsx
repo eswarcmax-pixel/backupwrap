@@ -1,60 +1,67 @@
-import { AlertTriangle, CheckCircle2, X, XCircle } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, CircleAlert, CircleDashed, CircleHelp, CircleMinus, CirclePause, Clock, HourglassIcon, Loader, OctagonAlert, PlugZap, Wrench, X, XCircle } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
-export const STATE = {
-  failed: { label: "Failed", color: "#e5484d", pill: "bg-red-500/10 text-red-700 ring-red-500/25 dark:text-red-300" },
-  warning: { label: "Warning", color: "#e8a317", pill: "bg-amber-500/10 text-amber-700 ring-amber-500/25 dark:text-amber-300" },
-  unknown: { label: "Unknown", color: "#c2703d", pill: "bg-orange-500/10 text-orange-700 ring-orange-500/25 dark:text-orange-300" },
-  running: { label: "Running", color: "#37c2b8", pill: "bg-indigo-500/10 text-indigo-700 ring-indigo-500/25 dark:text-indigo-300" },
-  success: { label: "Successful", color: "#4f8f86", pill: "bg-slate-500/10 text-slate-600 ring-slate-500/20 dark:text-slate-300" },
-  idle: { label: "Idle", color: "#8f9a9c", pill: "bg-slate-500/10 text-slate-600 ring-slate-500/20 dark:text-slate-300" },
-  disabled: { label: "Disabled", color: "#647072", pill: "bg-slate-500/10 text-slate-500 ring-slate-500/20 dark:text-slate-400" },
+const status = (label, tone, icon) => ({ label, tone, icon, color: `var(--${tone})` });
+/** Every status in the product. Colour is never the only signal. */
+export const STATUS = {
+  failed: status("Failed", "bad", XCircle), critical: status("Critical", "crit", OctagonAlert), warning: status("Warning", "warn", AlertTriangle),
+  unknown: status("Unknown", "unk", CircleHelp), running: status("Running", "run", Loader), success: status("Successful", "ok", CheckCircle2),
+  idle: status("Idle", "pend", CircleDashed), disabled: status("Disabled", "off", Ban), pending: status("Pending", "pend", HourglassIcon),
+  suspended: status("Suspended", "hold", CirclePause), offline: status("Offline", "bad", PlugZap), online: status("Online", "ok", CheckCircle2),
+  degraded: status("Degraded", "warn", CircleAlert), maintenance: status("Maintenance", "maint", Wrench), stale: status("Stale", "stale", Clock),
+  neutral: status("—", "pend", CircleMinus),
 };
+/** The states a backup job can be in, most urgent first. */
+export const STATE = Object.fromEntries(["failed", "warning", "unknown", "running", "success", "idle", "disabled"].map((k) => [k, STATUS[k]]));
 
 export const when = (value) =>
   value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Never";
 
-export const Pill = ({ state, label }) => (
-  <span className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${STATE[state]?.pill}`}>
-    <span className="size-1.5 rounded-full" style={{ background: STATE[state]?.color }} />
-    {label ?? STATE[state]?.label ?? state}
-  </span>
-);
+export function Pill({ state, label }) {
+  const { icon: Icon, tone, label: name } = STATUS[state] ?? STATUS.neutral;
+  return (
+    <span className="status" style={{ "--tone": `var(--${tone})` }}>
+      <Icon className="size-3" aria-hidden="true" />{label ?? name}
+    </span>
+  );
+}
 
 /** The mark: a vault dial with its keyway. */
 export const Mark = ({ className = "size-8" }) => (
   <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
-    <rect width="32" height="32" rx="7" className="fill-indigo-600" />
+    <rect width="32" height="32" rx="7" fill="#0f766e" />
     <circle cx="16" cy="16" r="9" fill="none" stroke="#fff" strokeWidth="2.2" strokeDasharray="42 14.5" transform="rotate(-60 16 16)" />
     <circle cx="16" cy="14.5" r="2.6" fill="#fff" />
     <path d="M14.8 16h2.4l1 5h-4.4z" fill="#fff" />
   </svg>
 );
 
-export const Logo = ({ light }) => (
-  <span className={`inline-flex items-center gap-2.5 text-[15px] font-semibold tracking-tight ${light ? "text-white" : ""}`}>
+export const Logo = () => (
+  <span className="inline-flex items-center gap-2.5 text-[15px] font-semibold tracking-tight">
     <Mark />
-    <span>Backup<span className={light ? "text-indigo-300" : "text-indigo-600 dark:text-indigo-300"}>Wrap</span></span>
+    <span>Backup<span className="text-accent">Wrap</span></span>
   </span>
 );
 
 export function Notice({ tone = "warning", children }) {
-  const styles = tone === "error"
-    ? "border-red-300 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200"
-    : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200";
+  const error = tone === "error";
   return (
-    <div role="alert" className={`mb-4 flex items-start gap-2.5 rounded-xl border px-4 py-3 ${styles}`}>
-      <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+    <div role={error ? "alert" : "status"} className="flex items-start gap-2.5 rounded-md border px-3 py-2 text-[13px]"
+      style={{ borderColor: `color-mix(in srgb, var(--${error ? "bad" : "warn"}) 40%, transparent)`, background: `color-mix(in srgb, var(--${error ? "bad" : "warn"}) 8%, transparent)` }}>
+      <AlertTriangle className={`mt-0.5 size-4 shrink-0 ${error ? "text-bad" : "text-warn"}`} />
       <div>{children}</div>
     </div>
   );
 }
 
 export const Loading = () => (
-  <div className="space-y-4" aria-label="Loading">
-    {[24, 64, 40].map((h) => (
-      <div key={h} className="animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" style={{ height: h * 4 }} />
-    ))}
+  <div className="space-y-3" role="status" aria-label="Loading">
+    <div className="h-8 w-56 animate-pulse rounded-md bg-raised" />
+    <div className="panel divide-y divide-line">
+      {[0, 1, 2, 3, 4, 5].map((n) => (
+        <div key={n} className="flex gap-4 p-3"><div className="h-4 w-1/3 animate-pulse rounded bg-raised" /><div className="h-4 w-20 animate-pulse rounded bg-raised" /><div className="ml-auto h-4 w-24 animate-pulse rounded bg-raised" /></div>
+      ))}
+    </div>
   </div>
 );
 
@@ -81,8 +88,8 @@ export function UiProvider({ children }) {
       {children}
       {dialog && (
         <dialog ref={ref} onCancel={(e) => { e.preventDefault(); answer(false); }}
-          className="card m-auto w-[min(26rem,calc(100%-2rem))] p-6 text-inherit backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm">
-          <h2 className="text-lg font-semibold">{dialog.title}</h2>
+          className="popover m-auto w-[min(28rem,calc(100%-2rem))] !rounded-xl p-5 text-ink backdrop:bg-black/60">
+          <h2 className="text-base font-semibold">{dialog.title}</h2>
           <p className="muted mt-2">{dialog.body}</p>
           <div className="mt-6 flex justify-end gap-2">
             <button className="btn" onClick={() => answer(false)} autoFocus>Cancel</button>
@@ -92,8 +99,8 @@ export function UiProvider({ children }) {
       )}
       <div className="fixed right-4 bottom-4 z-50 flex w-[min(24rem,calc(100%-2rem))] flex-col gap-2" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className="card flex items-start gap-3 p-4 shadow-lg">
-            {t.ok ? <CheckCircle2 className="size-5 shrink-0 text-indigo-500" /> : <XCircle className="size-5 shrink-0 text-red-500" />}
+          <div key={t.id} className="popover flex items-start gap-3 p-3">
+            {t.ok ? <CheckCircle2 className="size-5 shrink-0 text-ok" /> : <XCircle className="size-5 shrink-0 text-bad" />}
             <p className="flex-1">{t.message}</p>
             <button className="muted cursor-pointer" aria-label="Dismiss" onClick={() => dismiss(t.id)}><X className="size-4" /></button>
           </div>
@@ -127,7 +134,7 @@ export function Form({ fields, submit, onSubmit, children }) {
       ))}
       {children}
       {error && <Notice tone="error">{error}</Notice>}
-      <button className="btn btn-primary w-full py-2.5" disabled={busy}>{busy ? "Please wait…" : submit}</button>
+      <button className="btn btn-primary w-full" disabled={busy}>{busy ? "Please wait…" : submit}</button>
     </form>
   );
 }

@@ -93,7 +93,7 @@ def dashboard(t=Depends(tenant)):
         "from generate_series((now() at time zone 'utc')::date - 13, (now() at time zone 'utc')::date, "
         "interval '1 day') d left join job_event e on e.org_id = %s and (e.at at time zone 'utc')::date = d::date "
         "and e.at > now() - make_interval(days => %s) group by d order by d", org, HISTORY_DAYS)
-    incidents = db.all_rows("select id, severity, kind, title, opened_at from incident where org_id = %s "
+    incidents = db.all_rows("select id, severity, kind, title, opened_at, agent_id from incident where org_id = %s "
                             "and resolved_at is null order by severity, opened_at desc limit 8", org)
     infrastructure = db.one(
         "select count(*) as components, count(*) filter (where status = 'offline') as offline, "

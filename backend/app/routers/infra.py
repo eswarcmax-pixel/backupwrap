@@ -69,7 +69,7 @@ def component(agent_id: str, source: str, component_id: str, t=Depends(tenant)):
     points = history(t["org_id"], 365).get((agent_id, source, component_id), [])
     return {"component": found, "related": related, "health": events, "incidents": open_incidents, "jobs": jobs,
             "capacity": [{"day": day.isoformat(), "used": used} for day, used in daily(points)],
-            "forecast": forecast(points, found["total_bytes"]) if found["total_bytes"] else None}
+            "thresholds": settings(t["org_id"]), "forecast": forecast(points, found["total_bytes"]) if found["total_bytes"] else None}
 
 
 def resources(org_id):

@@ -3,9 +3,10 @@ import { useOutletContext } from "react-router-dom";
 import { api, useResource } from "../api";
 import { ago } from "../components/blocks";
 import { Figures, Heading, View } from "../components/kit";
+import { useSite } from "../components/shell";
 import { Pill, useUi, when } from "../components/ui";
 
-export const Severity = ({ level }) => <Pill state={level === "critical" ? "failed" : "warning"} label={level === "critical" ? "Critical" : "Warning"} />;
+export const Severity = ({ level }) => <Pill state={level} />;
 
 export default function Incidents() {
   const me = useOutletContext();
@@ -13,26 +14,28 @@ export default function Incidents() {
   const agents = useResource("/agents");
   const { toast } = useUi();
   const [show, setShow] = useState("open");
+  const { site, agents: siteAgents } = useSite();
   const run = (action, message) => action.then(() => { toast(message); resource.reload(); }).catch((e) => toast(e.message, false));
 
   return (
-    <View resource={resource}>{({ incidents, windows }) => {
+    <View resource={resource}>{({ incidents: all, windows }) => {
+      const incidents = all.filter((i) => !site || siteAgents.some((a) => a.id === i.agent_id && a.site === site));
       const open = incidents.filter((i) => !i.resolved_at);
       const shown = show === "open" ? open : incidents.filter((i) => i.resolved_at);
       return (
-        <div className="space-y-4">
-          <Heading title="Incidents" note="One incident per problem. It closes itself when the problem clears. Slack and Teams are told about new ones." />
+        <>
+          <Heading title="Alerts & Incidents" note="One incident per problem. It closes itself when the problem clears. Slack and Teams are told about new ones." />
           <Figures items={[
             { label: "Open", value: open.length },
-            { label: "Critical", value: open.filter((i) => i.severity === "critical").length, alert: true },
+            { label: "Critical", value: open.filter((i) => i.severity === "critical").length, tone: "crit" },
             { label: "Unacknowledged", value: open.filter((i) => !i.acknowledged_at).length },
             { label: "In maintenance", value: windows.length },
           ]} />
-          <section className="card overflow-hidden">
-            <div className="flex gap-1 border-b border-slate-200 p-3 dark:border-slate-800">
-              {[["open", "Open"], ["resolved", "Resolved"]].map(([key, label]) => <button key={key} className={`btn btn-sm ${show === key ? "btn-primary" : ""}`} aria-pressed={show === key} onClick={() => setShow(key)}>{label}</button>)}
+          <section className="panel overflow-hidden">
+            <div className="flex gap-1 border-b border-line p-3">
+              {[["open", "Open"], ["resolved", "Resolved"]].map(([key, label]) => <button key={key} className={`btn btn-sm ${show === key ? "border-accent text-accent" : ""}`} aria-pressed={show === key} onClick={() => setShow(key)}>{label}</button>)}
             </div>
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            <ul className="divide-y divide-line">
               {shown.map((i) => (
                 <li key={i.id} className="flex flex-wrap items-center gap-3 p-4">
                   <Severity level={i.severity} />
@@ -57,7 +60,7 @@ export default function Incidents() {
               {!shown.length && <li className="muted py-12 text-center">{show === "open" ? "No open incidents." : "Nothing resolved yet."}</li>}
             </ul>
           </section>
-          <section className="card p-4">
+          <section className="panel p-4">
             <h2 className="font-semibold">Maintenance windows</h2>
             <p className="muted mb-3 text-xs">While a window is open, no new incidents are raised or sent for what it covers.</p>
             {windows.map((w) => (
@@ -80,7 +83,7 @@ export default function Incidents() {
               </form>
             )}
           </section>
-        </div>
+        </>
       );
     }}</View>
   );
