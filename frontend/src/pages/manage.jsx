@@ -58,12 +58,14 @@ export function History() {
 }
 
 const RESULT = {
-  done: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-300", failed: "bg-red-500/10 text-red-600 dark:text-red-300",
-  queued: "bg-slate-500/10 text-slate-600 dark:text-slate-300", sent: "bg-slate-500/10 text-slate-600 dark:text-slate-300",
-  expired: "bg-slate-500/10 text-slate-500", unknown: "bg-orange-500/10 text-orange-600 dark:text-orange-300",
+  completed: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-300", running: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-300",
+  failed: "bg-red-500/10 text-red-600 dark:text-red-300", unknown: "bg-orange-500/10 text-orange-600 dark:text-orange-300",
+  queued: "bg-slate-500/10 text-slate-600 dark:text-slate-300", dispatched: "bg-slate-500/10 text-slate-600 dark:text-slate-300",
+  accepted: "bg-slate-500/10 text-slate-600 dark:text-slate-300", expired: "bg-slate-500/10 text-slate-500",
 };
 
 export function ActivityLog() {
+  const me = useOutletContext();
   const resource = useResource("/activity", 10);
   const [query, setQuery] = useState("");
   return (
@@ -71,14 +73,14 @@ export function ActivityLog() {
       const count = (...states) => actions.filter((a) => states.includes(a.status)).length;
       return (
         <div className="space-y-5">
-          <Hero icon={Activity} eyebrow="Audit trail" title="Who did what, and when" meta="Every job action, with the person who asked for it" />
+          <Hero icon={Activity} eyebrow="Operations" title="Who did what, and what came of it" meta="An operation is completed only when the backup server shows it took effect" />
           <Stats>
-            <Stat icon={Activity} color={BRAND} value={actions.length} label="Actions" />
-            <Stat icon={CheckCircle2} color={BRAND} value={count("done")} label="Completed" />
-            <Stat icon={Clock} color={QUIET} value={count("queued", "sent")} label="In progress" />
-            <Stat icon={XCircle} color={RED} value={count("failed", "expired", "unknown")} label="Not confirmed" />
+            <Stat icon={Activity} color={BRAND} value={actions.length} label="Operations" />
+            <Stat icon={CheckCircle2} color={BRAND} value={count("completed")} label="Completed" />
+            <Stat icon={Clock} color={QUIET} value={count("queued", "dispatched", "accepted", "running")} label="In progress" />
+            <Stat icon={XCircle} color={RED} value={count("failed", "expired", "unknown")} label="Failed or unknown" />
           </Stats>
-          <DataCard title="Actions" search={query} onSearch={setQuery} columns={["Requested by", "Action", "Job", "Result", "When"]} empty="No actions yet."
+          <DataCard title="Operations" search={query} onSearch={setQuery} columns={["Requested by", "Action", "Job", "Result", "When"]} empty="No operations yet."
             rows={actions.filter((a) => matches(query, a.requested_by, a.job_name, a.action, a.status)).map((r) => (
               <tr key={r.id}>
                 <td><Person name={r.requested_by.split("@")[0].replace(/[._-]+/g, " ")} detail={r.requested_by} /></td>
@@ -87,9 +89,25 @@ export function ActivityLog() {
                 <td><Time value={r.created_at} /></td>
               </tr>
             ))} />
+          {me.org.is_admin && <AuditLog />}
         </div>
       );
     }}</View>
+  );
+}
+
+function AuditLog() {
+  const resource = useResource("/audit", 30);
+  const [query, setQuery] = useState("");
+  return (
+    <View resource={resource}>{({ events }) => (
+      <DataCard title="Audit log" search={query} onSearch={setQuery} columns={["When", "Who", "Event", "Target", "Outcome"]} empty="Nothing recorded yet."
+        footer={events.length >= 500 && "Showing the latest 500 entries."}
+        rows={events.filter((e) => matches(query, e.actor, e.action, e.target, e.outcome)).slice(0, 100).map((e, i) => (
+          <tr key={i}><td><Time value={e.at} /></td><td>{e.actor}</td><td><code className="text-xs">{e.action}</code></td><td>{e.target}</td>
+            <td><span className={e.outcome === "ok" ? "" : "font-semibold text-red-600 dark:text-red-400"}>{e.outcome}</span><div className="muted text-xs">{e.detail}</div></td></tr>
+        ))} />
+    )}</View>
   );
 }
 
@@ -137,34 +155,48 @@ export function Agents() {
   const { toast, confirm } = useUi();
   const [pairing, setPairing] = useState();
   return (
-    <View resource={resource}>{({ agents }) => {
+    <View resource={resource}>{({ agents, sites }) => {
       const online = agents.filter((a) => a.online).length;
       return (
         <div className="space-y-5">
           <Hero icon={Server} tone={agents.length && online === agents.length ? "emerald" : "amber"} eyebrow="Site agents"
             title={!agents.length ? "No sites connected" : `${online} of ${agents.length} online`} meta="The programs at your sites that read your backup servers">
-            {me.org.is_admin && <button className="btn btn-primary" onClick={() => api("/agents/pairing-code", {}).then(setPairing).catch((e) => toast(e.message, false))}><Plus className="size-4" />Add a site</button>}
+            {me.org.is_admin && <button className="btn btn-primary" onClick={() => api("/agents/pairing-code", {}).then(setPairing).catch((e) => toast(e.message, false))}><Plus className="size-4" />Add an agent</button>}
           </Hero>
           {pairing && (
-            <Panel title="Connect the new site" hint="Run these on a computer that can reach your backup servers. The code works once and expires in 15 minutes.">
+            <Panel title="Connect the new agent" hint="Run these on a computer that can reach your backup servers. The code works once and expires in 15 minutes.">
               <div className="space-y-3">
                 <Command text={`python -m backupwrap.agent pair --url ${pairing.url} --code ${pairing.code}`} />
                 <Command text="python -m backupwrap.agent run" />
-                <p className="muted text-xs">Add <code>--actions</code> to allow start, stop and retry.</p>
+                <p className="muted text-xs">Add <code>--actions</code> to allow start, stop, retry, enable and disable.</p>
               </div>
             </Panel>
           )}
           <Stats>
-            <Stat icon={Server} color={BRAND} value={agents.length} label="Sites" />
+            <Stat icon={Server} color={BRAND} value={agents.length} label="Agents" />
             <Stat icon={Wifi} color={BRAND} value={online} label="Online" />
             <Stat icon={WifiOff} color={RED} value={agents.length - online} label="Offline" />
             <Stat icon={Zap} color={QUIET} value={agents.filter((a) => a.actions_allowed).length} label="Allow actions" />
           </Stats>
-          <DataCard title="Agents" columns={["Site", "Connection", "Job actions", "Last seen", ""]} empty="No agents yet."
+          <datalist id="sites">{sites.map((s) => <option key={s.id} value={s.name} />)}</datalist>
+          <DataCard title="Agents" columns={["Agent", "Health", "Backup servers", "Site", "Job actions", "Last seen", ""]} empty="No agents yet."
             rows={agents.map((a) => (
               <tr key={a.id}>
                 <td><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-indigo-500/10 text-indigo-500"><Server className="size-4" /></span><span className="font-medium">{a.name}</span></div></td>
-                <td><Pill state={a.online ? "success" : "failed"} label={a.online ? "Online" : "Offline"} /></td>
+                <td><Pill state={{ online: "success", degraded: "warning", offline: "failed" }[a.health]} label={{ online: "Online", degraded: "Degraded", offline: "Offline" }[a.health]} /></td>
+                <td>{a.servers.map((s) => (
+                  <p key={s.source} className="text-xs" title={s.error ?? ""}>
+                    <span className="font-medium">{PRODUCTS[s.source].label}</span>{" "}
+                    <span className={!s.ok || s.stale || !a.online ? "text-red-600 dark:text-red-400" : "muted"}>
+                      {!s.ok ? (s.error_kind === "auth" ? "sign-in refused" : s.error_kind === "permission" ? "permission denied" : s.error_kind === "tls" ? "certificate rejected" : "cannot be read") : s.stale || !a.online ? "stale" : "read"} · {ago(s.last_success)}
+                    </span>
+                  </p>
+                ))}</td>
+                <td>{me.org.is_admin ? (
+                  <input className="input h-8 w-32 text-xs" list="sites" aria-label={`Site of ${a.name}`} placeholder="No site" defaultValue={a.site ?? ""} key={a.site ?? ""} maxLength={80}
+                    onBlur={(e) => e.target.value.trim() !== (a.site ?? "") && api(`/agents/${a.id}/site`, { site: e.target.value }, "PUT").then(resource.reload).catch((x) => toast(x.message, false))}
+                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+                ) : a.site ?? "—"}</td>
                 <td>{a.actions_allowed ? "Allowed by the site" : "Off"}</td>
                 <td><Time value={a.last_seen} /></td>
                 <td className="text-right">{me.org.is_admin && (

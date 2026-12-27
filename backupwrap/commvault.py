@@ -2,10 +2,11 @@
 
 Reference: https://api.commvault.com/docs/latest/api/cv/JobOperations/get-list-of-jobs/
 
-Commvault returns job *runs*, while Veeam returns job *definitions*. To compare
-them, only the newest run of each client + subclient + job type is kept.
-GET /Job is marked deprecated in Commvault's docs; if your release has removed
-it, this is the file to change.
+Commvault returns job *runs*, while Veeam returns job *definitions*. Runs are grouped by
+subclient and job type: that group is the job, identified by the subclient's numeric id, and
+each run keeps its own job id. GET /Job is marked deprecated in Commvault's docs. Its
+replacements (Jobs/active, Jobs/history) are documented without a method or path, so they
+are not used yet; if your release has removed GET /Job, this is the file to change.
 
 The action requests (kill, resubmit, subclient backup) have NOT been checked
 against Commvault's documentation or a live server. They are offered for backup
@@ -13,12 +14,15 @@ jobs only, so a restore is never stopped or re-run from here.
 """
 
 import base64
+import time
 import urllib.parse
 from datetime import datetime, timezone
 
 from .common import Job, SourceError
 
 PAGE_SIZE = 100
+RUNS_PER_JOB = 20
+TOKEN_SECONDS = 600  # the documented default lifetime is 30 minutes
 
 
 def _state(status):
@@ -61,8 +65,42 @@ class Commvault:
         self.username = username
         self.password = password
         self.lookback_hours = lookback_hours
+        self.token, self.expires = None, 0
+
+    def capabilities(self):
+        yes = {"status": "available"}
+        no = lambda why: {"status": "unavailable", "reason": why}
+        unproven = {"status": "unverified", "reason": "The method and path have not been confirmed against "
+                    "official documentation or a real CommServe."}
+        return {
+            "jobs": {"status": "unverified", "reason": "GET /Job is marked deprecated by Commvault."},
+            "history": {"status": "available"},
+            "logs": no("The job log endpoint is documented without a method or path."),
+            "start": yes,
+            "stop": unproven,
+            "retry": unproven,
+            "enable": no("Not implemented for Commvault."),
+            "disable": no("Not implemented for Commvault."),
+            "suspend": no("Suspend is documented without a method or path."),
+            "resume": no("Resume is documented without a method or path."),
+            "infrastructure": {"status": "unverified", "reason": "Only client computers seen in recent jobs. "
+                               "MediaAgent, library and pool responses have not been verified."},
+            "capacity": no("Library and storage pool response fields have not been verified."),
+        }
+
+    def inventory(self):
+        """Client computers named by recent jobs. Nothing else about the estate is known."""
+        clients = {}
+        for job in self.jobs():
+            if job.workload:
+                clients[job.workload["id"]] = job.workload["name"]
+        return {"components": [{"id": f"client:{key}", "type": "client", "name": name, "status": "unknown",
+                                "raw_status": "Seen in recent jobs", "meta": {}, "links": []}
+                               for key, name in clients.items()], "problems": []}
 
     def _login(self):
+        if self.token and time.monotonic() < self.expires:
+            return self.token
         body = self.http.request(
             "POST",
             "/Login",
@@ -73,7 +111,17 @@ class Commvault:
         )
         if not body.get("token"):
             raise SourceError("login did not return a token")
-        return body["token"]
+        self.token, self.expires = body["token"], time.monotonic() + TOKEN_SECONDS
+        return self.token
+
+    def _call(self, method, path, headers=None, **kwargs):
+        for attempt in (1, 2):
+            try:
+                return self.http.request(method, path, headers={"Authtoken": self._login(), **(headers or {})}, **kwargs)
+            except SourceError as err:
+                if err.status != 401 or attempt == 2:
+                    raise
+                self.token = None  # expired or revoked: a 401 means nothing was done
 
     def _actions(self, job_type, state, subclient_id):
         if not self.allow_actions or job_type.lower() != "backup":
@@ -86,39 +134,36 @@ class Commvault:
         return actions
 
     def act(self, job, action):
+        """Returns (what happened, the job id of the run it started, if any)."""
         query = None
         if action == "start":
             path = f"/Subclient/{urllib.parse.quote(job.ref, safe='')}/action/backup"
             query = {"backupLevel": "Incremental"}
         else:
             verb = {"stop": "kill", "retry": "resubmit"}[action]
-            path = f"/Job/{urllib.parse.quote(job.id, safe='')}/action/{verb}"
-        body = self.http.request(
-            "POST", path, headers={"Authtoken": self._login()}, query=query
-        )
+            if not job.run_id:
+                raise SourceError("this job has no run to act on")
+            path = f"/Job/{urllib.parse.quote(job.run_id, safe='')}/action/{verb}"
+        body = self._call("POST", path, query=query)
         # Commvault can report a failure inside a successful HTTP response,
         # so require positive evidence that the request was accepted.
         codes = [e.get("errorCode") for e in _errors(body)]
         if any(codes):
             raise SourceError(f"Commvault refused the request (error {max(codes, key=bool)})")
         if body.get("jobIds"):
-            return f"Commvault started job {', '.join(str(i) for i in body['jobIds'])}"
+            ids = [str(i) for i in body["jobIds"]]
+            return f"Commvault started job {', '.join(ids)}", ids[0]
         if codes:
-            return f"Commvault accepted the {action} request"
+            return f"Commvault accepted the {action} request", None
         raise SourceError("Commvault's reply did not confirm the request")
 
     def _summaries(self):
-        token = self._login()
         offset = 0
         while True:
-            body = self.http.request(
+            body = self._call(
                 "GET",
                 "/Job",
-                headers={
-                    "Authtoken": token,
-                    "limit": str(PAGE_SIZE),
-                    "offset": str(offset),
-                },
+                headers={"limit": str(PAGE_SIZE), "offset": str(offset)},
                 query={"completedJobLookupTime": self.lookback_hours * 3600},
             )
             total = body.get("totalRecordsWithoutPaging")
@@ -132,36 +177,51 @@ class Commvault:
                 return
 
     def jobs(self):
-        latest = {}
+        groups = {}
         for summary in self._summaries():
             subclient = summary.get("subclient") or {}
-            client = subclient.get("clientName") or summary.get("destClientName") or ""
-            parts = [
-                client,
-                subclient.get("appName"),
-                subclient.get("backupsetName"),
-                subclient.get("subclientName"),
-            ]
-            job_type = summary.get("jobType") or ""
-            key = (*parts, job_type) if any(parts) else (summary.get("jobId"),)
-            start = int(summary.get("jobStartTime") or 0)
-            if key in latest and latest[key][0] >= start:
-                continue
-            status = summary.get("status") or ""
-            state = _state(status)
             subclient_id = str(subclient.get("subclientId") or "") or None
-            latest[key] = (
-                start,
-                Job(
-                    source=self.name,
-                    id=str(summary.get("jobId", "")),
-                    name=" / ".join(p for p in parts if p) or f"job {summary.get('jobId')}",
-                    type=job_type,
-                    state=state,
-                    actions=self._actions(job_type, state, subclient_id),
-                    ref=subclient_id,
-                    raw_status=status,
-                    last_run=_iso(start),
-                ),
-            )
-        return [job for _, job in latest.values()]
+            job_type = summary.get("jobType") or ""
+            run_id = str(summary.get("jobId", ""))
+            key = f"cv:{subclient_id}:{job_type}" if subclient_id else f"cv:run:{run_id}"
+            groups.setdefault(key, []).append((int(summary.get("jobStartTime") or 0), run_id, summary))
+
+        jobs = []
+        for key, found in groups.items():
+            found.sort(key=lambda item: (item[0], item[1]), reverse=True)
+            runs = []
+            for start, run_id, summary in found[:RUNS_PER_JOB]:
+                state = _state(summary.get("status"))
+                runs.append({
+                    "run_id": run_id,
+                    "state": state,
+                    "raw_status": summary.get("status") or "",
+                    "started": _iso(start),
+                    "ended": _iso(summary.get("jobEndTime")),
+                    "progress": summary.get("percentComplete"),
+                    "message": summary.get("pendingReason") or None,
+                })
+            summary, latest = found[0][2], runs[0]
+            subclient = summary.get("subclient") or {}
+            client = subclient.get("clientName") or summary.get("destClientName") or ""
+            parts = [client, subclient.get("appName"), subclient.get("backupsetName"), subclient.get("subclientName")]
+            subclient_id = str(subclient.get("subclientId") or "") or None
+            job_type = summary.get("jobType") or ""
+            jobs.append(Job(
+                source=self.name,
+                id=key,
+                name=" / ".join(p for p in parts if p) or f"job {latest['run_id']}",
+                type=job_type,
+                state=latest["state"],
+                actions=self._actions(job_type, latest["state"], subclient_id),
+                ref=subclient_id,
+                raw_status=latest["raw_status"],
+                last_run=latest["started"],
+                run_id=latest["run_id"],
+                progress=latest["progress"] if latest["state"] == "running" else None,
+                message=latest["message"],
+                runs=runs,
+                workload={"id": str(subclient["clientId"]), "name": client or "client"}
+                if subclient.get("clientId") else None,
+            ))
+        return jobs

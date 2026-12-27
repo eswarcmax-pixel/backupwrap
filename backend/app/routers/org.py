@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from .. import db
 from ..alerts import post_webhook, valid_webhook
+from ..audit import audit
 from ..config import APP_URL
 from ..deps import admin, current_user, switch_org, tenant
 from ..security import limit, new_id, secrets
@@ -62,6 +63,7 @@ def invite(body: Invite, t=Depends(admin)):
     db.run("delete from invitation where org_id = %s and email = %s", t["org_id"], body.email.lower())
     db.run("insert into invitation values (%s, %s, %s, %s, %s)", token, t["org_id"], body.email.lower(),
            body.role, datetime.now(timezone.utc) + timedelta(days=7))
+    audit(t["org_id"], t["user"]["email"], "team.invite", body.email.lower(), detail=body.role)
     return {"link": f"{APP_URL}/accept?id={token}"}
 
 
@@ -75,6 +77,7 @@ def accept(token: str, request: Request, user=Depends(current_user)):
             raise HTTPException(403, "This invitation is invalid, expired or for another email address.")
         conn.execute("insert into member (id, org_id, user_id, role) values (%s, %s, %s, %s) "
                      "on conflict (org_id, user_id) do nothing", (new_id(), found["org_id"], user["id"], found["role"]))
+    audit(found["org_id"], user["email"], "team.join", user["email"], detail=found["role"])
     switch_org(request, found["org_id"])
     return {"ok": True}
 
@@ -85,6 +88,7 @@ def remove_member(member_id: str, t=Depends(admin)):
                      member_id, t["org_id"], t["user"]["id"])
     if not removed:
         raise HTTPException(404, "That member cannot be removed.")
+    audit(t["org_id"], t["user"]["email"], "team.remove", member_id)
     return {"ok": True}
 
 
@@ -99,12 +103,14 @@ def save_alerts(body: Alerts, t=Depends(admin)):
     url = body.url.strip()
     if not url:
         db.run("delete from alert_setting where org_id = %s", t["org_id"])
+        audit(t["org_id"], t["user"]["email"], "alerts.off")
         return {"message": "Alerts turned off."}
     if not valid_webhook(url):
         raise HTTPException(422, "Use an https Slack or Microsoft Teams webhook URL.")
     db.run("insert into alert_setting values (%s, %s, %s, %s) on conflict (org_id) do update set "
            "webhook_url = excluded.webhook_url, on_failed = excluded.on_failed, on_warning = excluded.on_warning",
            t["org_id"], url, body.on_failed, body.on_warning)
+    audit(t["org_id"], t["user"]["email"], "alerts.save")  # the webhook address is a secret
     if not body.test:
         return {"message": "Saved."}
     sent = post_webhook(url, "Test alert from BackupWrap")

@@ -13,7 +13,17 @@ STATES = ("failed", "warning", "unknown", "running", "success", "idle", "disable
 
 
 class SourceError(Exception):
-    """A backup server could not be read."""
+    """A backup server could not be read. `status` is the HTTP status, when there was one."""
+
+    def __init__(self, message, status=None, kind=None):
+        super().__init__(message)
+        self.status = status
+        # auth, permission, unsupported, tls, unreachable or error
+        self.kind = kind or {401: "auth", 403: "permission", 404: "unsupported"}.get(status, "error")
+
+
+# The only requests other than GET that a read-only connection may send: signing in.
+SIGN_IN_PATHS = ("/api/oauth2/token", "/Login")
 
 
 @dataclass
@@ -28,6 +38,13 @@ class Job:
     next_run: Optional[str] = None
     actions: list = field(default_factory=list)  # subset of start, stop, retry
     ref: Optional[str] = None  # vendor id needed to start, if not the job id
+    # `id` identifies the job itself and stays the same between runs; `run_id` is the latest execution.
+    run_id: Optional[str] = None
+    progress: Optional[int] = None  # percent, while running
+    message: Optional[str] = None  # the vendor's own explanation, when it gives one
+    runs: list = field(default_factory=list)  # recent executions, newest first
+    workload: Optional[dict] = None  # {"id", "name"} when the vendor gives a stable id
+    repository_id: Optional[str] = None
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -38,11 +55,13 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Http:
-    def __init__(self, base_url, verify_tls=True, ca_file=None, timeout=30):
+    def __init__(self, base_url, verify_tls=True, ca_file=None, timeout=30, read_only=False):
         if not base_url.lower().startswith("https://"):
             raise SourceError("URL must start with https://")
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.read_only = read_only
+        self.verify_tls = verify_tls
         context = ssl.create_default_context(cafile=ca_file)
         if not verify_tls:
             context.check_hostname = False
@@ -52,6 +71,8 @@ class Http:
         )
 
     def request(self, method, path, headers=None, query=None, json_body=None, form=None):
+        if self.read_only and method != "GET" and path not in SIGN_IN_PATHS:
+            raise SourceError(f"{method} {path} refused: this connection is read-only")
         url = self.base_url + path
         if query:
             url += "?" + urllib.parse.urlencode(query)
@@ -69,9 +90,10 @@ class Http:
                 return json.loads(response.read() or b"{}")
         except urllib.error.HTTPError as err:
             # The response body is left out: it can echo request details.
-            raise SourceError(f"{method} {path} returned HTTP {err.code}") from None
+            raise SourceError(f"{method} {path} returned HTTP {err.code}", err.code) from None
         except (urllib.error.URLError, OSError) as err:
             reason = getattr(err, "reason", err)
-            raise SourceError(f"{method} {path} failed: {reason}") from None
+            kind = "tls" if isinstance(reason, ssl.SSLError) else "unreachable"
+            raise SourceError(f"{method} {path} failed: {reason}", kind=kind) from None
         except ValueError:
             raise SourceError(f"{method} {path} did not return JSON") from None

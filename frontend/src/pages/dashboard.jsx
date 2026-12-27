@@ -4,7 +4,11 @@ import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, useResource } from "../api";
 import { ago, Panel, ProductCell, PRODUCTS, Stat, stateTabs } from "../components/blocks";
+import { bytes } from "../components/kit";
 import { Loading, Notice, Pill, STATE, useUi, when } from "../components/ui";
+import { Severity } from "./incidents";
+import { Stale } from "./jobs";
+import { Meter } from "./storage";
 
 const CARDS = [["failed", XCircle], ["warning", TriangleAlert], ["running", RefreshCw], ["success", CheckCircle2]];
 const ACTIONS = { retry: RotateCcw, start: Play, stop: Square };
@@ -171,7 +175,7 @@ function JobTable({ jobs, state, onState, product, onProduct, query, onQuery, on
       <div className="space-y-3 border-b border-slate-200 p-4 dark:border-slate-800">
         <div className="flex flex-wrap items-center gap-3">
           <div>
-            <h2 className="font-semibold">Jobs</h2>
+            <h2 className="font-semibold"><Link className="hover:text-indigo-500" to="/app/jobs">Jobs</Link></h2>
             <p className="muted text-xs">{filtered ? `${shown.length} of ${jobs.length} match` : `${jobs.length} across all sites`}</p>
           </div>
           <label className="relative ml-auto w-full sm:w-64">
@@ -222,7 +226,7 @@ function JobTable({ jobs, state, onState, product, onProduct, query, onQuery, on
                   <span className="absolute inset-y-2 left-0 w-1 rounded-r-full opacity-70 transition group-hover:opacity-100" style={{ background: STATE[j.state].color }} />
                   <ProductCell source={j.source} name={j.name} detail={humanize(j.type)} />
                 </td>
-                <td className="px-5 py-3"><Pill state={j.state} /></td>
+                <td className="px-5 py-3"><span className="flex items-center gap-1.5"><Pill state={j.state} />{j.stale && <Stale />}</span></td>
                 <td className="px-5 py-3"><Recent runs={j.recent} /></td>
                 <td className="px-5 py-3 whitespace-nowrap"><span className="flex items-center gap-1.5"><Server className="muted size-3.5" />{j.agent}</span></td>
                 <td className="px-5 py-3 whitespace-nowrap">
@@ -269,6 +273,26 @@ function JobTable({ jobs, state, onState, product, onProduct, query, onQuery, on
   );
 }
 
+function Operations({ incidents, infrastructure }) {
+  const { capacity, components, offline, degraded } = infrastructure;
+  return (
+    <div className="grid gap-5 lg:grid-cols-3">
+      <Panel title="Open incidents" className="lg:col-span-2" aside={<Link className="link text-xs" to="/app/incidents">All incidents</Link>}>
+        {incidents.map((i) => (
+          <p key={i.id} className="flex items-center gap-3 py-1"><Severity level={i.severity} /><span className="min-w-0 flex-1 truncate">{i.title}</span><span className="muted text-xs">{ago(i.opened_at)}</span></p>
+        ))}
+        {!incidents.length && <p className="muted">No open incidents.</p>}
+      </Panel>
+      <Panel title="Infrastructure and storage" aside={<Link className="link text-xs" to="/app/storage">Storage</Link>}>
+        <p className="flex justify-between py-0.5"><span className="muted">Components</span><Link className="link" to="/app/infrastructure">{components}</Link></p>
+        <p className="flex justify-between py-0.5"><span className="muted">Offline / degraded</span><span className={offline + degraded ? "font-semibold text-red-600 dark:text-red-400" : ""}>{offline} / {degraded}</span></p>
+        <p className="mt-2 mb-1 flex justify-between"><span className="muted">Capacity used</span><span>{capacity.resources ? `${bytes(capacity.used)} of ${bytes(capacity.total)}` : "Not reported"}</span></p>
+        {capacity.total > 0 && <Meter used={capacity.used} total={capacity.total} />}
+      </Panel>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const { data, error, reload } = useResource("/dashboard", 15);
   const { toast, confirm } = useUi();
@@ -277,11 +301,12 @@ export default function Dashboard() {
   const [query, setQuery] = useState("");
   if (!data) return error ? <Notice tone="error">{error}</Notice> : <Loading />;
 
-  const { jobs, agents, broken, trend } = data;
-  const count = (s, list = jobs) => list.filter((j) => j.state === s).length;
+  const { jobs, agents, broken, trend, incidents, infrastructure } = data;
+  // A stale result is not a current one, so it is never counted as healthy or failed.
+  const count = (s, list = jobs) => list.filter((j) => j.state === s && !j.stale).length;
   const problems = jobs.filter((j) => ["failed", "warning", "unknown"].includes(j.state));
   const offline = agents.filter((a) => !a.online);
-  const stale = offline.length > 0 || broken.length > 0;
+  const stale = offline.length > 0 || broken.length > 0 || jobs.some((j) => j.stale);
   // Never call things healthy while data is missing or stale.
   const [headline, Shield, tone] = !agents.length ? ["Connect your first site", ShieldQuestion, "bg-slate-500"]
     : stale ? ["Some data is out of date", ShieldQuestion, "bg-slate-500"]
@@ -347,6 +372,8 @@ export default function Dashboard() {
             note={`${jobs.length ? Math.round((100 * count(key)) / jobs.length) : 0}%`} active={state === key} onClick={() => setState(state === key ? "" : key)} />
         ))}
       </div>
+
+      <Operations incidents={incidents} infrastructure={infrastructure} />
 
       <div className="grid gap-5 xl:grid-cols-3">
         <TrendPanel trend={trend} />

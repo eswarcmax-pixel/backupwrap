@@ -1,0 +1,12 @@
+# Changelog
+
+## 2026-12-27 — Job Center, Infrastructure Center, Storage
+
+- Connectors: API version negotiation (Veeam), token renewal, structured errors, read-only mode, run history,
+  logs, per-object results, documented infrastructure endpoints (Veeam). `python -m backupwrap probe`.
+- Commvault jobs identified by subclient id and job type instead of names.
+- Numbered database migrations (`backend/app/migrations`). Legacy action results are marked `unknown`,
+  because earlier releases never checked them.
+- Operation lifecycle: requested → authorized → queued → dispatched → accepted → running →
+  completed / failed / unknown / expired, with duplicate protection, timeouts and audit.
+- Job Center, Infrastructure, Storage and Incidents screens; sites; agent and server health; stale data.

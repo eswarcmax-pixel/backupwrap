@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 
 from .common import NoRedirect, SourceError
-from .core import Cache, demo_sources, load_sources
+from .core import Cache, demo_sources, load_sources, read_inventory
 
 
 def check_url(url):
@@ -46,7 +46,7 @@ def post(url, body, token=None):
         raise SourceError(f"cannot reach the app: {getattr(err, 'reason', err)}") from None
 
 
-def cycle(cache, state, pending, actions_allowed):
+def cycle(cache, state, pending, actions_allowed, inventory=None):
     """One sync. `pending` holds action results until the app has received them."""
     cache.value = None
     report = cache.get()
@@ -55,19 +55,20 @@ def cycle(cache, state, pending, actions_allowed):
         "sources": report["sources"],
         "jobs": report["jobs"],
         "results": pending,
+        **({"inventory": inventory} if inventory else {}),
     }, state["token"])
     pending.clear()
     for item in reply.get("actions", []):
         if not actions_allowed:
             break  # the local switch wins over anything the cloud says
         try:
-            detail, ok = cache.act(item["source"], item["job_id"], item["action"]), True
+            (detail, run_id), ok = cache.act(item["source"], item["job_id"], item["action"]), True
         except SourceError as err:
-            detail, ok = str(err), False
+            detail, ok, run_id = str(err), False, None
         except Exception as err:
-            detail, ok = f"unexpected error: {type(err).__name__}", False
+            detail, ok, run_id = f"unexpected error: {type(err).__name__}", False, None
         print(f"action {item['action']}: {detail}", flush=True)
-        pending.append({"id": item["id"], "ok": ok, "detail": detail})
+        pending.append({"id": item["id"], "ok": ok, "detail": detail, "run_id": run_id})
 
 
 def main(argv=None):
@@ -81,6 +82,8 @@ def main(argv=None):
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--actions", action="store_true", help="let the app start, stop and retry jobs")
     parser.add_argument("--interval", type=int, default=60)
+    parser.add_argument("--inventory-interval", type=int, default=300,
+                        help="seconds between infrastructure and capacity collections")
     parser.add_argument("--once", action="store_true", help="sync once and exit")
     args = parser.parse_args(argv)
 
@@ -104,10 +107,14 @@ def main(argv=None):
         print(f"error: {err}", file=sys.stderr)
         return 2
 
-    cache, pending = Cache(sources), []
+    cache, pending, next_inventory = Cache(sources), [], 0
     while True:
         try:
-            cycle(cache, state, pending, args.actions)
+            inventory = None
+            if time.monotonic() >= next_inventory:
+                inventory = read_inventory(sources)
+                next_inventory = time.monotonic() + max(args.inventory_interval, 60)
+            cycle(cache, state, pending, args.actions, inventory)
             if args.once and not pending:
                 return 0
         except SourceError as err:

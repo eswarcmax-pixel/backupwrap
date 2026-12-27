@@ -1,0 +1,13 @@
+# Security
+
+In place: site-local vendor credentials; verified TLS by default; hashed, revocable agent keys; role checks
+for operations; audit log; Origin check on writes; Content Security Policy; parameterized queries;
+optional two-factor sign-in.
+
+Before anyone but you uses it:
+- Serve over HTTPS; it is published on 127.0.0.1 only.
+- **Change the local password and remove it from `backend/seed_demo.py` before pushing the repository.**
+- Set up database backups; none exist.
+- `verify_tls: false` must stay out of production.
+- Review rate limiting and session settings; no security review has been done.
+- Use a Viewer-level vendor account for agents that only monitor.

@@ -13,8 +13,12 @@ import Sidebar from "./components/sidebar";
 import { Loading, Notice, UiProvider } from "./components/ui";
 import "./index.css";
 import Dashboard from "./pages/dashboard";
+import Incidents from "./pages/incidents";
+import Infrastructure from "./pages/infrastructure";
+import Jobs from "./pages/jobs";
 import { ActivityLog, Agents, Alerts, History, Reports, Security, Team } from "./pages/manage";
 import { Accept, Onboarding, SignIn, SignUp, TwoFactor } from "./pages/public";
+import Storage from "./pages/storage";
 
 function AppLayout() {
   const { data: me, error } = useResource("/auth/me");
@@ -66,6 +70,10 @@ createRoot(document.getElementById("root")).render(
           <Route path="/accept" element={<Accept />} />
           <Route path="/app" element={<AppLayout />}>
             <Route index element={<Dashboard />} />
+            <Route path="jobs" element={<Jobs />} />
+            <Route path="infrastructure" element={<Infrastructure />} />
+            <Route path="storage" element={<Storage />} />
+            <Route path="incidents" element={<Incidents />} />
             <Route path="history" element={<History />} />
             <Route path="activity" element={<ActivityLog />} />
             <Route path="reports" element={<Reports />} />

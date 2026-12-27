@@ -1,6 +1,7 @@
 """A small Postgres layer: one pool, dictionary rows, everything in the `bw` schema."""
 
 from contextlib import contextmanager
+from pathlib import Path
 
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -62,10 +63,26 @@ create table if not exists alert_setting (
 """
 
 
+MIGRATIONS = Path(__file__).parent / "migrations"
+
+
+def migrate(conn):
+    """SCHEMA is the baseline; numbered files after it each run exactly once. They only add."""
+    conn.execute("select pg_advisory_xact_lock(724001)")  # one process migrates at a time
+    conn.execute(SCHEMA)
+    conn.execute("create table if not exists bw.migration (name text primary key, "
+                 "applied_at timestamptz not null default now())")
+    done = {row["name"] for row in conn.execute("select name from bw.migration").fetchall()}
+    for path in sorted(MIGRATIONS.glob("*.sql")):
+        if path.name not in done:
+            conn.execute(path.read_text(encoding="utf-8"))
+            conn.execute("insert into bw.migration (name) values (%s)", (path.name,))
+
+
 def start():
     pool.open(wait=True, timeout=60)
     with pool.connection() as conn:
-        conn.execute(SCHEMA)
+        migrate(conn)
 
 
 @contextmanager

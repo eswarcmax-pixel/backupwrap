@@ -98,8 +98,81 @@ check("owner queues an action", owner.call("/api/actions", request)[0] == 200)
 check("the same action is not queued twice", owner.call("/api/actions", request)[0] == 409)
 cycle(cache, state, pending, True)
 cycle(cache, state, pending, True)
-latest = owner.call("/api/activity")[1]["actions"][0]
-check("the agent runs the action and reports back", latest["status"] == "done")
+def operation():
+    return owner.call("/api/activity")[1]["actions"][0]
+
+
+def detail(client=None):
+    query = urllib.parse.urlencode({k: request[k] for k in ("agent_id", "source", "job_id")})
+    return (client or owner).call(f"/api/jobs/detail?{query}")
+
+
+check("acceptance is not reported as completion", operation()["status"] == "running")
+trail = [e["status"] for e in detail()[1]["operations"][0]["events"]]
+check("every step of the operation is recorded",
+      trail == ["requested", "authorized", "queued", "dispatched", "accepted", "running"])
+cache.sources[0].finish(job["job_id"], "success")
+cycle(cache, state, pending, True)
+check("the operation completes only when the run has finished", operation()["status"] == "completed")
+check("the job keeps its run history", len(detail()[1]["runs"]) == 2)
+audit = owner.call("/api/audit")[1]["events"]
+check("requests, refusals and results are audited",
+      {("operation.retry", "ok"), ("operation.retry", "denied"), ("operation.completed", "ok")}
+      <= {(e["action"], e["outcome"]) for e in audit})
+
+agents = owner.call("/api/agents")[1]["agents"]
+check("the agent is healthy", agents[0]["health"] == "online" and len(agents[0]["servers"]) == 2)
+check("a site can be assigned",
+      owner.call(f"/api/agents/{job['agent_id']}/site", {"site": "Head office"}, "PUT")[0] == 200
+      and owner.call("/api/jobs")[1]["jobs"][0]["site"] == "Head office")
+check("a saved view is kept", owner.call("/api/views", {"name": "Failures", "settings": {"page": "jobs"}})[0] == 200
+      and owner.call("/api/views")[1]["views"][0]["name"] == "Failures")
+bulk = owner.call("/api/actions/bulk", {"action": "start", "jobs": [
+    {k: j[k] for k in ("agent_id", "source", "job_id")} for j in jobs[:2]]})[1]["results"]
+check("a bulk action reports each job", len(bulk) == 2 and all("ok" in r for r in bulk))
+
+
+def sync(**extra):
+    report = cache.get()
+    return post(BASE + "/api/agent/sync", {"actions_allowed": False, "sources": report["sources"],
+                                           "jobs": report["jobs"], "results": [], **extra}, token)
+
+
+GB = 1024 ** 3
+
+
+def repo(free, status="online"):
+    return {"id": "repository:r1", "type": "repository", "name": "E2E repository", "status": status,
+            "capacity": {"total_bytes": 100 * GB, "free_bytes": free * GB}, "meta": {"storage": "disk"}, "links": []}
+
+
+sync(inventory={"veeam": {"ok": True, "components": [repo(5)], "problems": []}})
+storage = owner.call("/api/storage")[1]
+check("capacity is stored", storage["resources"][0]["percent"] == 95.0)
+check("no forecast without enough history", storage["resources"][0]["forecast"]["status"] == "insufficient")
+incidents = owner.call("/api/incidents")[1]["incidents"]
+full = [i for i in incidents if i["kind"] == "capacity" and not i["resolved_at"]]
+check("a nearly full repository raises one incident", len(full) == 1 and full[0]["severity"] == "critical")
+sync()
+check("the incident is not duplicated", sum(i["kind"] == "capacity" for i in owner.call("/api/incidents")[1]["incidents"]) == 1)
+check("it can be acknowledged once",
+      owner.call(f"/api/incidents/{full[0]['id']}/acknowledge", {})[0] == 200
+      and owner.call(f"/api/incidents/{full[0]['id']}/acknowledge", {})[0] == 404)
+sync(inventory={"veeam": {"ok": True, "components": [repo(60)], "problems": []}})
+check("it resolves itself when the space returns",
+      all(i["resolved_at"] for i in owner.call("/api/incidents")[1]["incidents"] if i["kind"] == "capacity"))
+sync(inventory={"veeam": {"ok": True, "components": [], "problems": [{"part": "repositories", "error": "refused"}]}})
+check("a failed read does not delete inventory", len(owner.call("/api/storage")[1]["resources"]) == 1)
+check("maintenance can be started",
+      owner.call("/api/maintenance", {"hours": 1, "reason": "e2e"})[0] == 200)
+sync(inventory={"veeam": {"ok": True, "components": [repo(60, "offline")], "problems": []}})
+check("no incident is opened during maintenance",
+      not any(i["kind"] == "component_offline" for i in owner.call("/api/incidents")[1]["incidents"]))
+status, report = owner.call("/api/storage/export.csv")
+check("storage export works", status == 200 and "E2E repository" in report)
+component = owner.call("/api/infrastructure/component?" + urllib.parse.urlencode(
+    {"agent_id": job["agent_id"], "source": "veeam", "component_id": "repository:r1"}))
+check("component detail shows health history", component[0] == 200 and len(component[1]["health"]) == 2)
 check("history records the runs", len(owner.call("/api/history")[1]["events"]) >= 7)
 status, report = owner.call("/api/reports/export.csv")
 check("CSV export works", status == 200 and "SQL servers" in report)
@@ -111,6 +184,14 @@ other.account("other")
 other.call("/api/org", {"name": f"e2e other {RUN}"})
 check("another customer sees none of the jobs", other.call("/api/dashboard")[1]["jobs"] == [])
 check("another customer cannot act on them", other.call("/api/actions", request)[0] == 404)
+check("another customer sees no job detail", detail(other)[0] == 404)
+check("another customer sees no storage or incidents",
+      other.call("/api/storage")[1]["resources"] == [] and other.call("/api/incidents")[1]["incidents"] == []
+      and other.call("/api/infrastructure")[1]["components"] == [] and other.call("/api/views")[1]["views"] == [])
+check("another customer cannot move the agent to a site",
+      other.call(f"/api/agents/{job['agent_id']}/site", {"site": "x"}, "PUT")[0] == 404)
+check("another customer's audit log is separate",
+      not any("SQL" in e["target"] for e in other.call("/api/audit")[1]["events"]))
 check("another customer's CSV has none of the jobs", "SQL servers" not in other.call("/api/reports/export.csv")[1])
 check("another customer cannot remove the agent",
       other.call(f"/api/agents/{job['agent_id']}", {}, "DELETE")[0] == 404)
@@ -125,6 +206,9 @@ check("invited member joins", member.call(f"/api/team/invitations/{invite_token}
 seen = member.call("/api/dashboard")[1]["jobs"]
 check("member sees jobs without action buttons", len(seen) == 7 and not any(j["actions"] for j in seen))
 check("member cannot run actions", member.call("/api/actions", request)[0] == 403)
+check("member cannot read the audit log or change thresholds",
+      member.call("/api/audit")[0] == 403 and member.call("/api/storage/settings", {
+          "warning_percent": 1, "critical_percent": 2, "forecast_days": 1, "escalate_hours": 1}, "PUT")[0] == 403)
 
 setup = member.call("/api/auth/2fa/setup", {"password": PASSWORD})[1]
 check("two-factor turns on", member.call("/api/auth/2fa/enable", {"code": totp(setup["uri"])})[0] == 200)

@@ -1,7 +1,9 @@
 """A stand-in for a Veeam or Commvault server, for testing on this computer.
 
-Answers only the REST calls BackupWrap's connectors make, with made-up jobs. It is not the
-vendor's software, and passing against it does not prove a real server behaves the same way.
+Answers only the REST calls BackupWrap's connectors make, with made-up jobs and infrastructure.
+Response shapes follow the samples in the vendor documentation where it has them; the Commvault
+job shapes are the connector's own assumptions. It is not the vendor's software, and passing
+against it does not prove a real server behaves the same way.
 
     VENDOR=veeam|commvault PASSWORD=... python server.py
 """
@@ -25,7 +27,8 @@ PASSWORD = os.environ["PASSWORD"]
 PORT = {"veeam": 9419, "commvault": 8443}[VENDOR]
 RUN_SECONDS = int(os.environ.get("RUN_SECONDS", "60"))  # how long a started job stays "running"
 
-tokens = set()
+TOKEN_SECONDS = int(os.environ.get("TOKEN_SECONDS", "900"))
+tokens = {}  # token -> when it stops working
 lock = threading.Lock()
 
 
@@ -54,22 +57,123 @@ def veeam_states():
         if until and now >= until:  # the run finished
             job.update(result="Success", last=until, until=None)
         running = job.get("until") is not None
+        session = SESSIONS_BY_JOB[job["id"]][0]
+        if not running and session["ended"] is None:  # the run finished or was stopped
+            session.update(ended=job["last"], result=job["result"])
         rows.append({"id": job["id"], "name": job["name"], "type": job["type"],
-                     "status": "Running" if running else "Inactive", "lastResult": job["result"],
-                     "lastRun": iso(job["last"]), "nextRun": None})
+                     "status": "Disabled" if job.get("disabled") else "Running" if running else "Inactive",
+                     "lastResult": job["result"], "lastRun": iso(job["last"]), "nextRun": None,
+                     "sessionId": session["id"], "repositoryId": job["repository"],
+                     "progressPercent": progress(session) if running else 100})
     return rows
+
+
+# Sessions: one per run, newest first.
+SESSIONS_BY_JOB = {}
+MESSAGES = {"Failed": "Sample failure: the guest could not be quiesced.",
+            "Warning": "Sample warning: one file was locked and skipped.", "Success": "", "None": ""}
+REPOSITORY_OF = ("rep-main", "ext-01", "rep-hardened", "ext-02")
+
+
+def add_session(job, started, result=None, ended=None):
+    session = {"id": f"{job['id']}-run-{len(SESSIONS_BY_JOB.get(job['id'], [])) + 1}", "job": job,
+               "started": started, "ended": ended, "result": result or "None"}
+    SESSIONS_BY_JOB.setdefault(job["id"], []).insert(0, session)
+    return session
+
+
+for index, job in enumerate(VEEAM.values()):
+    job["repository"] = REPOSITORY_OF[index]
+    add_session(job, job["last"] - 1500, job["result"], job["last"])
+
+
+def progress(session):
+    return 100 if session["ended"] else min(int(100 * (time.time() - session["started"]) / RUN_SECONDS), 99)
+
+
+def session_body(session):
+    return {"id": session["id"], "jobId": session["job"]["id"], "name": session["job"]["name"],
+            "sessionType": "BackupJob", "creationTime": iso(session["started"]),
+            "endTime": iso(session["ended"]) if session["ended"] else None,
+            "state": "Stopped" if session["ended"] else "Working", "progressPercent": progress(session),
+            "result": {"result": session["result"], "message": MESSAGES.get(session["result"], ""),
+                       "isCanceled": False}}
+
+
+def session_logs(session):
+    records = [{"id": 1, "status": "Succeeded", "startTime": iso(session["started"]), "updateTime": None,
+                "title": "Job started (simulator)", "description": ""}]
+    if session["result"] in ("Failed", "Warning"):
+        records.append({"id": 2, "status": session["result"], "startTime": iso(session["ended"]), "updateTime": None,
+                        "title": MESSAGES[session["result"]], "description": ""})
+    return {"totalRecords": len(records), "records": records}
+
+
+def task_sessions(session):
+    names = [f"{session['job']['name'].split()[0].lower()}-vm{n:02}" for n in (1, 2)]
+    return [{"id": f"{session['id']}-{n}", "sessionId": session["id"], "name": name,
+             "state": "Stopped" if session["ended"] else "Working",
+             "result": {"result": session["result"] if n else "Success",
+                        "message": MESSAGES.get(session["result"], "") if n else ""}}
+            for n, name in enumerate(names)]
+
+
+# Infrastructure, with the field names of the documented response samples.
+MANAGED = [{"type": "WindowsHost", "id": "srv-vbr", "name": "vbr01.sim.local", "status": "Available"},
+           {"type": "LinuxHost", "id": "srv-proxy", "name": "proxy02.sim.local", "status": "Available"},
+           {"type": "LinuxHost", "id": "srv-hard", "name": "hardened01.sim.local", "status": "Available"}]
+PROXIES = [{"type": "ViProxy", "id": "proxy-1", "name": "VMware proxy 1", "hostId": "srv-vbr",
+            "hostName": "vbr01.sim.local", "isDisabled": False, "isOnline": True, "isOutOfDate": False},
+           {"type": "ViProxy", "id": "proxy-2", "name": "VMware proxy 2", "hostId": "srv-proxy",
+            "hostName": "proxy02.sim.local", "isDisabled": False, "isOnline": False, "isOutOfDate": False}]
+
+
+def repository(key, name, kind, host, capacity, free, used):
+    return {"type": kind, "id": key, "name": name, "hostId": host, "hostName": next(
+        (s["name"] for s in MANAGED if s["id"] == host), ""), "path": f"/backups/{key}", "capacityGB": capacity,
+        "freeGB": free, "usedSpaceGB": used, "isOnline": True, "isOutOfDate": False}
+
+
+REPOSITORIES = [repository("rep-main", "Main repository", "WinLocal", "srv-vbr", 10240.0, 3174.4, 6605.1),
+                repository("rep-hardened", "Hardened repository", "LinuxHardened", "srv-hard", 20480.0, 1433.6, 17100.0),
+                repository("ext-01", "SOBR extent 1", "LinuxLocal", "srv-proxy", 8192.0, 4915.2, 3000.0),
+                repository("ext-02", "SOBR extent 2", "LinuxLocal", "srv-proxy", 8192.0, 5734.4, 2100.0),
+                repository("rep-s3", "Object storage", "AmazonS3", None, 0, 0, 1240.5)]
+SCALE_OUT = [{"id": "sobr-1", "name": "Scale-out repository", "performanceTier": {"performanceExtents": [
+    {"id": "ext-01", "name": "SOBR extent 1"}, {"id": "ext-02", "name": "SOBR extent 2"}]},
+    "capacityTier": {"isEnabled": False}, "archiveTier": {"isEnabled": False}}]
+GROUPS = [{"type": "IndividualComputers", "id": "pg-1", "name": "Physical servers"}]
+
+
+def veeam_infrastructure(path, query):
+    """The list behind an infrastructure path, or None if this is not one."""
+    base = "/api/v1/backupInfrastructure"
+    if path == f"{base}/repositories/states":
+        if query.get("sobrIdFilter"):
+            return [r for r in REPOSITORIES if r["id"].startswith("ext-")] if query["sobrIdFilter"] == "sobr-1" else []
+        if query.get("excludeExtents") == "true":
+            return [r for r in REPOSITORIES if not r["id"].startswith("ext-")]
+        return REPOSITORIES
+    return {f"{base}/managedServers": MANAGED, f"{base}/proxies/states": PROXIES,
+            f"{base}/scaleOutRepositories": SCALE_OUT, "/api/v1/agents/protectionGroups": GROUPS}.get(path)
 
 
 def veeam_action(job, action):
     veeam_states()
     running = job.get("until") is not None
-    if (action == "stop") != running:
-        return 409
+    if action in ("enable", "disable"):
+        if running:
+            return 400, None
+        job["disabled"] = action == "disable"
+        return 204, None
+    if (action == "stop") != running or job.get("disabled"):
+        return 400, None
     if action == "stop":
         job.update(until=None, result="Failed", last=time.time())
-    else:
-        job.update(until=time.time() + RUN_SECONDS, last=time.time())
-    return 201
+        veeam_states()
+        return 201, session_body(SESSIONS_BY_JOB[job["id"]][0])
+    job.update(until=time.time() + RUN_SECONDS, last=time.time(), result="None")
+    return 201, session_body(add_session(job, time.time()))
 
 
 # ---- Commvault: job runs, newest first; every run gets a new job id ----
@@ -104,7 +208,8 @@ def commvault_jobs():
             "jobId": run["id"], "status": run["status"], "jobType": "Backup", "jobStartTime": int(run["start"]),
             "destClientName": client,
             "subclient": {"clientName": client, "appName": app, "backupsetName": "defaultBackupSet",
-                          "subclientName": name, "subclientId": int(run["subclient"])}}})
+                          "subclientName": name, "subclientId": int(run["subclient"]),
+                          "clientId": int(run["subclient"]) - 90}}})
     return rows
 
 
@@ -114,7 +219,7 @@ def start_run(subclient):
 
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, body=None):
-        data = json.dumps(body or {}).encode()
+        data = b"" if status == 204 else json.dumps(body or {}).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
@@ -126,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def new_token(self):
         token = secrets.token_urlsafe(24)
-        tokens.add(token)
+        tokens[token] = time.time() + TOKEN_SECONDS
         return token
 
     def do_GET(self):
@@ -148,20 +253,45 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"message": "x-api-version header is required"})
         if (method, url.path) == ("POST", "/api/oauth2/token"):
             form = dict(urllib.parse.parse_qsl(raw))
-            if (form.get("username"), form.get("password")) != (USERNAME, PASSWORD):
+            if form.get("grant_type") == "client_credentials":
+                expected = "Basic " + base64.b64encode(f"{USERNAME}:{PASSWORD}".encode()).decode()
+                if self.headers.get("Authorization") != expected:
+                    return self.reply(401)
+            elif (form.get("username"), form.get("password")) != (USERNAME, PASSWORD):
                 return self.reply(401)
-            return self.reply(200, {"access_token": self.new_token(), "token_type": "bearer"})
-        if self.headers.get("Authorization", "").removeprefix("Bearer ") not in tokens:
+            return self.reply(200, {"access_token": self.new_token(), "token_type": "bearer",
+                                    "expires_in": TOKEN_SECONDS})
+        if tokens.get(self.headers.get("Authorization", "").removeprefix("Bearer "), 0) < time.time():
             return self.reply(401)
         if (method, url.path) == ("GET", "/api/v1/jobs/states"):
             query = dict(urllib.parse.parse_qsl(url.query))
             skip, limit = int(query.get("skip", 0)), int(query.get("limit", 200))
             return self.reply(200, {"data": veeam_states()[skip:skip + limit]})
+        query = dict(urllib.parse.parse_qsl(url.query))
+        skip, limit = int(query.get("skip", 0)), int(query.get("limit", 200))
+        items = veeam_infrastructure(url.path, query) if method == "GET" else None
         parts = url.path.strip("/").split("/")  # api v1 jobs <id> <action>
-        if method == "POST" and len(parts) == 5 and parts[:3] == ["api", "v1", "jobs"] and parts[4] in ("start", "stop", "retry"):
+        if method == "GET" and url.path == "/api/v1/sessions":
+            veeam_states()
+            every = sorted((s for found in SESSIONS_BY_JOB.values() for s in found),
+                           key=lambda s: s["started"], reverse=True)
+            items = [session_body(s) for s in every]
+        if method == "GET" and len(parts) == 5 and parts[:3] == ["api", "v1", "sessions"]:
+            key = urllib.parse.unquote(parts[3])
+            session = next((s for found in SESSIONS_BY_JOB.values() for s in found if s["id"] == key), None)
+            if session and parts[4] == "logs":
+                return self.reply(200, session_logs(session))
+            if session and parts[4] == "taskSessions":
+                items = task_sessions(session)
+        if items is not None:
+            page = items[skip:skip + limit]
+            return self.reply(200, {"data": page, "pagination": {"total": len(items), "count": len(page),
+                                                                "skip": skip, "limit": limit}})
+        if method == "POST" and len(parts) == 5 and parts[:3] == ["api", "v1", "jobs"] and parts[4] in (
+                "start", "stop", "retry", "enable", "disable"):
             job = VEEAM.get(urllib.parse.unquote(parts[3]))
             if job:
-                return self.reply(veeam_action(job, parts[4]))
+                return self.reply(*veeam_action(job, parts[4]))
         return self.reply(404)
 
     def commvault(self, method, url, raw):
@@ -172,7 +302,7 @@ class Handler(BaseHTTPRequestHandler):
             if (body.get("username"), body.get("password")) != (USERNAME, expected):
                 return self.reply(401)
             return self.reply(200, {"token": "QSDK " + self.new_token()})
-        if self.headers.get("Authtoken", "").removeprefix("QSDK ") not in tokens:
+        if tokens.get(self.headers.get("Authtoken", "").removeprefix("QSDK "), 0) < time.time():
             return self.reply(401)
         if (method, path) == ("GET", "/Job"):
             rows = commvault_jobs()

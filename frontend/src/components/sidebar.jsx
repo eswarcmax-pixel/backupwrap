@@ -1,4 +1,4 @@
-import { Activity, BellRing, FileBarChart, History, LayoutDashboard, LogOut, Server, ShieldCheck, Users } from "lucide-react";
+import { Activity, BellRing, Database, FileBarChart, History, LayoutDashboard, ListChecks, LogOut, Network, Server, ShieldCheck, Siren, Users } from "lucide-react";
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { api } from "../api";
@@ -6,7 +6,7 @@ import { initials } from "./blocks";
 import { Mark } from "./ui";
 
 export const GROUPS = [
-  ["Monitor", [["", "Dashboard", LayoutDashboard], ["history", "History", History], ["activity", "Activity", Activity], ["reports", "Reports", FileBarChart]]],
+  ["Monitor", [["", "Dashboard", LayoutDashboard], ["jobs", "Job Center", ListChecks], ["infrastructure", "Infrastructure", Network], ["storage", "Storage", Database], ["incidents", "Incidents", Siren], ["history", "History", History], ["activity", "Activity", Activity], ["reports", "Reports", FileBarChart]]],
   ["Manage", [["agents", "Agents", Server], ["alerts", "Alerts", BellRing], ["team", "Team", Users], ["security", "Security", ShieldCheck]]],
 ];
 

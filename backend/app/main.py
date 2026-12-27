@@ -1,5 +1,7 @@
 """BackupWrap API and static host for the React app."""
 
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -10,7 +12,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import db
 from .config import APP_URL, STATIC_DIR
-from .routers import agents, auth, jobs, org
+from .incidents import evaluate
+from .operations import expire
+from .routers import agents, auth, infra, jobs, org
 
 HEADERS = {
     "X-Frame-Options": "DENY",
@@ -21,10 +25,28 @@ HEADERS = {
 }
 
 
+def housekeeping():
+    """Things that must happen even when no agent is calling: offline agents, timeouts, escalations."""
+    expire()
+    for row in db.all_rows("select id from org"):
+        evaluate(row["id"])
+
+
+async def every_minute():
+    while True:
+        try:
+            await asyncio.to_thread(housekeeping)
+        except Exception:
+            logging.getLogger("uvicorn.error").exception("housekeeping failed")
+        await asyncio.sleep(60)
+
+
 @asynccontextmanager
 async def lifespan(app):
     db.start()
+    task = asyncio.create_task(every_minute())
     yield
+    task.cancel()
     db.pool.close()
 
 
@@ -61,7 +83,7 @@ def health():
     return {"ok": True}
 
 
-for module in (auth, org, agents, jobs):
+for module in (auth, org, agents, jobs, infra):
     app.include_router(module.router)
 
 static = Path(STATIC_DIR).resolve()

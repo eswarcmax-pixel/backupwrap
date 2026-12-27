@@ -4,6 +4,7 @@ from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 
 from .. import db
+from ..audit import audit
 from ..deps import COOKIE, current_user, membership, memberships, session_user, start_session, switch_org
 from ..security import (DUMMY_HASH, check_password, digest, hash_password, limit, new_id,
                         new_totp_secret, secrets, totp_counter, totp_uri)
@@ -59,9 +60,14 @@ def sign_in(body: SignIn, request: Request, response: Response):
     limit(f"signin:{email}", 10, 300)
     user = db.one("select * from users where email = %s", email)
     if not check_password(body.password, user["password_hash"] if user else DUMMY_HASH) or not user:
+        for member in memberships(user["id"]) if user else []:
+            audit(member["org_id"], email, "auth.sign_in", email, "denied")
         raise HTTPException(401, "Invalid email or password.")
     two_factor = bool(user["totp_secret"])
     start_session(response, user["id"], mfa_pending=two_factor)
+    if not two_factor:
+        for member in memberships(user["id"]):
+            audit(member["org_id"], email, "auth.sign_in", email)
     return {"two_factor": two_factor}
 
 

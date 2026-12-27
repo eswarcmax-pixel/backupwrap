@@ -44,7 +44,7 @@ also works but lets anyone on the network impersonate the server.
 ## Job actions
 
 Off by default. Set `"allow_actions": true` per product in `config.json` and run
-the agent with `--actions`. **Start** runs an incremental backup. **Stop** is
+the agent with `--actions`. Start, stop, retry, enable and disable, where the vendor supports them. **Start** runs an incremental backup in Commvault. **Stop** is
 graceful in Veeam but *kills* the job in Commvault. Commvault actions apply to
 backup jobs only.
 
@@ -55,15 +55,7 @@ backup jobs only.
   within `lookback_hours`. Something that has not run in that window **does not
   appear at all**, so an empty result is not proof that everything is protected.
 
-## Not yet verified against a live server
-
-- Veeam `api_version`: `1.3-rev1` is for Veeam 13. Older releases need an older
-  value; the server's own REST API reference lists it.
-- Commvault base URL: it varies by install.
-- Commvault `GET /Job` is marked deprecated in Commvault's documentation.
-- **Commvault actions** (kill, resubmit, subclient backup) were written without
-  access to the documentation. Try them on a test subclient first.
-- Veeam actions follow a summary of the version 13 reference. Try them on a test job first.
+Vendor support and what is unverified: [API-CAPABILITIES.md](API-CAPABILITIES.md).
 
 ## Tests
 

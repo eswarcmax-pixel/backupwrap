@@ -1,13 +1,21 @@
 import base64
 import json
 import os
+import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from backupwrap.commvault import Commvault
 from backupwrap.common import Http, SourceError
 from backupwrap.core import Cache, check, collect, demo_sources, load_sources
 from backupwrap.veeam import Veeam
+from backupwrap.veeam_infra import infrastructure
+
+# The forecast has no dependencies, so it is tested here without the app's packages.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend" / "app"))
+from forecast import anomaly, forecast  # noqa: E402
 
 
 class FakeHttp:
@@ -27,7 +35,8 @@ def veeam_job(n, status="Inactive", result="Success"):
 def cv_job(job_id, start, status, subclient="default"):
     return {"jobSummary": {
         "jobId": job_id, "jobStartTime": start, "status": status, "jobType": "Backup",
-        "subclient": {"clientName": "fs01", "subclientName": subclient},
+        "subclient": {"clientName": "fs01", "subclientName": subclient, "clientId": 7,
+                      "subclientId": {"default": 11, "logs": 12}.get(subclient, 99)},
     }}
 
 
@@ -36,7 +45,7 @@ class VeeamTests(unittest.TestCase):
         first = [veeam_job(n) for n in range(200)]
         second = [veeam_job(200, "Running", "Failed"), veeam_job(201, "Disabled"),
                   veeam_job(202, result="None")]
-        http = FakeHttp({"access_token": "t"}, {"data": first}, {"data": second})
+        http = FakeHttp({"access_token": "t"}, {"data": first}, {"data": second}, {"data": []})
         jobs = Veeam(http, "u", "p").jobs()
         self.assertEqual(len(jobs), 203)
         self.assertEqual([j.state for j in jobs[-3:]], ["running", "disabled", "idle"])
@@ -56,7 +65,10 @@ class CommvaultTests(unittest.TestCase):
             cv_job(3, 150, "Completed w/ one or more errors", "logs"),
         ]})
         jobs = Commvault(http, "u", "pw").jobs()
-        self.assertEqual({j.id: j.state for j in jobs}, {"2": "success", "3": "warning"})
+        self.assertEqual({j.id: (j.state, j.run_id) for j in jobs},
+                         {"cv:11:Backup": ("success", "2"), "cv:12:Backup": ("warning", "3")})
+        self.assertEqual([r["run_id"] for r in jobs[0].runs], ["2", "1"])
+        self.assertEqual(jobs[0].workload, {"id": "7", "name": "fs01"})
         sent = http.calls[0][2]["json_body"]["password"]
         self.assertEqual(base64.b64decode(sent), b"pw")
 
@@ -74,7 +86,8 @@ class CoreTests(unittest.TestCase):
                 raise SourceError("boom")
 
         report = collect([demo_sources()[0], Broken()])
-        self.assertEqual(report["sources"]["commvault"], {"ok": False, "error": "boom"})
+        failed = report["sources"]["commvault"]
+        self.assertEqual((failed["ok"], failed["error"], failed["error_kind"]), (False, "boom", "error"))
         self.assertEqual(len(report["jobs"]), 4)
         self.assertEqual(report["jobs"][0]["state"], "failed")
 
@@ -103,6 +116,131 @@ class CheckTests(unittest.TestCase):
         self.assertNotIn("SQL", text)
 
 
+class TokenTests(unittest.TestCase):
+    def test_token_is_reused_and_renewed_after_a_401(self):
+        http = FakeHttp({"access_token": "a"}, {"data": []}, {"data": []})
+        source = Veeam(http, "u", "p", api_version="1.3-rev3")
+        source._call("GET", "/x")
+        source._call("GET", "/y")
+        self.assertEqual([c[1] for c in http.calls], ["/api/oauth2/token", "/x", "/y"])
+
+        class Expired(FakeHttp):
+            def request(self, method, path, **kwargs):
+                reply = super().request(method, path, **kwargs)
+                if isinstance(reply, Exception):
+                    raise reply
+                return reply
+
+        http = Expired({"access_token": "a"}, SourceError("no", 401), {"access_token": "b"}, {"data": 1})
+        self.assertEqual(Veeam(http, "u", "p")._call("GET", "/x"), {"data": 1})
+        self.assertEqual(http.calls[-1][2]["headers"]["Authorization"], "Bearer b")
+
+    def test_older_api_revision_is_used_when_the_newest_is_refused(self):
+        class Picky(FakeHttp):
+            def request(self, method, path, **kwargs):
+                self.calls.append((method, path, kwargs))
+                if kwargs["headers"]["x-api-version"] != "1.3-rev1":
+                    raise SourceError("bad version", 400)
+                return {"access_token": "t"}
+
+        source = Veeam(Picky(), "u", "p")
+        source._login()
+        self.assertEqual(source.api_version, "1.3-rev1")
+
+    def test_registered_application_sends_no_password_grant(self):
+        http = FakeHttp({"access_token": "t"})
+        Veeam(http, password="s:ecret", client_id="app", api_version="1.3-rev3")._login()
+        kwargs = http.calls[0][2]
+        self.assertEqual(kwargs["form"], {"grant_type": "client_credentials"})
+        self.assertEqual(base64.b64decode(kwargs["headers"]["Authorization"][6:]), b"app:s%3Aecret")
+
+    def test_read_only_connection_refuses_changes(self):
+        http = Http("https://127.0.0.1:1", timeout=2, read_only=True)
+        with self.assertRaisesRegex(SourceError, "read-only"):
+            http.request("POST", "/api/v1/jobs/1/start")
+
+    def test_error_kinds(self):
+        self.assertEqual([SourceError("x", code).kind for code in (401, 403, 404, 500)],
+                         ["auth", "permission", "unsupported", "error"])
+        with self.assertRaises(SourceError) as caught:
+            Http("https://127.0.0.1:1", timeout=2).request("GET", "/x")
+        self.assertEqual(caught.exception.kind, "unreachable")
+
+
+class InfrastructureTests(unittest.TestCase):
+    """Response samples in the shape of Veeam's documentation."""
+
+    def source(self, fail=None):
+        repo = lambda key, total, free, **more: {"id": key, "name": key, "type": "LinuxLocal", "hostId": "h1",
+                                                 "capacityGB": total, "freeGB": free, "isOnline": True, **more}
+        replies = {
+            "managedServers": [{"id": "h1", "name": "host", "type": "LinuxHost", "status": "Available"}],
+            "proxies/states": [{"id": "p1", "name": "proxy", "hostId": "h1", "isOnline": False}],
+            "repositories/states": [repo("alone", 100.5, 10), repo("e1", 50, 20), repo("e2", 50, 30),
+                                    repo("s3", 0, 0)],
+            "excludeExtents": [repo("alone", 100.5, 10), repo("s3", 0, 0)],
+            "sobrIdFilter": [repo("e1", 50, 20), repo("e2", 50, 30)],
+            "scaleOutRepositories": [{"id": "sobr", "name": "SOBR"}],
+            "protectionGroups": [{"id": "g1", "name": "group", "type": "IndividualComputers"}],
+        }
+
+        class Source:
+            def _call(self, method, path, query=None):
+                assert method == "GET"
+                key = next((k for k in ("sobrIdFilter", "excludeExtents") if k in query), None)
+                key = key or path.split("backupInfrastructure/")[-1].split("/agents/")[-1]
+                if key == fail:
+                    raise SourceError("refused", 403)
+                return {"data": replies[key]}
+
+        return Source()
+
+    def test_components_capacity_and_links(self):
+        found = infrastructure(self.source())
+        parts = {c["id"]: c for c in found["components"]}
+        self.assertEqual(found["problems"], [])
+        self.assertEqual(parts["server:h1"]["status"], "online")
+        self.assertEqual(parts["proxy:p1"]["status"], "offline")
+        self.assertEqual(parts["repository:alone"]["capacity"]["total_bytes"], int(100.5 * 1024 ** 3))
+        self.assertIsNone(parts["repository:s3"]["capacity"])  # zero means unknown, not full
+        self.assertIn({"to": "scaleout:sobr", "kind": "extent of"}, parts["repository:e1"]["links"])
+        self.assertTrue(parts["repository:e1"]["meta"]["extent"])
+        self.assertFalse(parts["repository:alone"]["meta"].get("extent"))
+        self.assertEqual(parts["scaleout:sobr"]["capacity"]["total_bytes"], 100 * 1024 ** 3)
+
+    def test_one_refused_part_does_not_lose_the_rest(self):
+        found = infrastructure(self.source(fail="proxies/states"))
+        self.assertEqual([(p["part"], p["kind"]) for p in found["problems"]], [("proxies", "permission")])
+        self.assertIn("repository:alone", {c["id"] for c in found["components"]})
+
+
+class ForecastTests(unittest.TestCase):
+    def series(self, values):
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        return [(start + timedelta(days=i), v) for i, v in enumerate(values)]
+
+    def test_no_estimate_from_too_little_data(self):
+        result = forecast(self.series([1, 2, 3]), 100)
+        self.assertEqual((result["status"], result["days_to_full"]), ("insufficient", None))
+        same_day = [(datetime(2026, 1, 1, h, tzinfo=timezone.utc), h) for h in range(20)]
+        self.assertEqual(forecast(same_day, 100)["observations"], 1)
+
+    def test_steady_growth(self):
+        result = forecast(self.series([100 + 10 * i for i in range(10)]), 1000)
+        self.assertEqual((result["status"], result["bytes_per_day"], result["days_to_full"]), ("ok", 10, 81))
+        self.assertEqual(result["confidence"], "low")  # nine days is not enough to be sure
+        self.assertEqual(forecast(self.series([100 + 10 * i for i in range(40)]), 1000)["confidence"], "high")
+
+    def test_flat_or_irregular_usage_gives_no_date(self):
+        self.assertEqual(forecast(self.series([500] * 10), 1000)["status"], "not_growing")
+        self.assertEqual(forecast(self.series([100, 900] * 5), 1000)["status"], "irregular")
+
+    def test_anomaly(self):
+        steady = [1000 + i for i in range(10)]
+        self.assertIsNone(anomaly(self.series(steady), 10000))
+        self.assertEqual(anomaly(self.series(steady + [2000]), 10000)["bytes"], 991)
+
+
 class ActionTests(unittest.TestCase):
     def test_veeam_requests(self):
         http = FakeHttp({"access_token": "t"}, {})
@@ -114,13 +252,13 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(kwargs["json_body"], {"gracefulStop": True})
 
     def test_actions_are_off_by_default(self):
-        http = FakeHttp({"access_token": "t"}, {"data": [veeam_job(1)]})
+        http = FakeHttp({"access_token": "t"}, {"data": [veeam_job(1)]}, {"data": []})
         self.assertEqual(Veeam(http, "u", "p").jobs()[0].actions, [])
 
     def test_commvault_reply_must_confirm(self):
         job = demo_sources()[1].jobs()[1]
         run = lambda reply: Commvault(FakeHttp({"token": "x"}, reply), "u", "p").act(job, "stop")
-        self.assertIn("accepted", run({"errors": [{"errList": [{"errorCode": 0}]}]}))
+        self.assertIn("accepted", run({"errors": [{"errList": [{"errorCode": 0}]}]})[0])
         for bad in ({}, {"errorCode": 5}):
             with self.assertRaises(SourceError):
                 run(bad)

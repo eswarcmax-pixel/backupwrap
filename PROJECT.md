@@ -23,11 +23,14 @@ The agent runs next to the backup servers. Their passwords stay there; only job 
 
 ## What works today
 
-- **Monitoring:** dashboard with health, charts and a sortable job table; history, reports with CSV export, audit trail.
-- **Operations:** start, stop and retry jobs, for owners and admins, with every request recorded.
-- **Alerts:** Slack or Microsoft Teams webhook on failures and warnings.
-- **Accounts:** organizations with a switcher, invitations, owner / admin / member roles, two-factor sign-in.
-- **Design:** graphite and teal theme, own logo, collapsible sidebar, split sign-in pages.
+- **Job Center:** failures first, filters, saved views, run history, logs, live progress, bulk operations.
+- **Operations:** start, stop, retry, enable, disable where the vendor supports it, tracked until the run finishes.
+- **Infrastructure and storage (Veeam):** inventory, health, topology, capacity history and forecasts.
+  Commvault shows client computers only.
+- **Incidents:** acknowledge, resolve, maintenance windows, Slack / Teams.
+- **Accounts:** organizations, sites, roles, two-factor sign-in, audit log.
+
+Details and limits: [API-CAPABILITIES.md](API-CAPABILITIES.md).
 
 ## Run it in Docker Desktop
 
@@ -55,26 +58,16 @@ A started job runs for about a minute, then succeeds. Stopping it leaves it fail
 
 ## Tested
 
-| Check | Result |
-|---|---|
-| Agent signs in to both simulators over verified HTTPS and reads 7 jobs | Passed |
-| Retry, start and stop through the app, on both products | Passed |
-| End-to-end checks, including organization switching and isolation | Passed |
-| Unit tests (13) | Passed |
-
-One bug found and fixed through the simulators: Commvault gives each run a new ID, so a job lost its recent
-history after being retried. Commvault jobs are now matched by name.
+24 unit tests, the end-to-end script and the migration check pass, all against the simulators.
+Capacity forecasts need seven days of real readings and say so until then.
 
 ## Not done or not proven
 
-- **No real Veeam or Commvault server has been tried.** Commvault actions are the least certain: they were
-  written without checking the vendor's documentation.
-- The chart history in the sample organization is made up (`python backend/seed_history.py`).
-- The app is only reachable from this computer. Before anyone else uses it: HTTPS, a strong password
-  (the current local one is simple), and a backup of the database.
+- **No real Veeam or Commvault server has been tried.**
+- Commvault stop and retry are unverified; its job list uses a deprecated call.
+- The job chart history in the sample organization is made up (`python backend/seed_history.py`).
+- Local use only: see [SECURITY.md](SECURITY.md).
 
-## Next steps, in the order I suggest
+## Next steps
 
-1. Test read-only against one real Veeam and one real Commvault server: `python -m backupwrap check`.
-2. Try job actions on a test job only.
-3. Prepare a deployment others can reach.
+See [IMPLEMENTATION-ROADMAP.md](IMPLEMENTATION-ROADMAP.md).

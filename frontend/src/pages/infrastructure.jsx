@@ -1,0 +1,209 @@
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useResource } from "../api";
+import { ago, PRODUCTS } from "../components/blocks";
+import { ColumnMenu, Grid, useGridSettings } from "../components/grid";
+import { bytes, Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section, Select, unique, View } from "../components/kit";
+import { Loading, Notice, Pill, STATE, when } from "../components/ui";
+import { CapacityChart, ForecastNote, Meter } from "./storage";
+
+export const HEALTH = {
+  online: ["success", "Online"], offline: ["failed", "Offline"], degraded: ["warning", "Degraded"],
+  maintenance: ["idle", "Maintenance"], unknown: ["unknown", "Unknown"],
+};
+export const Health = ({ status }) => <Pill state={HEALTH[status][0]} label={HEALTH[status][1]} />;
+export const KINDS = { server: "Server", proxy: "Proxy", repository: "Repository", scaleout: "Scale-out repository", protectiongroup: "Protection group", client: "Client computer" };
+const RANK = ["offline", "degraded", "unknown", "maintenance", "online"];
+const keyOf = (c) => `${c.agent_id}|${c.source}|${c.component_id}`;
+const NONE = { q: "", vendor: "", site: "", type: "", status: "" };
+
+const COLUMNS = [
+  { key: "name", label: "Component", width: 240, fixed: true, value: (c) => c.name.toLowerCase(), render: (c) => <span className="block truncate font-medium" title={c.name}>{c.name}</span> },
+  { key: "status", label: "Health", width: 150, value: (c) => RANK.indexOf(c.status), render: (c) => <span className="flex items-center gap-1.5"><Health status={c.status} />{c.stale && <span className="text-xs text-orange-500">stale</span>}</span> },
+  { key: "type", label: "Type", width: 170, value: (c) => c.type, render: (c) => KINDS[c.type] },
+  { key: "vendorType", label: "Vendor type", width: 150, value: (c) => c.meta.vendorType, render: (c) => c.meta.vendorType || <span className="muted">—</span> },
+  { key: "vendor", label: "Vendor", width: 110, value: (c) => c.source, render: (c) => PRODUCTS[c.source].label },
+  { key: "agent", label: "Backup server (agent)", width: 170, value: (c) => c.agent, render: (c) => c.agent },
+  { key: "site", label: "Site", width: 120, value: (c) => c.site, render: (c) => c.site || <span className="muted">Not set</span> },
+  { key: "raw", label: "Vendor status", width: 170, render: (c) => <span className="muted">{c.raw_status}</span> },
+  { key: "seen", label: "Last read", width: 120, value: (c) => c.last_seen, render: (c) => <span title={when(c.last_seen)}>{ago(c.last_seen)}</span> },
+];
+
+export function ComponentDrawer({ component, onClose, onOpen }) {
+  const { agent_id, source, component_id } = component;
+  const resource = useResource(`/infrastructure/component?${new URLSearchParams({ agent_id, source, component_id })}`, 30);
+  const data = resource.data;
+  const c = data?.component ?? component;
+  return (
+    <Drawer title={component.name} onClose={onClose}
+      subtitle={<><Health status={c.status} /><span>{KINDS[c.type]} · {PRODUCTS[c.source].label} · {c.agent}</span></>}>
+      {!data ? (resource.error ? <Notice tone="error">{resource.error}</Notice> : <Loading />) : (
+        <>
+          {c.stale && <Notice>This was last read {ago(c.last_seen)}. It may no longer be true.</Notice>}
+          <Section title="Identity">
+            <Facts items={[["Site", c.site], ["Host", c.meta.host], ["Path", c.meta.path], ["Vendor type", c.meta.vendorType], ["Vendor status", c.raw_status],
+              ["Description", c.meta.description], ["Immutability", c.meta.immutability], ["Capacity tier", c.meta.capacityTier], ["Archive tier", c.meta.archiveTier],
+              ["Vendor id", <code key="id" className="text-xs">{component_id}</code>], ["First seen", when(c.first_seen)], ["Last read", when(c.last_seen)]]} />
+          </Section>
+          {data.forecast && (
+            <Section title="Capacity">
+              <Meter used={c.total_bytes - c.free_bytes} total={c.total_bytes} />
+              <p className="muted mt-1 text-xs">{bytes(c.total_bytes - c.free_bytes)} used of {bytes(c.total_bytes)} · {bytes(c.free_bytes)} free{c.backup_bytes != null && ` · ${bytes(c.backup_bytes)} of backup data`}</p>
+              <ForecastNote forecast={data.forecast} />
+              <CapacityChart data={data.capacity} />
+            </Section>
+          )}
+          <Section title="Connected components">
+            {data.related.map((r, i) => (
+              <button key={i} className="flex w-full cursor-pointer items-center gap-2 rounded px-1 py-1 text-left hover:bg-slate-50 dark:hover:bg-slate-800" onClick={() => onOpen(r.component)}>
+                <span className="muted w-28 shrink-0 text-xs">{r.direction === "to" ? r.kind : `has ${r.kind.replace("runs on", "proxy").replace("hosted on", "repository").replace("extent of", "extent")}`}</span>
+                <span className="flex-1 truncate font-medium">{r.component.name}</span><Health status={r.component.status} />
+              </button>
+            ))}
+            {!data.related.length && <p className="muted">The vendor data does not link this to other components.</p>}
+          </Section>
+          <Section title="Related backup jobs">
+            {data.jobs.map((j) => (
+              <Link key={j.job_id} to={`/app/jobs?q=${encodeURIComponent(j.name)}`} className="flex items-center gap-2 py-1 hover:text-indigo-500">
+                <span className="flex-1 truncate">{j.name}</span><Pill state={j.state} />
+              </Link>
+            ))}
+            {!data.jobs.length && <p className="muted">No job is linked to this component by the vendor.</p>}
+          </Section>
+          <Section title="Incidents">
+            {data.incidents.map((i) => <p key={i.id} className="py-0.5"><span className="font-medium">{i.title}</span> <span className="muted text-xs">{when(i.opened_at)} · {i.resolved_at ? "resolved" : "open"}</span></p>)}
+            {!data.incidents.length && <p className="muted">None recorded.</p>}
+          </Section>
+          <Section title="Health history">
+            <ol className="space-y-1">{data.health.map((h, i) => <li key={i} className="flex items-center gap-3"><span className="muted w-44 text-xs">{when(h.at)}</span><Health status={h.status} /><span className="muted text-xs">{h.raw_status}</span></li>)}</ol>
+          </Section>
+        </>
+      )}
+    </Drawer>
+  );
+}
+
+const ROW = 46, BOX = 34, WIDTH = 190, GAP = 58;
+
+/** Only links the vendor data states are drawn. */
+function Topology({ servers, components, onOpen }) {
+  return servers.map((server) => {
+    const mine = components.filter((c) => c.agent_id === server.agent_id && c.source === server.source);
+    const columns = [
+      ["Backup server", [{ component_id: "backupserver", name: `${PRODUCTS[server.source].label} · ${server.agent}`, status: !server.ok ? "offline" : server.stale ? "unknown" : "online", links: [] }]],
+      ["Managed servers", mine.filter((c) => c.type === "server")],
+      ["Proxies and repositories", mine.filter((c) => c.type === "proxy" || c.type === "repository")],
+      ["Scale-out repositories", mine.filter((c) => c.type === "scaleout")],
+    ];
+    if (!mine.some((c) => ["server", "proxy", "repository", "scaleout"].includes(c.type))) {
+      return (
+        <section key={server.agent_id + server.source} className="card p-4">
+          <h3 className="font-semibold">{PRODUCTS[server.source].label} · {server.agent}</h3>
+          <p className="muted mt-1">No infrastructure relationships are available from this server, so no diagram is drawn.</p>
+        </section>
+      );
+    }
+    const at = new Map();
+    columns.forEach(([, list], x) => list.forEach((c, y) => at.set(c.component_id, { x: x * (WIDTH + GAP), y: 24 + y * ROW })));
+    const height = 24 + Math.max(...columns.map(([, list]) => list.length)) * ROW;
+    const width = columns.length * WIDTH + (columns.length - 1) * GAP;
+    const edges = mine.flatMap((c) => c.links.filter((l) => at.has(l.to) && at.has(c.component_id)).map((l) => [at.get(c.component_id), at.get(l.to), `${c.name} ${l.kind}`]));
+    return (
+      <section key={server.agent_id + server.source} className="card overflow-x-auto p-4">
+        <svg width={width} height={height} role="img" aria-label={`Topology of ${server.agent}`} className="text-slate-900 dark:text-slate-100">
+          {columns.map(([title], x) => <text key={title} x={x * (WIDTH + GAP)} y={12} className="fill-slate-500 text-[11px]">{title}</text>)}
+          {edges.map(([a, b, label], i) => {
+            const [left, right] = a.x < b.x ? [a, b] : [b, a];
+            const x1 = left.x + WIDTH, x2 = right.x, y1 = left.y + BOX / 2, y2 = right.y + BOX / 2;
+            return <path key={i} d={`M${x1} ${y1} C${x1 + GAP / 2} ${y1} ${x2 - GAP / 2} ${y2} ${x2} ${y2}`} fill="none" className="stroke-slate-300 dark:stroke-slate-700" strokeWidth="1.5"><title>{label}</title></path>;
+          })}
+          {columns.flatMap(([, list]) => list.map((c) => {
+            const { x, y } = at.get(c.component_id);
+            const click = c.type ? () => onOpen(c) : undefined;
+            return (
+              <g key={c.component_id} transform={`translate(${x} ${y})`} onClick={click} tabIndex={click ? 0 : undefined} role={click ? "button" : undefined}
+                onKeyDown={(e) => click && e.key === "Enter" && click()} className={click ? "cursor-pointer" : ""}>
+                <rect width={WIDTH} height={BOX} rx="6" className="fill-slate-50 stroke-slate-200 dark:fill-slate-800 dark:stroke-slate-700" />
+                <circle cx="14" cy={BOX / 2} r="4" fill={STATE[HEALTH[c.status][0]].color} />
+                <text x="26" y={BOX / 2 + 4} fill="currentColor" className="text-xs">{c.name.length > 24 ? `${c.name.slice(0, 23)}…` : c.name}</text>
+                <title>{`${c.name}: ${HEALTH[c.status][1]}`}</title>
+              </g>
+            );
+          }))}
+        </svg>
+      </section>
+    );
+  });
+}
+
+export default function Infrastructure() {
+  const resource = useResource("/infrastructure", 30);
+  const [params, setParams] = useSearchParams();
+  const [tab, setTab] = useState("inventory");
+  const filters = { ...NONE, ...Object.fromEntries(params) };
+  const setFilters = (next) => setParams(Object.fromEntries(Object.entries({ ...NONE, ...next }).filter(([, v]) => v)), { replace: true });
+  const set = (key) => (value) => setFilters({ ...filters, [key]: value });
+  const [settings, setSettings, defaults] = useGridSettings("infrastructure", { key: "status", direction: 1 }, ["vendorType", "site", "raw"]);
+  const [open, setOpen] = useState(null);
+
+  return (
+    <View resource={resource}>{({ servers, components, syncs }) => {
+      const shown = components.filter((c) => (!filters.vendor || c.source === filters.vendor) && (!filters.site || c.site === filters.site)
+        && (!filters.type || c.type === filters.type) && (!filters.status || c.status === filters.status)
+        && `${c.name} ${c.meta.host ?? ""} ${c.meta.vendorType ?? ""} ${c.component_id}`.toLowerCase().includes(filters.q.toLowerCase()));
+      const figure = (status, label, alert) => ({ label, alert, value: components.filter((c) => c.status === status).length,
+        active: filters.status === status, onClick: () => set("status")(filters.status === status ? "" : status) });
+      const problems = syncs.flatMap((s) => s.problems.map((p) => ({ ...p, source: s.source, agent: servers.find((x) => x.agent_id === s.agent_id)?.agent })));
+      const groups = (get) => Object.entries(Object.groupBy(components, get));
+      return (
+        <div className="space-y-4">
+          <Heading title="Infrastructure" note="What your backup servers report, read-only. Collected every few minutes.">
+            {tab === "inventory" && <><SavedViews page="infrastructure" current={filters} onApply={setFilters} /><ColumnMenu columns={COLUMNS} settings={settings} onChange={setSettings} defaults={defaults} /></>}
+          </Heading>
+          {servers.filter((s) => s.stale || !s.ok).map((s) => <Notice key={s.agent_id + s.source} tone={s.ok ? "warning" : "error"}>{PRODUCTS[s.source].label} at {s.agent}: {s.ok ? "data is stale" : s.error}. Last successful read: {ago(s.last_success)}.</Notice>)}
+          {problems.map((p, i) => <Notice key={i}>{PRODUCTS[p.source].label} at {p.agent}: {p.part} could not be read, so earlier results are kept. {p.error}</Notice>)}
+          {servers.some((s) => s.source === "commvault") && <Notice>Commvault infrastructure is limited to client computers seen in recent jobs. MediaAgents, libraries and storage pools are not collected yet because their responses have not been verified.</Notice>}
+          <Figures items={[figure("online", "Online"), figure("offline", "Offline", true), figure("degraded", "Degraded", true), figure("maintenance", "Maintenance"), figure("unknown", "Unknown")]} />
+          <div className="grid gap-4 md:grid-cols-2">
+            {[["By vendor", groups((c) => PRODUCTS[c.source].label)], ["By site", groups((c) => c.site || "No site")]].map(([title, list]) => (
+              <section key={title} className="card p-4">
+                <h2 className="mb-2 font-semibold">{title}</h2>
+                {list.map(([name, items]) => {
+                  const bad = items.filter((c) => c.status === "offline" || c.status === "degraded").length;
+                  return <p key={name} className="flex justify-between py-0.5"><span>{name}</span><span className="muted">{items.length} components · <span className={bad ? "font-semibold text-red-600 dark:text-red-400" : ""}>{bad} need attention</span></span></p>;
+                })}
+                {!list.length && <p className="muted">Nothing collected yet.</p>}
+              </section>
+            ))}
+          </div>
+          <div className="flex gap-1 border-b border-slate-200 dark:border-slate-800" role="tablist">
+            {[["inventory", "Inventory"], ["topology", "Topology"]].map(([key, label]) => (
+              <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+                className={`cursor-pointer border-b-2 px-4 py-2 font-medium ${tab === key ? "border-indigo-500" : "muted border-transparent"}`}>{label}</button>
+            ))}
+          </div>
+          {tab === "inventory" ? (
+            <section className="card overflow-hidden">
+              <div className="flex flex-wrap gap-2 border-b border-slate-200 p-3 dark:border-slate-800">
+                <SearchBox label="Search name, host, type or id" value={filters.q} onChange={set("q")} />
+                <Select label="Vendor" value={filters.vendor} onChange={set("vendor")} options={Object.entries(PRODUCTS).map(([k, p]) => [k, p.label])} />
+                <Select label="Site" value={filters.site} onChange={set("site")} options={unique(components, (c) => c.site)} />
+                <Select label="Type" value={filters.type} onChange={set("type")} options={Object.entries(KINDS)} />
+                <Select label="Health" value={filters.status} onChange={set("status")} options={Object.entries(HEALTH).map(([k, v]) => [k, v[1]])} />
+                {Object.values(filters).some(Boolean) && <button className="btn btn-sm h-9" onClick={() => setFilters(NONE)}>Clear</button>}
+              </div>
+              <Grid columns={COLUMNS} rows={shown} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={setOpen}
+                empty={components.length ? "No components match these filters." : "Nothing collected yet. The agent reads infrastructure every few minutes."} />
+            </section>
+          ) : (
+            <div className="space-y-4">
+              <Topology servers={servers} components={components} onOpen={setOpen} />
+              {!servers.length && <p className="muted">No backup servers are connected.</p>}
+            </div>
+          )}
+          {open && <ComponentDrawer key={keyOf(open)} component={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
+        </div>
+      );
+    }}</View>
+  );
+}
