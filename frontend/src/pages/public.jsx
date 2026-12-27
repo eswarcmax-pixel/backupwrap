@@ -53,17 +53,17 @@ export function Home() {
 
 function Shell({ title, subtitle, children }) {
   return (
-    <div className="grid min-h-screen md:grid-cols-2">
-      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#0b0e0f] p-8 text-white md:flex lg:p-12">
-        <svg viewBox="0 0 400 400" className="pointer-events-none absolute -right-40 -bottom-40 size-[34rem] text-indigo-500/20" fill="none" stroke="currentColor" aria-hidden="true">
+    <div className="grid min-h-screen grid-rows-[auto_1fr] sm:grid-cols-2 sm:grid-rows-none">
+      <aside className="relative flex flex-col justify-between overflow-hidden border-indigo-900 bg-indigo-950 p-6 text-white sm:border-r lg:p-12">
+        <svg viewBox="0 0 400 400" className="pointer-events-none absolute -right-40 -bottom-40 size-[34rem] text-indigo-400/25" fill="none" stroke="currentColor" aria-hidden="true">
           {[60, 100, 140, 185].map((r, i) => <circle key={r} cx="200" cy="200" r={r} strokeWidth={i % 2 ? 1 : 2} strokeDasharray={i % 2 ? "4 10" : undefined} />)}
         </svg>
         <Link to="/" className="relative"><Logo light /></Link>
-        <div className="relative py-10">
-          <h2 className="max-w-md text-3xl leading-tight font-semibold tracking-tight lg:text-4xl">
+        <div className="relative pt-6 sm:py-10">
+          <h2 className="max-w-md text-2xl leading-tight font-semibold tracking-tight lg:text-4xl">
             Every backup job, <span className="text-indigo-300">in one place</span>
           </h2>
-          <ul className="mt-8 max-w-md space-y-3">
+          <ul className="mt-8 hidden max-w-md space-y-3 sm:block">
             {FEATURES.slice(1).map(([Icon, name, body]) => (
               <li key={name} className="flex gap-4 rounded-2xl bg-white/[0.05] p-4 ring-1 ring-white/10">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300"><Icon className="size-5" /></span>
@@ -72,12 +72,11 @@ function Shell({ title, subtitle, children }) {
             ))}
           </ul>
         </div>
-        <p className="relative flex items-center gap-2 text-xs text-slate-400"><ShieldCheck className="size-4" />Not affiliated with Veeam or Commvault.</p>
+        <p className="relative hidden items-center gap-2 text-xs text-slate-400 sm:flex"><ShieldCheck className="size-4" />Not affiliated with Veeam or Commvault.</p>
       </aside>
       <main className="flex items-center justify-center bg-slate-50 p-6 dark:bg-slate-950">
         <div className="w-full max-w-md">
-          <Link to="/" className="mb-8 inline-block md:hidden"><Logo /></Link>
-          <div className="card p-7 shadow-xl sm:p-9">
+          <div className="card p-6 shadow-xl lg:p-9">
             <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
             <p className="muted mt-1 mb-7">{subtitle}</p>
             {children}
