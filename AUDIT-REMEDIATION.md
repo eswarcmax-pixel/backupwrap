@@ -12,7 +12,7 @@ independent reviewer, and every test runs against the simulators on one Windows 
 | H5 Nothing proven against real vendor servers | High | Open: needs an authorized read-only pilot | |
 | M1 Second-factor secrets stored in the clear | Medium | Fixed, tested locally | 82943b0 |
 | M2 Demo password in the repository | Medium | Fixed in current code; remains in history | cd54d96 |
-| M3 In-memory rate limits, client address, lockout | Medium | Open | |
+| M3 In-memory rate limits, client address, lockout | Medium | Fixed, tested locally | see below |
 | M4 to M9 | Medium | Open | |
 | M10 No credential key rotation | Medium | Fixed, tested locally | 82943b0 |
 | Low findings | Low | Webhook address now encrypted and masked (82943b0); others open | |
@@ -73,3 +73,15 @@ After the changes above: all suites and 48 unit tests passed.
   The existing local account's password was not changed: change it before anyone else can reach this install.
 - **Secret scan:** a pattern search of the tracked files and history found no private key or cloud key. It is not
   a full secret scanner (M9).
+
+## M3: rate limits, client address and lockout
+
+- **Reproduced:** counts lived in the process; the client address was the connecting peer; ten wrong passwords
+  from anywhere locked an account for five minutes.
+- **Fix:** attempts counted in the database; limits per address, per account and address, and a much higher one
+  per account; `X-Forwarded-For` believed only from `BACKUPWRAP_TRUSTED_PROXIES`; backup codes can be replaced;
+  `python -m app.reset_access` for a locked-out person.
+- **Files:** `backend/app/{security,net,reset_access}.py`, `routers/{auth,agents}.py`,
+  `migrations/012_rate_limit.sql`, `Dockerfile.app`.
+- **Tests:** `tests/test_client_address.py`, `backend/tests/auth_test.py`.
+- **Limits:** an attacker with many addresses can still lock one account for an hour (100 attempts).

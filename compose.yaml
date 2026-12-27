@@ -54,6 +54,8 @@ services:
       DATABASE_URL: postgresql://bw_app:${BW_APP_PASSWORD}@db:5432/backupwrap
       APP_URL: http://localhost:3100
       BACKUPWRAP_IDLE_MINUTES: ${BACKUPWRAP_IDLE_MINUTES:-720}
+      # Addresses (CIDR) of reverse proxies whose X-Forwarded-For is believed. Empty: none.
+      BACKUPWRAP_TRUSTED_PROXIES: ${BACKUPWRAP_TRUSTED_PROXIES:-}
       # "true" lets anyone who can reach the app create an account. Test machines only.
       BACKUPWRAP_OPEN_SIGNUP: ${BACKUPWRAP_OPEN_SIGNUP:-false}
       # Who, besides the first account, may decide what this server connects to.

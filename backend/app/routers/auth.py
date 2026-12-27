@@ -8,7 +8,7 @@ from .. import db, security_log, vault
 from ..audit import audit
 from ..iam import access
 from ..deps import COOKIE, current_user, membership, memberships, session_user, start_session, switch_org
-from ..security import (DUMMY_HASH, check_password, digest, hash_password, limit, new_id,
+from ..security import (DUMMY_HASH, address_of, check_password, digest, hash_password, limit, new_id,
                         new_totp_secret, secrets, totp_counter, totp_uri)
 
 router = APIRouter(prefix="/api/auth")
@@ -50,13 +50,9 @@ class Code(BaseModel):
     code: str = Field(max_length=40)
 
 
-def client(request):
-    return request.client.host if request.client else "?"
-
-
 @router.post("/sign-up")
 def sign_up(body: SignUp, request: Request, response: Response):
-    limit(f"signup:{client(request)}", 20, 600)
+    limit(f"signup:{address_of(request)}", 20, 600)
     user_id = new_id()
     password_hash = hash_password(body.password)
     try:
@@ -79,11 +75,15 @@ def sign_up(body: SignUp, request: Request, response: Response):
 @router.post("/sign-in")
 def sign_in(body: SignIn, request: Request, response: Response):
     email = body.email.strip().lower()
-    limit(f"signin:{client(request)}", 30, 300)
-    limit(f"signin:{email}", 10, 300)
+    # Guessing is stopped per caller. The count per account alone is far higher, so that someone else cannot
+    # easily lock a person out, while guessing spread over many addresses still ends.
+    address = address_of(request)
+    limit(f"signin:{address}", 30, 300)
+    limit(f"signin:{email}:{address}", 10, 300)
+    limit(f"signin:{email}", 100, 3600)
     user = db.one("select * from users where email = %s", email)
     if not check_password(body.password, user["password_hash"] if user else DUMMY_HASH) or not user:
-        security_log.event("sign_in_failed", email=email, address=client(request), known=bool(user))
+        security_log.event("sign_in_failed", email=email, address=address_of(request), known=bool(user))
         for member in memberships(user["id"]) if user else []:
             audit(member["org_id"], email, "auth.sign_in", email, "denied")
         raise HTTPException(401, "Invalid email or password.")
@@ -140,7 +140,7 @@ def verify_second_factor(body: Code, request: Request, response: Response):
         used = db.run("update users set backup_codes = array_remove(backup_codes, %s) "
                       "where id = %s and %s = any(backup_codes)", digest(code), user["id"], digest(code))
     if not used:
-        security_log.event("second_factor_failed", email=user["email"], address=client(request))
+        security_log.event("second_factor_failed", email=user["email"], address=address_of(request))
         raise HTTPException(401, "That code did not work.")
     db.run("delete from session where token_hash = %s", digest(request.cookies[COOKIE]))
     start_session(response, user["id"], request=request, mfa=True)
@@ -206,14 +206,31 @@ def change_password(body: NewPassword, request: Request, user=Depends(current_us
     """A new password ends every other sign-in of this account."""
     limit(f"password:{user['id']}", 6, 300)
     if not check_password(body.current, user["password_hash"]):
-        security_log.event("password_change_failed", email=user["email"], address=client(request))
+        security_log.event("password_change_failed", email=user["email"], address=address_of(request))
         raise HTTPException(401, "Your current password is wrong.")
     if body.password == body.current:
         raise HTTPException(422, "Choose a password you are not using now.")
     db.run("update users set password_hash = %s where id = %s", hash_password(body.password), user["id"])
     db.run("delete from session where user_id = %s and token_hash <> %s", user["id"], digest(request.cookies[COOKIE]))
-    security_log.event("password_changed", email=user["email"], address=client(request))
+    security_log.event("password_changed", email=user["email"], address=address_of(request))
     for member in memberships(user["id"]):
         with db.for_org(member["org_id"]):
             audit(member["org_id"], user["email"], "auth.password_changed", user["email"])
     return {"ok": True}
+
+
+@router.post("/2fa/backup-codes")
+def new_backup_codes(body: Password, request: Request, user=Depends(current_user)):
+    """Replace the backup codes; the old ones stop working."""
+    limit(f"2fa-setup:{user['id']}", 6, 300)
+    if not user["totp_secret"]:
+        raise HTTPException(409, "Two-factor sign-in is not on.")
+    if not check_password(body.password, user["password_hash"]):
+        raise HTTPException(401, "Wrong password.")
+    codes = [secrets.token_hex(5) for _ in range(8)]
+    db.run("update users set backup_codes = %s where id = %s", [digest(c) for c in codes], user["id"])
+    security_log.event("backup_codes_replaced", email=user["email"], address=address_of(request))
+    for member in memberships(user["id"]):
+        with db.for_org(member["org_id"]):
+            audit(member["org_id"], user["email"], "auth.backup_codes_replaced", user["email"])
+    return {"backup_codes": codes}

@@ -56,8 +56,20 @@ tables to `bw_migrator` itself.
 | `BACKUPWRAP_ALLOWED_HOSTS` | empty (any name) | restrict to these names |
 | `BACKUPWRAP_PLATFORM_ADMINS` | empty | email patterns, besides the first account, allowed to add servers |
 | `BACKUPWRAP_OPEN_SIGNUP` | `false` | `true` lets anyone who can reach the app register; test machines only |
+| `BACKUPWRAP_TRUSTED_PROXIES` | empty | your reverse proxy's address (CIDR); only then is `X-Forwarded-For` believed |
+| `BACKUPWRAP_IDLE_MINUTES` | `720` | sign-ins unused this long end |
 
 A site agent has its own `BACKUPWRAP_ALLOWED_NETWORKS` for servers it is told to manage.
+
+### Someone is locked out
+
+After confirming who they are:
+
+```powershell
+docker compose exec web python -m app.reset_access person@example.com --password
+```
+
+Use `--two-factor` for a lost authenticator. Their sign-ins end and it is audited.
 
 ### Changing the encryption key
 

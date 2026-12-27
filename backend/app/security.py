@@ -1,20 +1,23 @@
-"""Passwords, tokens, TOTP and rate limiting, on the standard library."""
+"""Passwords, tokens, TOTP, rate limiting and the caller's address."""
 
 import base64
 import hashlib
 import hmac
 import secrets
 import struct
-import threading
 import time
-from collections import defaultdict, deque
 from urllib.parse import quote
 
 from fastapi import HTTPException
 
-from . import security_log
+from . import db, security_log
+from .net import client_address
 
 SCRYPT = {"n": 2**15, "r": 8, "p": 1, "maxmem": 2**26, "dklen": 32}
+
+
+def address_of(request):
+    return client_address(request.client.host if request.client else "", request.headers.get("x-forwarded-for", ""))
 
 
 def new_id():
@@ -63,18 +66,15 @@ def totp_counter(secret, code, after=0, now=None):
     return None
 
 
-_hits = defaultdict(deque)
-_lock = threading.Lock()
-
-
 def limit(key, attempts, seconds):
-    """In-memory limit; correct for a single server process."""
-    now = time.monotonic()
-    with _lock:
-        hits = _hits[key]
-        while hits and hits[0] <= now - seconds:
-            hits.popleft()
-        if len(hits) >= attempts:
-            security_log.event("rate_limited", key=key)
-            raise HTTPException(429, "Too many attempts. Wait a few minutes and try again.")
-        hits.append(now)
+    """At most `attempts` per `seconds` for this key, counted in the database."""
+    with db.transaction() as conn:
+        conn.execute("select pg_advisory_xact_lock(hashtextextended(%s, 7))", (key,))  # no racing past the count
+        conn.execute("delete from rate_limit where (key = %s and at <= now() - make_interval(secs => %s)) "
+                     "or at < now() - interval '1 day'", (key, seconds))
+        full = conn.execute("select count(*) as n from rate_limit where key = %s", (key,)).fetchone()["n"] >= attempts
+        if not full:
+            conn.execute("insert into rate_limit (key) values (%s)", (key,))
+    if full:
+        security_log.event("rate_limited", key=key)
+        raise HTTPException(429, "Too many attempts. Wait a few minutes and try again.")

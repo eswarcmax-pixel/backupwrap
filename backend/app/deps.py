@@ -10,14 +10,10 @@ from .audit import audit
 from .config import SECURE_COOKIES, IDLE_MINUTES
 from .iam import access
 from .iam.routes import ROUTES
-from .security import digest, limit, secrets
+from .security import digest, limit, secrets, address_of
 
 COOKIE = "bw_session"
 SERVICE_PREFIX = "bwsa_"
-
-
-def client_ip(request):
-    return request.client.host if request.client else ""
 
 
 def start_session(response: Response, user_id, mfa_pending=False, request=None, mfa=False):
@@ -26,7 +22,7 @@ def start_session(response: Response, user_id, mfa_pending=False, request=None, 
     db.run("delete from session where expires_at < now()")
     db.run("insert into session (token_hash, user_id, mfa_pending, expires_at, mfa, ip, agent) "
            "values (%s, %s, %s, %s, %s, %s, %s)", digest(token), user_id, mfa_pending,
-           datetime.now(timezone.utc) + life, mfa, client_ip(request) if request else "",
+           datetime.now(timezone.utc) + life, mfa, address_of(request) if request else "",
            request.headers.get("user-agent", "")[:200] if request else "")
     response.set_cookie(COOKIE, token, max_age=int(life.total_seconds()), httponly=True,
                         samesite="lax", secure=SECURE_COOKIES, path="/")
@@ -73,7 +69,7 @@ def _service(request, token):
     if not row:
         raise HTTPException(401, "That credential is not valid.")
     limit(f"service:{row['id']}", 120, 60)
-    db.run("update service_account set last_used = now(), last_ip = %s where id = %s", client_ip(request), row["id"])
+    db.run("update service_account set last_used = now(), last_ip = %s where id = %s", address_of(request), row["id"])
     return {"org_id": row["org_id"], "org_name": row["org_name"], "role": "service", "kind": "service",
             "user": {"id": row["id"], "email": f"service:{row['name']}", "name": row["name"]}}
 
@@ -109,7 +105,7 @@ def _decide(request, t):
         raise HTTPException(403, "Not permitted.")
     permission, whole = rule
     alternatives = permission if isinstance(permission, tuple) else None
-    context = {"context.network": client_ip(request)}
+    context = {"context.network": address_of(request)}
     if t["kind"] == "user":
         context["context.mfa"] = bool(t["user"]["session_mfa"])
         context["context.auth_age_minutes"] = (datetime.now(timezone.utc) - t["user"]["auth_at"]).total_seconds() / 60

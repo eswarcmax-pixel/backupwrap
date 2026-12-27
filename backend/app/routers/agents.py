@@ -21,7 +21,7 @@ from ..inventory import store as store_inventory
 from ..operations import expire, move, reconcile
 from ..protection import evaluate as classify_assets
 from ..protection import store as store_protection
-from ..security import digest, limit, new_id, secrets
+from ..security import digest, limit, new_id, secrets, address_of
 
 router = APIRouter(prefix="/api")
 
@@ -61,7 +61,7 @@ class Pair(BaseModel):
 
 @router.post("/agent/pair")
 def pair(body: Pair, request: Request):
-    limit(f"pair:{request.client.host if request.client else '?'}", 30, 300)
+    limit(f"pair:{address_of(request)}", 30, 300)
     # Deleting first makes the code single-use even if two agents race.
     row = db.one("delete from pairing_code where code_hash = %s and expires_at > now() returning org_id",
                  digest(body.code))

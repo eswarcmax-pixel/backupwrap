@@ -19,5 +19,5 @@ RUN useradd --system app
 USER app
 ENV PYTHONUNBUFFERED=1
 EXPOSE 3000
-# One process: the rate limiter keeps its counts in memory.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "3000"]
+# Forwarding headers are read by the application, and only from BACKUPWRAP_TRUSTED_PROXIES.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "3000", "--no-proxy-headers"]

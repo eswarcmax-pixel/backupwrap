@@ -6,7 +6,9 @@ cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
 failed=()
 up() { docker compose --profile agent up -d --wait "$@" >/dev/null 2>&1 || { echo "the stack did not start"; exit 1; }; }
-run() { echo "== $1"; shift; "$@" > /tmp/bw-test.log 2>&1 || { failed+=("$1 ${*: -1}"); cat /tmp/bw-test.log; }; tail -3 /tmp/bw-test.log; }
+run() { echo "== $1"; shift; forget_attempts; "$@" > /tmp/bw-test.log 2>&1 || { failed+=("$1 ${*: -1}"); cat /tmp/bw-test.log; }; tail -3 /tmp/bw-test.log; }
+# the suites sign up many accounts from one address; a test machine starts each with a clean count
+forget_attempts() { docker compose exec -T db psql -U backupwrap -qc "delete from bw.rate_limit" >/dev/null 2>&1; }
 inside() { docker compose exec -T "$1" python - < "backend/tests/$2.py"; }
 clean() { docker compose exec -T db psql -U backupwrap -qc "delete from bw.org where name like 'e2e %'; delete from bw.users where email like '%@e2e.test'" >/dev/null; }
 
@@ -16,7 +18,7 @@ run "security (sign-up closed)" inside web security_test
 migration() { docker compose run --rm -T setup python - < backend/tests/migration_test.py; }
 run "migration_test" migration
 BACKUPWRAP_OPEN_SIGNUP=true BACKUPWRAP_PLATFORM_ADMINS='*@e2e.test' up
-for suite in isolation_test secrets_test soc_test iam_test protection_test; do [ -f "backend/tests/$suite.py" ] && run "$suite" inside web "$suite"; done
+for suite in isolation_test secrets_test soc_test auth_test iam_test protection_test; do [ -f "backend/tests/$suite.py" ] && run "$suite" inside web "$suite"; done
 run "direct_test" inside agent direct_test
 run "connections_test" inside agent connections_test
 run "e2e" python backend/tests/e2e.py

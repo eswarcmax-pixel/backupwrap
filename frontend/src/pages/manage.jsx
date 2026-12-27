@@ -179,6 +179,7 @@ export function Settings() {
   const me = useOutletContext();
   const { theme, density } = usePrefs();
   const [setup, setSetup] = useState();
+  const [codes, setCodes] = useState();
   const on = me.two_factor;
   const { toast } = useUi();
   return (
@@ -192,7 +193,14 @@ export function Settings() {
       </Panel>
       <div className="grid items-start gap-5 xl:grid-cols-3">
         <Panel title="Authenticator app" hint="A 6-digit code on top of your password" className="xl:col-span-2">
-          {on ? <Pill state="success" label="Enabled" /> : !setup ? (
+          {on ? (
+            <div className="max-w-sm space-y-4">
+              <Pill state="success" label="Enabled" />
+              {codes ? <><p className="font-medium">Save these new backup codes. The old ones no longer work.</p><Command text={codes.join("  ")} /></>
+                : <Form submit="Replace backup codes" fields={[{ name: "password", label: "Confirm your password", type: "password" }]}
+                  onSubmit={async (values) => setCodes((await api("/auth/2fa/backup-codes", values)).backup_codes)} />}
+            </div>
+          ) : !setup ? (
             <div className="max-w-sm">
               <Form submit="Turn on two-factor sign-in" fields={[{ name: "password", label: "Confirm your password", type: "password" }]}
                 onSubmit={async (values) => setSetup(await api("/auth/2fa/setup", values))} />
