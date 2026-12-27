@@ -30,9 +30,35 @@ The server checks every 3 seconds for connections that are due. Each runs on a w
 up to 15 minutes. After three refused sign-ins it waits for a new credential or a test, so a service account
 is not locked out.
 
+## Processes and database accounts
+
+| Service | Does | Database account |
+|---|---|---|
+| `setup` (runs once) | creates roles, migrates | owner |
+| `web` | serves the screens and API, receives remote collectors | `bw_app` |
+| `worker` | reads backup servers, expires operations, alerts, reports, history retention | `bw_worker` |
+| `proxy` (HTTPS layout) | TLS, forwarding | none |
+
+The database itself limits every query to the organization named for the transaction.
+
+## Measured size
+
+50 servers, 5,000 jobs and 150,000 history rows of synthetic data, on a Windows 11 computer with Docker Desktop,
+one user (`backend/tests/scale_test.py`):
+
+| Request | Median | Size |
+|---|---|---|
+| Dashboard | 2.7 s | 5.1 MB |
+| Job list | 2.0 s | 5.1 MB |
+| One job | 85 ms | 1 KB |
+| History | 0.27 s | 59 KB |
+
+This measures the screens with stored data. It does not measure collecting from 50 servers.
+
 ## Current limits
 
-* One server process. Rate limits and schedules are held in memory.
+* One web and one worker process.
+* The job list and dashboard send every job: they need server-side paging beyond a few thousand jobs.
 * A collection reads everything each time (no incremental checkpoints).
 * A slow server holds a worker for up to 30 seconds per request.
-* Not load tested. The target of 50 environments has not been demonstrated.
+* The audit log is never archived or pruned.

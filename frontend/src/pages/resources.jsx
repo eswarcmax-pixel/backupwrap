@@ -42,11 +42,11 @@ export function JobPage() {
 /** One run of a job, kept apart from the job's definition. */
 export function ExecutionPage() {
   const { agent_id, source, job_id, run_id } = useParams();
-  const resource = useResource(`/jobs/detail?${new URLSearchParams({ agent_id, source, job_id })}`, 5);
+  const resource = useResource(`/jobs/detail?${new URLSearchParams({ agent_id, source, job_id, run_id })}`, 5);
   return (
     <View resource={resource}>{({ job, runs, operations }) => {
       const run = runs.find((r) => r.run_id === run_id);
-      if (!run) return <Notice tone="warning">This run is not among the latest 50 kept for <Link className="link" to={jobPath(job)}>{job.name}</Link>.</Notice>;
+      if (!run) return <Notice tone="warning">No record of this run is kept for <Link className="link" to={jobPath(job)}>{job.name}</Link>.</Notice>;
       const seconds = run.started && run.ended ? Math.round((new Date(run.ended) - new Date(run.started)) / 1000) : null;
       const mine = operations.filter((o) => o.run_id === run_id);
       return (

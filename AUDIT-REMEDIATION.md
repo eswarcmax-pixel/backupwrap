@@ -13,7 +13,12 @@ independent reviewer, and every test runs against the simulators on one Windows 
 | M1 Second-factor secrets stored in the clear | Medium | Fixed, tested locally | 82943b0 |
 | M2 Demo password in the repository | Medium | Fixed in current code; remains in history | cd54d96 |
 | M3 In-memory rate limits, client address, lockout | Medium | Fixed, tested locally | see below |
-| M4 to M9 | Medium | Open | |
+| M4 Unpaged job list; job detail built every job | Medium | Partly: job detail fixed, list still unpaged | see below |
+| M5 One process and pool for web and collection | Medium | Fixed: separate worker and pools (92d6671) | see below |
+| M6 History never deleted | Medium | Partly: status history kept 365 days; audit log kept for ever | see below |
+| M7 Stale screens after upgrade | Medium | Fixed, not automatically tested | see below |
+| M8 No browser tests or CI | Medium | Open: workflow written, never run; no browser tests | see below |
+| M9 Unpinned dependencies, no scanning | Medium | Partly: versions locked, npm audit clean; Python and image scans not run | see below |
 | M10 No credential key rotation | Medium | Fixed, tested locally | 82943b0 |
 | Low findings | Low | Webhook address now encrypted and masked (82943b0); others open | |
 
@@ -101,3 +106,16 @@ After the changes above: all suites and 48 unit tests passed.
 - **Evidence:** a drill restored every counted table and 52 isolation rules, opened an encrypted vendor credential
   and second factor (temporary test values), and failed with a wrong key. 17 seconds on sample data.
 - **Limits:** nothing is scheduled or copied off the machine until you set that up; no point-in-time recovery.
+
+## M4 to M9
+
+- **M4:** one job is now read on its own (85 ms among 5,000), older runs open by id, and a job's audit entries are
+  matched by id. **Open:** job list and dashboard paging (2 to 3 s and 5 MB at 5,000 jobs).
+- **M5:** `worker` has its own process, account and pool of 15 connections for 10 collection threads.
+- **M6:** the worker deletes job and health status history older than 365 days. **Open:** audit archiving.
+- **M7:** a tab opened before an upgrade reloads once; a missing asset is a 404, not the start page.
+- **M8:** `.github/workflows/ci.yml` exists but the repository has no GitHub remote, so it has never run. **Open:**
+  browser smoke tests.
+- **M9:** `backend/requirements.lock` (without hashes); `scripts/secret_scan.py` found nothing in files or history;
+  `npm audit` reported 0 vulnerabilities. **Open:** `pip-audit`, static analysis and image scanning have not been
+  run here (tools not installed); base images are pinned by tag, not digest.

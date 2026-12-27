@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from . import db, delivery, direct
+from .config import HISTORY_DAYS
 from .incidents import evaluate
 from .operations import expire
 from .protection import evaluate as classify_assets
@@ -24,6 +25,9 @@ def housekeeping():
         expire()
         orgs = [row["id"] for row in db.all_rows("select id from org")]
         delivery.run()
+        # Status history older than the reporting window is never shown, so it is not kept. The audit log is.
+        for table in ("job_event", "health_event"):
+            db.run(f"delete from {table} where at < now() - make_interval(days => %s)", HISTORY_DAYS)
     for org in orgs:
         with db.for_org(org):
             classify_assets(org)

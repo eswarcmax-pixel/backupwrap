@@ -5,6 +5,7 @@ queued can also expire. "accepted" means the vendor took the request; only a lat
 read of the backup server can move it to completed.
 """
 
+from .audit import job_resource
 from . import db
 
 OPEN = ("queued", "dispatched", "accepted", "running")
@@ -25,10 +26,11 @@ def move(conn, where, params, status, detail=""):
     for row in rows:
         record(conn, row["id"], status, detail)
         if status in ("completed", "failed", "unknown", "expired"):
-            conn.execute("insert into audit_event (org_id, actor, action, target, outcome, detail) "
-                         "values (%s, %s, %s, %s, %s, %s)",
+            conn.execute("insert into audit_event (org_id, actor, action, target, outcome, detail, resource) "
+                         "values (%s, %s, %s, %s, %s, %s, %s)",
                          (row["org_id"], "system", f"operation.{status}", f"{row['action']} {row['job_name']}",
-                          "ok" if status == "completed" else status, detail[:500]))
+                          "ok" if status == "completed" else status, detail[:500],
+                          job_resource(row["agent_id"], row["source"], row["job_id"])))
     return rows
 
 

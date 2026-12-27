@@ -9,7 +9,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import db
-from ..audit import audit
+from ..audit import audit, job_resource
 from ..config import HISTORY_DAYS
 from ..deps import admin, tenant
 from ..iam import access, approvals
@@ -60,9 +60,12 @@ def may_operate(t, action, resource, cache):
     return cache[key]
 
 
-def job_rows(t):
+def job_rows(t, only=None):
+    """The jobs this person may see; `only` = (agent_id, source, job_id) reads just that one."""
     org = t["org_id"]
-    jobs = db.all_rows(JOBS, org)
+    one = " and {0}agent_id = %s and {0}source = %s and {0}job_id = %s" if only else ""
+    key_values = only or ()
+    jobs = db.all_rows(JOBS + one.format("j."), org, *key_values)
     with db.unscoped():
         known, checked = access.servers(org), {}
     jobs.sort(key=lambda j: (STATES.index(j["state"]), j["name"].lower()))
@@ -71,12 +74,13 @@ def job_rows(t):
             "select agent_id, source, job_id, state, at from (select agent_id, source, job_id, state, at, id, "
             "row_number() over (partition by agent_id, source, job_id order by at desc, id desc) as n "
             "from job_event where org_id = %s and state in ('success', 'warning', 'failed') "
-            "and at > now() - interval '30 days') latest where n <= 10 order by at, id", org):
+            "and at > now() - interval '30 days'" + one.format("") + ") latest where n <= 10 order by at, id",
+            org, *key_values):
         key = (row["agent_id"], row["source"], row["job_id"])
         recent.setdefault(key, []).append({"state": row["state"], "at": row["at"]})
     current = {(r["agent_id"], r["source"], r["job_id"]): r for r in db.all_rows(
         "select agent_id, source, job_id, action, status from action_request where org_id = %s "
-        "and status = any(%s) order by created_at", org, list(OPEN))}
+        "and status = any(%s)" + one.format("") + " order by created_at", org, list(OPEN), *key_values)}
     for job in jobs:
         key = (job["agent_id"], job["source"], job["job_id"])
         job["recent"] = recent.get(key, [])
@@ -128,15 +132,18 @@ def jobs(t=Depends(tenant)):
 
 
 @router.get("/jobs/detail")
-def job_detail(agent_id: str, source: str, job_id: str, t=Depends(tenant)):
+def job_detail(agent_id: str, source: str, job_id: str, run_id: str = "", t=Depends(tenant)):
     expire(t["org_id"])
-    job = next((j for j in job_rows(t) if (j["agent_id"], j["source"], j["job_id"]) == (agent_id, source, job_id)), None)
+    job = next(iter(job_rows(t, (agent_id, source, job_id))), None)
     if not job:
         raise HTTPException(404, "Job not found.")
     key = (t["org_id"], agent_id, source, job_id)
     where = "where org_id = %s and agent_id = %s and source = %s and job_id = %s"
     runs = db.all_rows(f"select run_id, state, raw_status, started, ended, progress, message, logs, items "
                        f"from execution {where} order by started desc nulls last limit 50", *key)
+    if run_id and not any(r["run_id"] == run_id for r in runs):  # an older run asked for by id
+        runs += db.all_rows(f"select run_id, state, raw_status, started, ended, progress, message, logs, items "
+                            f"from execution {where} and run_id = %s", *key, run_id)
     operations = db.all_rows(f"select id, action, status, detail, requested_by, approved_by, created_at, run_id "
                              f"from action_request {where} order by created_at desc limit 20", *key)
     events = db.all_rows("select request_id, status, detail, at from operation_event where request_id = any(%s) "
@@ -203,7 +210,8 @@ def request_action(t, target, action):
             record(conn, request_id, "requested", f"Requested by {email}.")
             record(conn, request_id, "authorized", "Role, agent permission and job capability checked.")
             record(conn, request_id, "queued", "Waiting for the site agent.")
-    audit(org, email, f"operation.{action}", name, "denied" if refusal else "ok", refusal or "queued")
+    audit(org, email, f"operation.{action}", name, "denied" if refusal else "ok", refusal or "queued",
+          job_resource(target.agent_id, target.source, target.job_id))
     if refusal:
         raise HTTPException(409, refusal)
     return name
@@ -242,9 +250,16 @@ def activity(t=Depends(tenant)):
 
 
 @router.get("/audit")
-def audit_log(t=Depends(admin)):
-    return {"events": db.all_rows("select at, actor, action, target, outcome, detail from audit_event "
-                                  "where org_id = %s order by id desc limit 500", t["org_id"])}
+def audit_log(resource: str = "", name: str = "", t=Depends(admin)):
+    """The latest entries, or those about one thing. `name` also finds entries written before ids were kept."""
+    where, params = "org_id = %s", [t["org_id"]]
+    if resource:
+        where += (" and (resource = %s or (resource = '' and action like 'operation.%%' "
+                  "and (target = %s or split_part(target, ' ', 1) in ('start', 'stop', 'retry', 'enable', 'disable') "
+                  "and substr(target, strpos(target, ' ') + 1) = %s)))")
+        params += [resource, name, name]
+    return {"events": db.all_rows(f"select at, actor, action, target, outcome, detail from audit_event "
+                                  f"where {where} order by id desc limit 500", *params)}
 
 
 class View(BaseModel):

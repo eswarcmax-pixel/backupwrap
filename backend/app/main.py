@@ -96,4 +96,6 @@ def spa(path: str):
     target = (static / path).resolve()
     if path and target.is_relative_to(static) and target.is_file():
         return FileResponse(target)
+    if path.startswith("assets/"):  # a file of an earlier version: say so, rather than answer with the page
+        raise HTTPException(404, "not found")
     return FileResponse(static / "index.html")

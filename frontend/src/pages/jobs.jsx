@@ -148,10 +148,10 @@ function Related({ job }) {
 }
 
 function Audit({ job }) {
-  const resource = useResource("/audit");
+  const resource = useResource(`/audit?${new URLSearchParams({ resource: `job:${job.agent_id}:${job.source}:${job.job_id}`, name: job.name })}`);
   if (!resource.data) return resource.error ? <Notice tone="error">{resource.error}</Notice> : <Loading />;
-  const events = resource.data.events.filter((e) => e.target.includes(job.name));
-  if (!events.length) return <p className="muted">No audit entry names this job.</p>;
+  const { events } = resource.data;
+  if (!events.length) return <p className="muted">No audit entry for this job.</p>;
   return (
     <table className="table">
       <thead><tr><th>When</th><th>Who</th><th>Event</th><th>Outcome</th></tr></thead>

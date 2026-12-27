@@ -16,6 +16,15 @@ import { applyPrefs } from "./prefs";
 
 applyPrefs();
 
+// After an upgrade, a tab opened before it asks for screen files that no longer exist: load the new version.
+// At most once a minute, so a real fault shows its error instead of reloading for ever.
+window.addEventListener("vite:preloadError", (event) => {
+  if (Date.now() - Number(sessionStorage.getItem("bw-reloaded") || 0) < 60000) return;
+  sessionStorage.setItem("bw-reloaded", String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
+
 // Each screen is loaded when first opened.
 const page = (load, name = "default") => lazy(() => load().then((m) => ({ default: m[name] })));
 const manage = () => import("./pages/manage");
