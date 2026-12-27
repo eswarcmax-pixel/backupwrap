@@ -12,6 +12,8 @@ from urllib.parse import quote
 
 from fastapi import HTTPException
 
+from . import security_log
+
 SCRYPT = {"n": 2**15, "r": 8, "p": 1, "maxmem": 2**26, "dklen": 32}
 
 
@@ -73,5 +75,6 @@ def limit(key, attempts, seconds):
         while hits and hits[0] <= now - seconds:
             hits.popleft()
         if len(hits) >= attempts:
+            security_log.event("rate_limited", key=key)
             raise HTTPException(429, "Too many attempts. Wait a few minutes and try again.")
         hits.append(now)

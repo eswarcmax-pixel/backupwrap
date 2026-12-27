@@ -7,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import db
 from .audit import audit
-from .config import SECURE_COOKIES
+from .config import SECURE_COOKIES, IDLE_MINUTES
 from .iam import access
 from .iam.routes import ROUTES
 from .security import digest, limit, secrets
@@ -37,7 +37,8 @@ def session_user(request: Request, mfa_pending=False):
     user = token and db.one(
         "select u.*, s.org_id as active_org, s.id as session_id, s.mfa as session_mfa, s.auth_at, "
         "s.created_at as session_started from session s join users u on u.id = s.user_id "
-        "where s.token_hash = %s and s.mfa_pending = %s and s.expires_at > now()", digest(token), mfa_pending)
+        "where s.token_hash = %s and s.mfa_pending = %s and s.expires_at > now() "
+        "and s.last_seen > now() - make_interval(mins => %s)", digest(token), mfa_pending, IDLE_MINUTES)
     if not user:
         raise HTTPException(401, "Sign in first.")
     db.run("update session set last_seen = now() where token_hash = %s and last_seen < now() - interval '1 minute'",

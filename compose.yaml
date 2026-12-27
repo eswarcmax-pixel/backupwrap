@@ -1,9 +1,22 @@
 # The app is published on this computer only (127.0.0.1).
 name: backupwrap
 
+# Keep logs, without letting them fill the disk.
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "10"}
+# The application containers change nothing on disk and need no Linux privilege.
+x-hardened: &hardened
+  logging: *logging
+  read_only: true
+  tmpfs: ["/tmp"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 services:
   db:
     image: postgres:17-alpine
+    logging: *logging
     environment:
       POSTGRES_USER: backupwrap
       POSTGRES_DB: backupwrap
@@ -17,6 +30,7 @@ services:
 
   # Creates the database roles and migrates, then exits. The only service given the owner's password.
   setup:
+    <<: *hardened
     build:
       context: .
       dockerfile: Dockerfile.app
@@ -34,10 +48,12 @@ services:
       db: {condition: service_healthy}
 
   web:
+    <<: *hardened
     image: backupwrap-web
     environment:
       DATABASE_URL: postgresql://bw_app:${BW_APP_PASSWORD}@db:5432/backupwrap
       APP_URL: http://localhost:3100
+      BACKUPWRAP_IDLE_MINUTES: ${BACKUPWRAP_IDLE_MINUTES:-720}
       # "true" lets anyone who can reach the app create an account. Test machines only.
       BACKUPWRAP_OPEN_SIGNUP: ${BACKUPWRAP_OPEN_SIGNUP:-false}
       # Who, besides the first account, may decide what this server connects to.
@@ -68,6 +84,7 @@ services:
 
   # Reads the backup servers, expires operations, raises alerts and sends reports.
   worker:
+    <<: *hardened
     image: backupwrap-web
     command: ["python", "-m", "app.worker"]
     environment:

@@ -180,6 +180,7 @@ export function Settings() {
   const { theme, density } = usePrefs();
   const [setup, setSetup] = useState();
   const on = me.two_factor;
+  const { toast } = useUi();
   return (
     <div className="space-y-5">
       <Heading title="Settings" note="Your appearance preferences and sign-in security." />
@@ -216,6 +217,15 @@ export function Settings() {
           <p className="muted mt-4">Your roles are listed below.</p>
         </Panel>
       </div>
+      <Panel title="Password" hint="At least 12 characters. Changing it signs you out everywhere else.">
+        <div className="max-w-sm">
+          <Form submit="Change password" fields={[{ name: "current", label: "Current password", type: "password" }, { name: "password", label: "New password", type: "password", autoComplete: "new-password" }]}
+            onSubmit={async (values) => {
+              await api("/auth/password", values);
+              toast("Password changed. Other sign-ins were ended.");
+            }} />
+        </div>
+      </Panel>
       <MyAccess />
     </div>
   );

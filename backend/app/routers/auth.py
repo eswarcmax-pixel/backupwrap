@@ -4,7 +4,7 @@ from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 
 from ..config import OPEN_SIGNUP
-from .. import db, vault
+from .. import db, security_log, vault
 from ..audit import audit
 from ..iam import access
 from ..deps import COOKIE, current_user, membership, memberships, session_user, start_session, switch_org
@@ -83,6 +83,7 @@ def sign_in(body: SignIn, request: Request, response: Response):
     limit(f"signin:{email}", 10, 300)
     user = db.one("select * from users where email = %s", email)
     if not check_password(body.password, user["password_hash"] if user else DUMMY_HASH) or not user:
+        security_log.event("sign_in_failed", email=email, address=client(request), known=bool(user))
         for member in memberships(user["id"]) if user else []:
             audit(member["org_id"], email, "auth.sign_in", email, "denied")
         raise HTTPException(401, "Invalid email or password.")
@@ -139,6 +140,7 @@ def verify_second_factor(body: Code, request: Request, response: Response):
         used = db.run("update users set backup_codes = array_remove(backup_codes, %s) "
                       "where id = %s and %s = any(backup_codes)", digest(code), user["id"], digest(code))
     if not used:
+        security_log.event("second_factor_failed", email=user["email"], address=client(request))
         raise HTTPException(401, "That code did not work.")
     db.run("delete from session where token_hash = %s", digest(request.cookies[COOKIE]))
     start_session(response, user["id"], request=request, mfa=True)
@@ -191,4 +193,27 @@ def step_up(body: StepUp, request: Request, user=Depends(current_user)):
         raise HTTPException(403, "That did not work.")
     db.run("update session set auth_at = now(), mfa = mfa or %s where token_hash = %s",
            bool(user["totp_secret"]), digest(request.cookies[COOKIE]))
+    return {"ok": True}
+
+
+class NewPassword(BaseModel):
+    current: str = Field(max_length=200)
+    password: str = Field(min_length=12, max_length=200)
+
+
+@router.post("/password")
+def change_password(body: NewPassword, request: Request, user=Depends(current_user)):
+    """A new password ends every other sign-in of this account."""
+    limit(f"password:{user['id']}", 6, 300)
+    if not check_password(body.current, user["password_hash"]):
+        security_log.event("password_change_failed", email=user["email"], address=client(request))
+        raise HTTPException(401, "Your current password is wrong.")
+    if body.password == body.current:
+        raise HTTPException(422, "Choose a password you are not using now.")
+    db.run("update users set password_hash = %s where id = %s", hash_password(body.password), user["id"])
+    db.run("delete from session where user_id = %s and token_hash <> %s", user["id"], digest(request.cookies[COOKIE]))
+    security_log.event("password_changed", email=user["email"], address=client(request))
+    for member in memberships(user["id"]):
+        with db.for_org(member["org_id"]):
+            audit(member["org_id"], user["email"], "auth.password_changed", user["email"])
     return {"ok": True}

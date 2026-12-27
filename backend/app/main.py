@@ -9,8 +9,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import db, vault
-from .config import APP_URL, STATIC_DIR
+from . import db, security_log, vault
+from .config import APP_URL, STATIC_DIR, SECURE_COOKIES
 from .iam.routes import PUBLIC_PREFIXES
 from .routers import agents, auth, connections, coverage, iam, infra, jobs, org, protection, reporting
 
@@ -19,8 +19,13 @@ HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-                               "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+                               "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), geolocation=(), microphone=(), payment=(), usb=()",
 }
+if SECURE_COOKIES:  # served over HTTPS: tell browsers never to use anything else
+    HEADERS["Strict-Transport-Security"] = "max-age=31536000"
 
 
 @asynccontextmanager
@@ -44,6 +49,7 @@ async def protect(request: Request, call_next):
         # A service account sends its own secret; a browser cannot be tricked into adding that.
         service = request.headers.get("authorization", "").startswith("Bearer bwsa_")
         if not service and request.headers.get("origin") != APP_URL:
+            security_log.event("cross_origin_refused", path=request.url.path, origin=request.headers.get("origin"))
             return JSONResponse({"error": "forbidden"}, 403)
     # Before anyone is signed in there is no organization yet: finding it is work that spans them.
     path = request.url.path
