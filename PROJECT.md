@@ -8,7 +8,8 @@ with a single set of statuses and failures listed first.
 ## How it fits together
 
 ```
-Veeam / Commvault  <--HTTPS--  site agent  --outbound only-->  web app (FastAPI + React)  -->  Postgres
+Veeam / Commvault  <--HTTPS--  web app (FastAPI + React)  -->  Postgres
+                   <--HTTPS--  remote collector (optional)  --outbound only-->  web app
 ```
 
 | Part | Built with | Where |
@@ -16,10 +17,11 @@ Veeam / Commvault  <--HTTPS--  site agent  --outbound only-->  web app (FastAPI 
 | Frontend | React, Tailwind CSS | `frontend/` |
 | Backend | Python, FastAPI | `backend/` |
 | Database | PostgreSQL 17 | Docker volume |
-| Site agent and connectors | Python | `backupwrap/` |
+| Connectors and remote collector | Python | `backupwrap/` |
 | Server simulators | Python | `simulators/` |
 
-The agent runs next to the backup servers. Their passwords stay there; only job states are sent to the app.
+The app connects to the backup servers itself and keeps their credentials encrypted ([SECURITY.md](SECURITY.md)).
+A remote collector, which keeps credentials on its own computer, is for isolated sites. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## What works today
 
@@ -29,11 +31,11 @@ The agent runs next to the backup servers. Their passwords stay there; only job 
   Commvault shows client computers only.
 - **Incidents:** acknowledge, resolve, maintenance windows, Slack / Teams.
 - **Protection:** protection status, recovery points (read only), compliance, reports.
-- **Onboarding:** add backup servers in the app; credentials stay on the site agent ([ONBOARDING.md](ONBOARDING.md)).
+- **Onboarding:** **Add Server** wizard with read-only checks ([ONBOARDING.md](ONBOARDING.md)).
 - **Access control:** scoped roles, groups, policies, approvals, service accounts, access reviews, audit
   ([IAM.md](IAM.md)). No single sign-on yet.
 
-Details and limits: [API-CAPABILITIES.md](API-CAPABILITIES.md).
+Details and limits: [API-CAPABILITY-MATRIX.md](API-CAPABILITY-MATRIX.md).
 
 ## Run it in Docker Desktop
 
@@ -61,17 +63,17 @@ A started job runs for about a minute, then succeeds. Stopping it leaves it fail
 
 ## Tested
 
-30 unit tests and the end-to-end, access-control, protection, connection and migration checks pass, all against
+41 unit tests and the end-to-end, access-control, protection, connection, direct-connection and migration checks pass, all against
 the simulators.
 Capacity forecasts need seven days of real readings and say so until then.
 
 ## Not done or not proven
 
 - **No real Veeam or Commvault server has been tried.**
-- Commvault stop and retry are unverified; its job list uses a deprecated call.
+- Commvault Resubmit is unverified and not offered; its job list uses a deprecated call.
 - The job chart history in the sample organization is made up (`python backend/seed_history.py`).
 - Local use only: see [SECURITY.md](SECURITY.md).
 
 ## Next steps
 
-See [IMPLEMENTATION-ROADMAP.md](IMPLEMENTATION-ROADMAP.md).
+See [ROADMAP.md](ROADMAP.md).

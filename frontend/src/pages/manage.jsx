@@ -81,7 +81,7 @@ export function Agents() {
   const [pairing, setPairing] = useState();
   return (
     <View resource={resource}>{({ agents: all, sites }) => {
-      const agents = all.filter((a) => !a.parent_id);  // the rest stand for connections, listed under Backup Servers
+      const agents = all.filter((a) => !a.parent_id && !a.direct);  // the rest stand for connections, listed under Connected Servers
       const online = agents.filter((a) => a.online).length;
       return (
         <div className="space-y-5">

@@ -98,14 +98,14 @@ export default function Command() {
           <Heading title={PAGES.dashboard} note={`${site || "All sites"} · refreshes every 15 seconds`}>
             {stale > 0 && <Pill state="stale" label={`${stale} job${stale > 1 ? "s" : ""} stale`} />}
           </Heading>
-          {!agents.length && <Notice>No agent reports {site ? "for this site" : "yet"}. <Link className="link" to="/app/agents">Connect a site agent</Link> to see your backups.</Notice>}
+          {!agents.length && <Notice>No backup server reports {site ? "for this site" : "yet"}. <Link className="link" to="/app/servers">Add a backup server</Link> to see your backups.</Notice>}
 
           <Figures items={[
             { label: "Need attention", value: attention.length, tone: "bad", note: "items in the list below" },
             { label: "Backup success", value: percent(good, finished.length), note: `${good} of ${finished.length} jobs' latest finished run` },
             { label: "Infrastructure online", value: percent(online, known), note: known ? `${online} of ${known} with a known state` : "nothing reported" },
             { label: "Storage used", value: percent(used, total), note: total ? `${bytes(used)} of ${bytes(total)}` : "capacity not reported" },
-            { label: "Agents online", value: `${agents.filter((a) => a.online && !a.parent_id).length}/${agents.filter((a) => !a.parent_id).length}` },
+            { label: "Collectors online", value: `${agents.filter((a) => a.online && !a.parent_id && !a.direct).length}/${agents.filter((a) => !a.parent_id && !a.direct).length}`, note: agents.some((a) => a.direct) ? "plus direct connections" : undefined },
           ]} />
 
           {measured && (

@@ -22,6 +22,11 @@ services:
     environment:
       DATABASE_URL: postgresql://backupwrap:${POSTGRES_PASSWORD}@db:5432/backupwrap
       APP_URL: http://localhost:3100
+      # Direct connections: 32 random bytes in base64. Without it no vendor credential can be stored.
+      BACKUPWRAP_CREDENTIAL_KEY: ${BACKUPWRAP_CREDENTIAL_KEY:-}
+      # "true" lets a direct connection in "operations" mode start and stop jobs.
+      BACKUPWRAP_DIRECT_OPERATIONS: ${BACKUPWRAP_DIRECT_OPERATIONS:-false}
+      BACKUPWRAP_ALLOWED_NETWORKS: ${BACKUPWRAP_ALLOWED_NETWORKS:-}
       # Scheduled reports by email; leave empty to keep delivery off.
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

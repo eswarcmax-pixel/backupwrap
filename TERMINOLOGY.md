@@ -43,7 +43,7 @@ Entries apply to these versions; there are no per-version variants yet.
 | `compliance` | SLA Compliance |
 | `infrastructure` | Backup Infrastructure |
 | `storage` | Backup Storage |
-| `servers` | Backup Servers |
+| `servers` | Connected Servers |
 | `agents` | Site Agents |
 | `reports` | Reports |
 | `history` | Job History |
@@ -108,8 +108,8 @@ An entry here is a word, not a feature. Many Commvault terms are registered for 
 | `resume` | Resume | — | Resume: Continues a suspended job. *(not offered)* |
 | `restore` | Restore | Restore: Returns data from a restore point. *(not offered)* | Restore: Returns data from a recovery point. *(not offered)* |
 
-Commvault's Kill and Resubmit requests have not been confirmed against a real CommServe
-([API-CAPABILITIES.md](API-CAPABILITIES.md)). Veeam's graceful stop and retry behaviour is as Veeam describes it,
+Commvault's Resubmit request is unconfirmed, and Kill has not been tried against a real CommServe
+([API-CAPABILITY-MATRIX.md](API-CAPABILITY-MATRIX.md)). Veeam's graceful stop and retry behaviour is as Veeam describes it,
 not observed here.
 
 ## What the registry does not cover yet

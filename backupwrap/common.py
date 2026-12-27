@@ -1,5 +1,6 @@
 """Shared job model and a small JSON-over-HTTPS helper."""
 
+import http.client
 import json
 import ssl
 import urllib.error
@@ -55,8 +56,31 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class _Guarded(urllib.request.HTTPSHandler):
+    """Refuses a connection by the peer's real address, before anything is sent over it."""
+
+    def __init__(self, context, guard):
+        super().__init__(context=context)
+        self.context, self.guard = context, guard
+
+    def https_open(self, request):
+        guard = self.guard
+
+        class Connection(http.client.HTTPSConnection):
+            def connect(self):
+                super().connect()
+                try:
+                    guard(self.sock.getpeername()[0])
+                except SourceError:
+                    self.close()
+                    raise
+
+        return self.do_open(Connection, request, context=self.context)
+
+
 class Http:
-    def __init__(self, base_url, verify_tls=True, ca_file=None, timeout=30, read_only=False):
+    def __init__(self, base_url, verify_tls=True, ca_file=None, timeout=30, read_only=False, ca_data=None,
+                 guard=None):
         if not base_url.lower().startswith("https://"):
             raise SourceError("URL must start with https://")
         self.base_url = base_url.rstrip("/")
@@ -65,12 +89,16 @@ class Http:
         self.verify_tls = verify_tls
         self.simulator = False  # our simulators say so themselves, in a response header
         context = ssl.create_default_context(cafile=ca_file)
+        if ca_data:
+            context.load_verify_locations(cadata=ca_data)
         if not verify_tls:
             context.check_hostname = False
             context.verify_mode = ssl.CERT_NONE
-        self.opener = urllib.request.build_opener(
-            urllib.request.HTTPSHandler(context=context), NoRedirect
-        )
+        if guard:  # no environment proxy either: the address checked must be the server's
+            handlers = (_Guarded(context, guard), urllib.request.ProxyHandler({}))
+        else:
+            handlers = (urllib.request.HTTPSHandler(context=context),)
+        self.opener = urllib.request.build_opener(*handlers, NoRedirect)
 
     def request(self, method, path, headers=None, query=None, json_body=None, form=None):
         if self.read_only and method != "GET" and path not in SIGN_IN_PATHS:

@@ -39,13 +39,15 @@ def health(c, server, agent_online):
     """(state, why) for one connection, from what was last reported."""
     if c["paused"]:
         return "paused", "Synchronization is paused."
+    direct = c.get("direct")
     if not agent_online:
-        return "offline", "The site agent has not been in contact for over 3 minutes."
+        return "offline", ("The server's collector has not run for over 3 minutes." if direct
+                           else "The site agent has not been in contact for over 3 minutes.")
     if c["credential"] != "present":
         return "needs_credentials", {
-            "missing": "No credential has been entered on the site agent.",
-            "destination_changed": "The address changed. Enter the credential again on the agent.",
-            "method_changed": "The sign-in method changed. Enter the credential again on the agent.",
+            "missing": "No credential is stored." if direct else "No credential has been entered on the site agent.",
+            "destination_changed": "The address changed. Enter the credential again.",
+            "method_changed": "The sign-in method changed. Enter the credential again.",
             "insecure_tls_not_allowed": "Certificate checking is off here but was not allowed on the agent.",
         }.get(c["credential"], "")
     if not server:

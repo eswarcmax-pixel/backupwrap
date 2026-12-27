@@ -30,8 +30,10 @@ Source: https://api.commvault.com/
 | Sign in | `POST Login` | Body documented; path as in vendor examples. Base URL differs by install. |
 | Jobs | `GET /Job` | **Deprecated by Commvault.** Replacement paths not confirmed. |
 | Start | `POST /Subclient/{id}/action/backup` | Seen in a vendor example. Incremental only. |
-| Stop, retry | `POST /Job/{id}/action/kill`, `…/resubmit` | **Unverified.** |
-| Logs, suspend, resume, enable, disable | none | Not implemented. |
+| Kill | `POST /Job/{jobId}/action/kill` | Listed in the [API library](https://docs.commvault.com/11.40/software/rest_api_api_library.html). Reply format not checked on a real server. |
+| Resubmit | `…/resubmit` | **Unverified.** Not in the API library, so not offered on a real server. |
+| Version | `GET /CommServ` | **Unverified.** Not in the API library. A failure only leaves the version unknown. |
+| Logs, suspend, resume, enable, disable | suspend and resume are listed (`…/action/pause`, `…/resume`) | Not implemented. |
 | Infrastructure | client computers seen in jobs | MediaAgents, libraries, pools, DDBs, capacity: **not implemented**. The reference site refused automated access, so response formats are unknown. |
 
 To close that gap, run `python -m backupwrap probe` against a real server. It reads only and prints field

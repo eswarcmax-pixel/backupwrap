@@ -17,7 +17,7 @@ SOURCES = [p for p in (ROOT / "frontend" / "src").rglob("*.js*")]
 
 
 def commvault_actions():
-    source = Commvault(None, None, None, allow_actions=True)
+    source = Commvault(None, None, None, allow_actions=True, unverified=True)
     return {a for state in ("running", "failed", "warning", "success") for a in source._actions("Backup", state, "1")}
 
 
@@ -79,7 +79,7 @@ class Frontend(unittest.TestCase):
 
     def test_retired_module_names_do_not_return(self):
         retired = ("Job Center", "Live Activity", "Protection Center", "Infrastructure Center", "Storage Intelligence",
-                   "Connected Servers", "Run History", "Alerts & Incidents")
+                   "Run History", "Alerts & Incidents")
         for path in SOURCES:
             text = path.read_text(encoding="utf-8")
             for name in retired:

@@ -13,7 +13,7 @@
   "compliance": "SLA Compliance",
   "infrastructure": "Backup Infrastructure",
   "storage": "Backup Storage",
-  "servers": "Backup Servers",
+  "servers": "Connected Servers",
   "agents": "Site Agents",
   "reports": "Reports",
   "history": "Job History",

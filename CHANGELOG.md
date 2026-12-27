@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-27 — Direct connections
+
+- The server connects to Veeam and Commvault itself. **Add Server** wizard with read-only checks before saving,
+  encrypted credential storage, rotation, Synchronize Now, datacenter, environment, tags, native console link.
+- Site agents are now optional remote collectors. "Backup Servers" is renamed to Connected Servers.
+- Read only is the default. Operations also need `BACKUPWRAP_DIRECT_OPERATIONS=true`.
+- Commvault Resubmit is no longer offered on real servers, because its request is unconfirmed.
+
 ## 2026-12-27 — Vendor-native terminology
 
 - Screens renamed to familiar names (Backup Jobs, Running Jobs, Alerts, Protected Workloads, Restore Points,

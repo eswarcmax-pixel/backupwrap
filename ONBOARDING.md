@@ -1,7 +1,18 @@
 # Connecting backup servers
 
-A connection is an address saved in BackupWrap and a credential saved on a site agent. BackupWrap never
-receives the credential.
+There are two ways to connect.
+
+## Direct (default)
+
+Connected Servers → **Add Server**: vendor, address, sign-in, **Run checks**, review, save. The server reads
+the backup server itself and stores the credential encrypted ([SECURITY.md](SECURITY.md)). It needs
+`BACKUPWRAP_CREDENTIAL_KEY` ([DEPLOYMENT.md](DEPLOYMENT.md)). Before a real server, follow
+[REAL-SERVER-VALIDATION.md](REAL-SERVER-VALIDATION.md).
+
+## Remote collector (isolated sites)
+
+A connection is an address saved in BackupWrap and a credential saved on a collector (the site agent).
+BackupWrap never receives that credential. The rest of this page is about this way.
 
 Everything here has been tested against BackupWrap's simulators only. **No real Veeam or Commvault server
 has been connected.** Do the first connection with a read-only account, on a non-production server if you

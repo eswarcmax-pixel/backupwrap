@@ -62,10 +62,11 @@ class Commvault:
     api_version = None
 
     def __init__(self, http, username, password, lookback_hours=168, allow_actions=False, access_token=None,
-                 refresh_token=None, on_renewed=None):
+                 refresh_token=None, on_renewed=None, unverified=False):
         # With an access token (sent as a bearer token) no password is used.
         self.access_token, self.refresh_token, self.on_renewed = access_token, refresh_token, on_renewed
         self.allow_actions = allow_actions
+        self.unverified = unverified  # offer Resubmit although its request is unconfirmed
         self.http = http
         self.username = username
         self.password = password
@@ -76,13 +77,13 @@ class Commvault:
         yes = {"status": "available"}
         no = lambda why: {"status": "unavailable", "reason": why}
         unproven = {"status": "unverified", "reason": "The method and path have not been confirmed against "
-                    "official documentation or a real CommServe."}
+                    "official documentation or a real CommServe, so it is not offered on a real server."}
         return {
             "jobs": {"status": "unverified", "reason": "GET /Job is marked deprecated by Commvault."},
             "history": {"status": "available"},
             "logs": no("The job log endpoint is documented without a method or path."),
             "start": yes,
-            "stop": unproven,
+            "stop": {"status": "available", "reason": "Kill is documented; not yet tried on a real CommServe."},
             "retry": unproven,
             "enable": no("Not implemented for Commvault."),
             "disable": no("Not implemented for Commvault."),
@@ -157,12 +158,22 @@ class Commvault:
                     raise
                 self.token = None  # expired or revoked: a 401 means nothing was done
 
+    def product_version(self):
+        """GET /CommServ appears in Commvault's API reference; its reply has not been checked on a server."""
+        try:
+            return str(self._call("GET", "/CommServ").get("csVersionInfo") or "")[:40] or None
+        except SourceError:
+            return None
+
     def _actions(self, job_type, state, subclient_id):
         if not self.allow_actions or job_type.lower() != "backup":
             return []
+        # Kill is in Commvault's API library (POST /Job/{jobId}/action/kill). Resubmit is not listed there,
+        # so a real CommServe is never offered it.
+        proven = self.unverified or getattr(self.http, "simulator", False)
         if state == "running":
             return ["stop"]
-        actions = ["retry"] if state in ("failed", "warning") else []
+        actions = ["retry"] if proven and state in ("failed", "warning") else []
         if subclient_id and state in ("failed", "warning", "success"):
             actions.append("start")
         return actions

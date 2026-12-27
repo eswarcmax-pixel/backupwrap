@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import db, delivery
+from . import db, delivery, direct
 from .config import APP_URL, STATIC_DIR
 from .incidents import evaluate
 from .operations import expire
@@ -44,12 +44,24 @@ async def every_minute():
         await asyncio.sleep(60)
 
 
+async def every_few_seconds(collector):
+    while True:
+        try:
+            await asyncio.to_thread(collector.due)
+        except Exception:
+            logging.getLogger("uvicorn.error").exception("collector failed")
+        await asyncio.sleep(3)
+
+
 @asynccontextmanager
 async def lifespan(app):
     db.start()
-    task = asyncio.create_task(every_minute())
+    collector = direct.Collector()
+    tasks = [asyncio.create_task(every_minute()), asyncio.create_task(every_few_seconds(collector))]
     yield
-    task.cancel()
+    for task in tasks:
+        task.cancel()
+    collector.stop()
     db.pool.close()
 
 

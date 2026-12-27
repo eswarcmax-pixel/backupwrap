@@ -1,6 +1,6 @@
 """Veeam Backup & Replication REST API (default port 9419).
 
-References (see API-CAPABILITIES.md for what each call was checked against):
+References (see API-CAPABILITY-MATRIX.md for what each call was checked against):
 https://helpcenter.veeam.com/references/vbr/13/rest/1.3-rev1/tag/Jobs
 https://helpcenter.veeam.com/references/vbr/13/rest/1.3-rev3/tag/Sessions
 https://helpcenter.veeam.com/references/vbr/13/rest/1.3-rev3/tag/Login
@@ -148,6 +148,13 @@ class Veeam:
                 if err.status != 401 or attempt == 2:
                     raise
                 self.token = None  # expired or revoked: a 401 means nothing was done
+
+    def product_version(self):
+        """GET /api/v1/serverInfo is documented for Backup Administrator only, so a smaller account gets none."""
+        try:
+            return str(self._call("GET", "/api/v1/serverInfo").get("buildVersion") or "")[:40] or None
+        except SourceError:
+            return None
 
     def act(self, job, action):
         """Returns (what happened, the session id of the run it started, if any)."""

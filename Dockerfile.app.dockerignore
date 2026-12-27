@@ -1,6 +1,7 @@
 *
 !backend/requirements.txt
 !backend/app
+!backupwrap
 !frontend
 frontend/node_modules
 frontend/dist

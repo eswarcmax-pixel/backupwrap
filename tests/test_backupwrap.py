@@ -264,9 +264,21 @@ class ActionTests(unittest.TestCase):
                 run(bad)
 
     def test_commvault_never_acts_on_restores(self):
-        source = Commvault(None, "u", "p", allow_actions=True)
+        source = Commvault(None, "u", "p", allow_actions=True, unverified=True)
         self.assertEqual(source._actions("Restore", "running", "1"), [])
         self.assertEqual(source._actions("Backup", "failed", "1"), ["retry", "start"])
+
+    def test_a_real_commserve_is_never_offered_unconfirmed_operations(self):
+        real = type("Http", (), {"simulator": False})()
+        source = Commvault(real, "u", "p", allow_actions=True)
+        self.assertEqual(source._actions("Backup", "failed", "1"), ["start"])
+        self.assertEqual(source._actions("Backup", "running", "1"), ["stop"])
+
+    def test_read_only_http_refuses_changes_before_sending(self):
+        http = Http("https://backup.example", read_only=True)
+        for method, path in (("POST", "/api/v1/jobs/1/stop"), ("DELETE", "/api/v1/jobs/1"), ("PUT", "/Job/1")):
+            with self.assertRaisesRegex(SourceError, "read-only"):
+                http.request(method, path)
 
     def test_unavailable_action_is_refused(self):
         with self.assertRaisesRegex(SourceError, "not available"):

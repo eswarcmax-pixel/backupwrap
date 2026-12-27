@@ -1,0 +1,192 @@
+"""Direct connections end to end: the running server's own collector against the simulators.
+
+    docker compose exec -T agent python - < backend/tests/direct_test.py
+
+Run in the agent container, which holds the simulators' certificates and reaches the app. Creates
+organizations named "e2e ..."; delete them afterwards. With BACKUPWRAP_DIRECT_OPERATIONS=true on the
+server it also carries out one job start against the simulator.
+"""
+
+import http.cookiejar
+import json
+import secrets
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+BASE, ORIGIN, RUN = "http://localhost:3000", "http://localhost:3100", secrets.token_hex(4)
+SECRETS = ("simulator-only", "sim-access-token", "sim-refresh-token")
+failures, replies = [], []
+
+
+def check(label, condition):
+    print(("PASS " if condition else "FAIL ") + label)
+    if not condition:
+        failures.append(label)
+
+
+class Client:
+    def __init__(self, who):
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        status, reply = self.call("/api/auth/sign-up", {"name": who, "email": f"{who}-{RUN}@e2e.test",
+                                                        "password": secrets.token_urlsafe(18)})
+        assert status == 200, reply
+        assert self.call("/api/org", {"name": f"e2e {who} {RUN}"})[0] == 200
+
+    def call(self, path, body=None, method=None):
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(BASE + path, data, {"Content-Type": "application/json", "Origin": ORIGIN},
+                                         method=method)
+        try:
+            with self.opener.open(request, timeout=90) as response:
+                status, raw = response.status, response.read().decode()
+        except urllib.error.HTTPError as err:
+            status, raw = err.code, err.read().decode()
+        replies.append(raw)
+        return status, json.loads(raw)
+
+
+def wait(condition, seconds=45):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        found = condition()
+        if found:
+            return found
+        time.sleep(2)
+    return None
+
+
+def pem(name):
+    with open(f"/certs/{name}.pem", encoding="ascii") as handle:
+        return handle.read()
+
+
+def credential(secret="simulator-only", ca="veeam", **more):
+    return {"username": "backup-operator", "secret": secret, "ca_pem": pem(ca) if ca else "", **more}
+
+
+owner, stranger = Client("owner"), Client("stranger")
+settings = owner.call("/api/connections")[1]["direct"]
+check("the server can store credentials", settings["available"])
+
+base = {"vendor": "veeam", "name": "Veeam direct", "host": "veeam", "port": 9419, "path": "", "site": "Dublin",
+        "auth_method": "password", "access_mode": "monitor", "verify_tls": True, "environment": "production",
+        "tags": ["tier-1"], "console_url": "https://veeam.corp.example", "credential": credential()}
+
+for label, change in [("this machine", {"host": "localhost"}), ("a loopback address", {"host": "127.0.0.1"}),
+                      ("a cloud metadata address", {"host": "169.254.169.254"}),
+                      ("turning certificate checks off", {"verify_tls": False}),
+                      ("a console address without https", {"console_url": "http://console"}),
+                      ("a private key pasted as the certificate",
+                       {"credential": credential(ca_pem="-----BEGIN PRIVATE KEY-----")})]:
+    status, _ = owner.call("/api/connections", {**base, **change})
+    check(f"refuses {label}", status == 400)
+status, reply = owner.call("/api/connections/validate", {**base, "host": "db", "port": 5432})
+check("refuses the server's own database", status == 400 or not reply["ok"])
+
+
+def steps(**change):
+    status, reply = owner.call("/api/connections/validate", {**base, **change})
+    assert status == 200, reply
+    return {s["step"]: s for s in reply["steps"]}, reply["ok"]
+
+
+found, ok = steps()
+check("Veeam passes validation", ok and len(found) == 7)
+check("validation reads the API revision and product version",
+      "1.3" in found["API compatibility"]["detail"] and "13." in found["API compatibility"]["detail"])
+check("nothing is saved by validating", not owner.call("/api/connections")[1]["connections"])
+found, ok = steps(credential=credential("wrong"))
+check("a wrong password fails at authentication", not ok and found["Authentication"]["status"] == "fail"
+      and found["Read permissions"]["status"] == "skipped")
+found, ok = steps(credential=credential(ca="commvault"))
+check("an untrusted certificate fails at TLS", not ok and found["TLS certificate"]["status"] == "fail"
+      and found["Authentication"]["status"] == "skipped")
+
+cv = {**base, "vendor": "commvault", "name": "Commvault direct", "host": "commvault", "port": 8443,
+      "path": "/webconsole/api", "console_url": "", "credential": credential(ca="commvault")}
+found, ok = steps(**cv)
+check("Commvault passes validation", ok)
+token = {**cv, "name": "Commvault token", "auth_method": "token",
+         "credential": {"secret": "sim-access-token", "refresh": "sim-refresh-token", "ca_pem": pem("commvault")}}
+found, ok = steps(**token)
+check("a Commvault access token passes validation", ok)
+
+veeam = owner.call("/api/connections", base)[1]["id"]
+cv_id = owner.call("/api/connections", cv)[1]["id"]
+token_id = owner.call("/api/connections", token)[1]["id"]
+
+
+def listed(client=owner):
+    return {c["name"]: c for c in client.call("/api/connections")[1]["connections"]}
+
+
+names = ("Veeam direct", "Commvault direct", "Commvault token")
+everything = wait(lambda: (lambda f: all(f[n]["health"] == "connected" and f[n]["counts"]["jobs"] for n in names)
+                           and f)(listed()))
+check("the server synchronizes all three by itself", everything)
+everything = everything or listed()
+check("each is a direct, read-only connection",
+      all(everything[n]["direct"] and everything[n]["access_mode"] == "monitor" for n in names))
+detail = owner.call(f"/api/connections/{veeam}")[1]
+check("site, environment and tags are kept",
+      detail["site"] == "Dublin" and detail["environment"] == "production" and detail["tags"] == ["tier-1"])
+check("read-only shows operations as needing configuration",
+      detail["capabilities"]["start"]["status"] == "configuration")
+jobs = owner.call("/api/dashboard")[1]["jobs"]
+check("read-only offers no job operations", jobs and not any(j["actions"] for j in jobs))
+job = next(j for j in jobs if j["source"] == "veeam")
+target = {"agent_id": job["agent_id"], "source": "veeam", "job_id": job["job_id"]}
+status, _ = owner.call("/api/actions", {**target, "action": "start", "confirm": True})
+check("the server refuses an operation on a read-only connection", status >= 400)
+check("the collector is not listed as a site agent to connect through",
+      not owner.call("/api/connections")[1]["agents"])
+collector = next(a for a in owner.call("/api/agents")[1]["agents"] if a["direct"])
+check("the collector cannot be removed", owner.call(f"/api/agents/{collector['id']}", {}, "DELETE")[0] == 404)
+
+check("another organization sees nothing", not listed(stranger))
+for method, path, body in (("GET", "", None), ("PUT", "/credential", credential()), ("POST", "/sync", {}),
+                           ("DELETE", "", {})):
+    status, _ = stranger.call(f"/api/connections/{veeam}{path}", body, method)
+    check(f"another organization cannot {method} {path or 'the connection'}", status == 404)
+
+check("synchronize now is accepted", owner.call(f"/api/connections/{veeam}/sync", {})[0] == 200)
+
+unchanged = {k: v for k, v in base.items() if k != "credential"}
+owner.call(f"/api/connections/{veeam}", {**unchanged, "host": "commvault", "port": 8443}, "PUT")
+moved = wait(lambda: (lambda c: c["credential"] == "destination_changed" and c)(listed()["Veeam direct"]))
+check("a changed address does not receive the stored credential", moved and moved["health"] == "needs_credentials")
+owner.call(f"/api/connections/{veeam}", unchanged, "PUT")
+owner.call(f"/api/connections/{veeam}/credential", credential("wrong", ca=""), "PUT")
+check("a wrong new password shows as authentication failed",
+      wait(lambda: listed()["Veeam direct"]["health"] == "auth_failed"))
+check("the last known jobs are kept", listed()["Veeam direct"]["counts"]["jobs"] > 0)
+check("one failing server does not affect the others",
+      all(listed()[n]["health"] == "connected" for n in names[1:]))
+owner.call(f"/api/connections/{veeam}/credential", credential(ca=""), "PUT")
+check("rotating again recovers it, keeping the certificate",
+      wait(lambda: listed()["Veeam direct"]["health"] == "connected"))
+
+if settings["operations"]:
+    owner.call(f"/api/connections/{veeam}", {**unchanged, "access_mode": "operations"}, "PUT")
+    ready = wait(lambda: [j for j in owner.call("/api/dashboard")[1]["jobs"]
+                          if j["source"] == "veeam" and "start" in j["actions"]])
+    check("operations mode offers the job's operations", ready)
+    if ready:
+        target = {"agent_id": ready[0]["agent_id"], "source": "veeam", "job_id": ready[0]["job_id"]}
+        check("an operation is accepted",
+              owner.call("/api/actions", {**target, "action": "start", "confirm": True})[0] == 200)
+        query = urllib.parse.urlencode(target)
+        check("the collector carries it out", wait(lambda: owner.call(f"/api/jobs/detail?{query}")[1]["operations"][0]
+                                                   ["status"] in ("accepted", "running", "completed")))
+
+audit_log = json.dumps(owner.call("/api/audit")[1])
+check("changes are audited", all(a in audit_log for a in
+      ("connection.validate", "connection.add", "connection.edit", "connection.credential", "connection.sync")))
+check("no secret is ever returned", not any(s in r for r in replies for s in SECRETS))
+check("disconnect succeeds", owner.call(f"/api/connections/{token_id}", {}, "DELETE")[0] == 200)
+check("and it is gone", "Commvault token" not in listed())
+
+print("All checks passed." if not failures else f"{len(failures)} checks failed.")
+raise SystemExit(1 if failures else 0)

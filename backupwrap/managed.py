@@ -119,7 +119,8 @@ def build(connection, credential, allow_actions, store=None, key=None):
     verify = connection["verify_tls"] or not credential.get("allow_insecure_tls")
     actions = allow_actions and connection["access_mode"] == "operations"
     # In monitor mode the HTTP layer itself refuses everything but reading and signing in.
-    http = Http(origin(connection), verify, credential.get("ca_file"), read_only=not actions)
+    http = Http(origin(connection), verify, credential.get("ca_file"), read_only=not actions,
+                ca_data=credential.get("ca_data"), guard=credential.get("guard"))
     secrets = credential["secrets"]
     if connection["vendor"] == "veeam":
         client = credential["method"] == "client"
@@ -158,6 +159,8 @@ def preflight(connection, credential, allow_actions=False, store=None, key=None)
 
     def dns():
         found["addresses"] = addresses(connection["host"], connection["port"])
+        for address in found["addresses"] if (credential or {}).get("guard") else ():
+            credential["guard"](address)
         return "pass", ", ".join(sorted(found["addresses"])[:4])
 
     def tcp():
@@ -171,6 +174,8 @@ def preflight(connection, credential, allow_actions=False, store=None, key=None)
         if not connection["verify_tls"]:
             return "warn", "certificate checking is turned off for this connection"
         context = ssl.create_default_context(cafile=(credential or {}).get("ca_file"))
+        if (credential or {}).get("ca_data"):
+            context.load_verify_locations(cadata=credential["ca_data"])
         try:
             with socket.create_connection((connection["host"], connection["port"]), timeout=10) as raw:
                 with context.wrap_socket(raw, server_hostname=connection["host"]) as secure:
@@ -188,10 +193,14 @@ def preflight(connection, credential, allow_actions=False, store=None, key=None)
         return "pass", "the access token is checked by the next step"
 
     def compatibility():
-        version = getattr(found["source"], "api_version", None)
+        source = found["source"]
+        version, product = getattr(source, "api_version", None), source.product_version()
         if version:
-            return "pass", f"API revision {version}"
-        return "warn", "the vendor's API version cannot be detected with a verified call"
+            return "pass", f"API revision {version}" + (f", product version {product}" if product else
+                                                        "; product version not readable with this account")
+        if product:
+            return "warn", f"product version {product}; the call that reports it has not been verified"
+        return "warn", "the vendor's version could not be read"
 
     def permissions():
         found["jobs"] = found["source"].jobs()

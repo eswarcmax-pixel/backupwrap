@@ -237,6 +237,21 @@ def still_allowed(org_id, request):
     return decision["allowed"] and (not decision["approvals"] or bool(request["approved_by"]))
 
 
+def claim_actions(org_id, where, params, detail):
+    """Mark due operations as dispatched, once, and return those still permitted."""
+    with db.transaction() as conn:
+        due = move(conn, f"{where} and status = 'queued' and expires_at > now()", params, "dispatched", detail)
+    permitted = []
+    for row in due:
+        if still_allowed(org_id, row):
+            permitted.append(row)
+            continue
+        with db.transaction() as conn:
+            move(conn, "id = %s", (row["id"],), "failed", "No longer permitted when it was due to be sent.")
+        audit(org_id, row["requested_by"], "access.denied", row["job_name"], "denied", f"jobs.{row['action']} at dispatch")
+    return permitted
+
+
 def sync(token, body):
     agent = db.one("select * from agent where token_hash = %s", digest(token))
     if not agent:
@@ -269,17 +284,8 @@ def sync(token, body):
     managed = {(r["data_agent_id"], r["vendor"]): r for r in db.all_rows(
         "select id, data_agent_id, vendor, access_mode, paused, credential from connection where agent_id = %s", agent["id"])}
     # One statement marks and returns them, so each request is handed out only once.
-    with db.transaction() as conn:
-        due = move(conn, f"{mine} and status = 'queued' and expires_at > now()", (agent["id"], agent["id"]),
-                   "dispatched", "Sent to the site agent.")
     actions = []
-    for row in due:
-        if not still_allowed(agent["org_id"], row):
-            with db.transaction() as conn:
-                move(conn, "id = %s", (row["id"],), "failed", "No longer permitted when it was due to be sent.")
-            audit(agent["org_id"], row["requested_by"], "access.denied", row["job_name"], "denied",
-                  f"jobs.{row['action']} at dispatch")
-            continue
+    for row in claim_actions(agent["org_id"], mine, (agent["id"], agent["id"]), "Sent to the site agent."):
         connection = managed.get((row["agent_id"], row["source"]))
         if connection and connection["credential"] != "present":
             connection = None  # an adopted server still read from the agent's file
@@ -312,7 +318,7 @@ async def agent_sync(request: Request):
 
 @router.get("/agents")
 def agents(t=Depends(tenant)):
-    rows = db.all_rows("select a.id, a.name, a.parent_id, a.actions_allowed, a.last_seen, a.site_id, s.name as site from agent a "
+    rows = db.all_rows("select a.id, a.name, a.parent_id, a.direct, a.actions_allowed, a.last_seen, a.site_id, s.name as site from agent a "
                        "left join site s on s.id = a.site_id where a.org_id = %s order by a.created_at", t["org_id"])
     servers = db.all_rows("select agent_id, source, ok, error, error_kind, api_version, last_success, "
                           "last_success is null or last_success < now() - interval '5 minutes' as stale "
@@ -334,7 +340,7 @@ class Site(BaseModel):
 @router.put("/agents/{agent_id}/site")
 def set_site(agent_id: str, body: Site, t=Depends(admin)):
     """Put an agent in a site, creating the site if it is new. An empty name removes it."""
-    agent = db.one("select name from agent where id = %s and org_id = %s and parent_id is null", agent_id, t["org_id"])
+    agent = db.one("select name from agent where id = %s and org_id = %s and parent_id is null and not direct", agent_id, t["org_id"])
     if not agent:
         raise HTTPException(404, "Agent not found.")
     name, site_id = body.site.strip(), None
@@ -356,7 +362,7 @@ def pairing_code(t=Depends(admin)):
 
 @router.delete("/agents/{agent_id}")
 def remove_agent(agent_id: str, t=Depends(admin)):
-    row = db.one("delete from agent where id = %s and org_id = %s and parent_id is null returning name", agent_id, t["org_id"])
+    row = db.one("delete from agent where id = %s and org_id = %s and parent_id is null and not direct returning name", agent_id, t["org_id"])
     if not row:
         raise HTTPException(404, "Agent not found.")
     audit(t["org_id"], t["user"]["email"], "agent.remove", row["name"])

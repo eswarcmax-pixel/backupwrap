@@ -63,7 +63,7 @@ backup jobs only.
   within `lookback_hours`. Something that has not run in that window **does not
   appear at all**, so an empty result is not proof that everything is protected.
 
-Vendor support and what is unverified: [API-CAPABILITIES.md](API-CAPABILITIES.md).
+Vendor support and what is unverified: [API-CAPABILITY-MATRIX.md](API-CAPABILITY-MATRIX.md).
 
 ## Tests
 

@@ -319,6 +319,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, reply)
         if tokens.get(self.headers.get("Authorization", "").removeprefix("Bearer "), 0) < time.time():
             return self.reply(401)
+        if (method, url.path) == ("GET", "/api/v1/serverInfo"):
+            return self.reply(200, {"name": "simulator", "buildVersion": "13.0.0 (simulator)"})
         if (method, url.path) == ("GET", "/api/v1/jobs/states"):
             query = dict(urllib.parse.parse_qsl(url.query))
             skip, limit = int(query.get("skip", 0)), int(query.get("limit", 200))
@@ -376,6 +378,8 @@ class Handler(BaseHTTPRequestHandler):
         if (tokens.get(self.headers.get("Authtoken", "").removeprefix("QSDK "), 0) < time.time()
                 and not (bearer and bearer == access_pair[0])):
             return self.reply(401)
+        if (method, path) == ("GET", "/CommServ"):
+            return self.reply(200, {"csVersionInfo": "11 SP40 (simulator)"})
         if (method, path) == ("GET", "/Job"):
             rows = commvault_jobs()
             offset, limit = int(self.headers.get("offset", 0)), int(self.headers.get("limit", 100))
