@@ -46,7 +46,9 @@ export const SignUp = () => (
       { name: "name", label: "Your name", autoComplete: "name" }, email,
       { ...password, label: "Password (12 or more characters)", minLength: 12, autoComplete: "new-password" },
     ]} onSubmit={async (values) => {
-      await api("/auth/sign-up", values);
+      const next = new URLSearchParams(window.location.search).get("next") ?? "";
+      const invitation = new URLSearchParams(next.split("?")[1] ?? "").get("id") ?? "";
+      await api("/auth/sign-up", { ...values, invitation });
       go(nextPath("/onboarding"));
     }} />
     <p className="muted mt-6">Already registered? <Link className="link" to={`/sign-in${window.location.search}`}>Sign in</Link></p>

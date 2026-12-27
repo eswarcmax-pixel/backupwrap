@@ -5,6 +5,10 @@ APP_URL = os.environ.get("APP_URL", "http://localhost:3100").rstrip("/")
 STATIC_DIR = os.environ.get("STATIC_DIR", "static")
 HISTORY_DAYS = 365
 SECURE_COOKIES = APP_URL.startswith("https://")
+# Email addresses (wildcards allowed) that may decide what this server connects to, besides the first account.
+PLATFORM_ADMINS = [p.strip().lower() for p in os.environ.get("BACKUPWRAP_PLATFORM_ADMINS", "").split(",") if p.strip()]
+# Off: the first account sets the install up, everyone after it needs an invitation.
+OPEN_SIGNUP = os.environ.get("BACKUPWRAP_OPEN_SIGNUP", "").lower() == "true"
 
 # Scheduled reports. Delivery stays off until a host and sender are set.
 SMTP_HOST = os.environ.get("SMTP_HOST", "")

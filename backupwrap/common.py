@@ -1,6 +1,7 @@
 """Shared job model and a small JSON-over-HTTPS helper."""
 
 import http.client
+import ipaddress
 import json
 import ssl
 import urllib.error
@@ -76,6 +77,22 @@ class _Guarded(urllib.request.HTTPSHandler):
                     raise
 
         return self.do_open(Connection, request, context=self.context)
+
+
+def network_guard(networks, own=lambda: ()):
+    """A check on an address about to be used. Fails closed: with no networks listed, nothing is allowed."""
+    allowed = [ipaddress.ip_network(n.strip()) for n in (networks or "").split(",") if n.strip()]
+
+    def guard(address):
+        ip = ipaddress.ip_address(address.split("%")[0])
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or str(ip) in own():
+            raise SourceError(f"{ip} is not allowed as a backup server address", kind="unreachable")
+        if not any(ip in network for network in allowed):
+            raise SourceError(f"{ip} is outside the networks allowed for backup servers", kind="unreachable")
+
+    guard.networks = allowed
+    return guard
 
 
 class Http:

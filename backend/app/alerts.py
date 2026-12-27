@@ -1,9 +1,13 @@
 """Slack and Microsoft Teams webhooks."""
 
+import ipaddress
 import json
 import re
+import ssl
 import urllib.request
 from urllib.parse import urlparse
+
+from backupwrap.common import SourceError, _Guarded
 
 from . import db
 from .terms import term
@@ -22,15 +26,22 @@ def valid_webhook(url):
     return parts.scheme == "https" and any(re.fullmatch(p, parts.hostname or "") for p in ALLOWED)
 
 
+def _public(address):
+    """A chat service is on the internet; a name that resolves inside our network is not one."""
+    if not ipaddress.ip_address(address.split("%")[0]).is_global:
+        raise SourceError(f"{address} is not a public address", kind="unreachable")
+
+
 def post_webhook(url, message):
     if not valid_webhook(url):
         return False
     request = urllib.request.Request(url, json.dumps({"text": message}).encode(),
                                      {"Content-Type": "application/json"})
     try:
-        with urllib.request.build_opener(_NoRedirect).open(request, timeout=5):
+        handler = _Guarded(ssl.create_default_context(), _public)
+        with urllib.request.build_opener(handler, urllib.request.ProxyHandler({}), _NoRedirect).open(request, timeout=5):
             return True
-    except (OSError, ValueError):
+    except (OSError, ValueError, SourceError):
         return False  # an alert failure must never break the agent's sync
 
 

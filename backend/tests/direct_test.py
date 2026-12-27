@@ -83,7 +83,9 @@ for label, change in [("this machine", {"host": "localhost"}), ("a loopback addr
     status, _ = owner.call("/api/connections", {**base, **change})
     check(f"refuses {label}", status == 400)
 status, reply = owner.call("/api/connections/validate", {**base, "host": "db", "port": 5432})
-check("refuses the server's own database", status == 400 or not reply["ok"])
+check("refuses a port that is not approved", status == 409)
+status, reply = owner.call("/api/connections/validate", {**base, "host": "db", "port": 8443})
+check("refuses the server's own database", status == 200 and not reply["ok"] and "not allowed" in reply["steps"][0]["detail"])
 
 
 def steps(**change):

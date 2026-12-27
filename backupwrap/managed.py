@@ -128,7 +128,8 @@ def build(connection, credential, allow_actions, store=None, key=None):
                      client_id=credential["username"] if client else None, allow_actions=actions)
     if credential["method"] == "token":
         def renewed(access, refresh):  # the old pair stops working, so keep the new one at once
-            store.put(key, {**credential, "secrets": {"secret": access, "refresh": refresh}})
+            kept = {k: v for k, v in credential.items() if k != "guard"}
+            store.put(key, {**kept, "secrets": {"secret": access, "refresh": refresh}})
             secrets.update(secret=access, refresh=refresh)
 
         return Commvault(http, None, None, allow_actions=actions, access_token=secrets["secret"],
@@ -161,11 +162,13 @@ def preflight(connection, credential, allow_actions=False, store=None, key=None)
         found["addresses"] = addresses(connection["host"], connection["port"])
         for address in found["addresses"] if (credential or {}).get("guard") else ():
             credential["guard"](address)
+        found["address"] = sorted(found["addresses"])[0]
         return "pass", ", ".join(sorted(found["addresses"])[:4])
 
     def tcp():
         try:
-            socket.create_connection((connection["host"], connection["port"]), timeout=10).close()
+            # the address that was just checked, so the name cannot resolve to another one in between
+            socket.create_connection((found["address"], connection["port"]), timeout=10).close()
         except OSError as err:
             raise SourceError(f"cannot connect to port {connection['port']}: {err}", kind="unreachable") from None
         return "pass", f"port {connection['port']} is open"
@@ -177,7 +180,7 @@ def preflight(connection, credential, allow_actions=False, store=None, key=None)
         if (credential or {}).get("ca_data"):
             context.load_verify_locations(cadata=credential["ca_data"])
         try:
-            with socket.create_connection((connection["host"], connection["port"]), timeout=10) as raw:
+            with socket.create_connection((found["address"], connection["port"]), timeout=10) as raw:
                 with context.wrap_socket(raw, server_hostname=connection["host"]) as secure:
                     return "pass", f"{secure.version()}, certificate trusted"
         except ssl.SSLError as err:
@@ -237,7 +240,12 @@ def identity(credential):
 class Manager:
     """The signed-in sources for the app's connections, rebuilt when the settings or credential change."""
 
-    def __init__(self, store, allow_actions=False, inventory_interval=300):
+    def credential(self, key):
+        entry = self.store.get(key)
+        return {**entry, "guard": self.guard} if entry and self.guard and not entry.get("guard") else entry
+
+    def __init__(self, store, allow_actions=False, inventory_interval=300, guard=None):
+        self.guard = guard
         self.store, self.allow_actions, self.interval = store, allow_actions, inventory_interval
         self.connections, self.sources, self.next_inventory, self.tests = [], {}, {}, {}
 
@@ -247,7 +255,7 @@ class Manager:
     def source(self, connection):
         """(source or None, credential state)."""
         key = connection["id"]
-        credential = self.store.get(key)
+        credential = self.credential(key)
         state = credential_state(connection, credential)
         mark = (origin(connection), connection["auth_method"], connection["access_mode"], connection["verify_tls"],
                 connection.get("revision"), self.store.modified())
@@ -267,7 +275,7 @@ class Manager:
             try:
                 source, report["credential"] = self.source(connection)
                 if connection.get("test"):
-                    report["test"] = preflight(connection, self.store.get(key), self.allow_actions, self.store, key)
+                    report["test"] = preflight(connection, self.credential(key), self.allow_actions, self.store, key)
                     self.next_inventory.pop(key, None)
                 if source and not connection.get("paused"):
                     read = collect([source])
@@ -293,7 +301,7 @@ class Manager:
         job = next((j for j in source.jobs() if j.id == job_id), None)
         if not job or action not in job.actions:
             raise SourceError(f"'{action}' is not available for this job right now")
-        credential = self.store.get(key)
+        credential = self.credential(key)
         if not permitted(credential, job_id, [action]):
             raise SourceError(f"'{action}' on this job is not allowed by this agent's local settings")
         try:

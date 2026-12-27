@@ -2,15 +2,15 @@
 agent uses. Every connection is read on its own schedule, so one that is slow or down delays no other.
 """
 
-import ipaddress
 import logging
 import os
 import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
+from fnmatch import fnmatch
 from urllib.parse import urlparse
 
-from backupwrap.common import SourceError
+from backupwrap.common import SourceError, network_guard
 from backupwrap.managed import Manager
 
 from . import db, vault
@@ -28,9 +28,10 @@ WORKERS = max(1, int(os.environ.get("BACKUPWRAP_SYNC_WORKERS", "10")))
 OPERATIONS = os.environ.get("BACKUPWRAP_DIRECT_OPERATIONS", "").lower() == "true"
 # Test laboratories only. Without it a direct connection always verifies certificates.
 INSECURE_TLS = os.environ.get("BACKUPWRAP_ALLOW_INSECURE_TLS", "").lower() == "true"
-# When set (comma-separated CIDRs), direct connections may only go to these networks.
-NETWORKS = [ipaddress.ip_network(n.strip()) for n in os.environ.get("BACKUPWRAP_ALLOWED_NETWORKS", "").split(",")
-            if n.strip()]
+# Where direct connections may go. Networks are mandatory; host names can be narrowed further.
+NETWORKS = os.environ.get("BACKUPWRAP_ALLOWED_NETWORKS", "")
+PORTS = {int(x) for x in os.environ.get("BACKUPWRAP_ALLOWED_PORTS", "443,8443,9419").split(",") if x.strip()}
+HOSTS = [h.strip().lower() for h in os.environ.get("BACKUPWRAP_ALLOWED_HOSTS", "").split(",") if h.strip()]
 MAX_BACKOFF = 900
 AUTH_ATTEMPTS = 3  # then wait for a new credential or a test, so a service account is not locked out
 
@@ -48,14 +49,19 @@ def _own_addresses():
     return found
 
 
-def guard(address):
-    """Checked on the address actually connected to, so a name cannot resolve differently after the check."""
-    ip = ipaddress.ip_address(address.split("%")[0])
-    ip = getattr(ip, "ipv4_mapped", None) or ip
-    if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or str(ip) in _own_addresses():
-        raise SourceError(f"{ip} is not allowed as a backup server address", kind="unreachable")
-    if NETWORKS and not any(ip in network for network in NETWORKS):
-        raise SourceError(f"{ip} is outside the networks this server may connect to", kind="unreachable")
+guard = network_guard(NETWORKS, _own_addresses)
+
+
+def refusal(host, port):
+    """Why this destination is not approved, or None."""
+    if not guard.networks:
+        return ("Direct connections are off until BACKUPWRAP_ALLOWED_NETWORKS names the networks this server may "
+                "reach. See DEPLOYMENT.md.")
+    if port not in PORTS:
+        return f"Port {port} is not an approved backup server port (BACKUPWRAP_ALLOWED_PORTS)."
+    if HOSTS and not any(fnmatch(host.lower().rstrip("."), pattern) for pattern in HOSTS):
+        return f"{host} is not an approved backup server (BACKUPWRAP_ALLOWED_HOSTS)."
+    return None
 
 
 def extra():
@@ -130,6 +136,10 @@ class Collector:
         if not entry["manager"]:
             entry["manager"] = Manager(vault.Store(key, extra()), OPERATIONS)
         manager = entry["manager"]
+        refused = refusal(row["host"], row["port"])
+        if refused:  # approved when it was added, not any more
+            db.run("insert into sync_log (connection_id, ok, detail) values (%s, false, %s)", key, refused)
+            return False, "unreachable"
         manager.update([row])
         if row["queued"] and not row["paused"]:
             self.operate(row, manager)

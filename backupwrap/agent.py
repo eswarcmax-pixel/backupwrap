@@ -16,7 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .common import NoRedirect, SourceError
+from .common import NoRedirect, SourceError, network_guard
 from .managed import CredentialStore, Manager, credential_state, origin
 from .core import Cache, demo_sources, load_sources, read_inventory
 
@@ -171,7 +171,9 @@ def main(argv=None):
         return 2
 
     cache, pending, next_inventory = Cache(sources), [], 0
-    manager = Manager(store, args.actions, args.inventory_interval)
+    # Addresses the app may send this collector to. The operator's own config file is not limited by it.
+    manager = Manager(store, args.actions, args.inventory_interval,
+                      guard=network_guard(os.environ.get("BACKUPWRAP_ALLOWED_NETWORKS", "")))
     while True:
         try:
             inventory = None

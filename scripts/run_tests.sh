@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Every suite, against the local Docker stack and simulators. Sign-up is opened only while the older
+# suites need it, and closed again afterwards. Needs a POSIX shell (Git Bash on Windows).
+set -uo pipefail
+cd "$(dirname "$0")/.."
+export MSYS_NO_PATHCONV=1
+failed=()
+up() { docker compose --profile agent up -d --wait "$@" >/dev/null 2>&1 || { echo "the stack did not start"; exit 1; }; }
+run() { echo "== $1"; shift; "$@" > /tmp/bw-test.log 2>&1 || { failed+=("$1 ${*: -1}"); cat /tmp/bw-test.log; }; tail -3 /tmp/bw-test.log; }
+inside() { docker compose exec -T "$1" python - < "backend/tests/$2.py"; }
+clean() { docker compose exec -T db psql -U backupwrap -qc "delete from bw.org where name like 'e2e %'; delete from bw.users where email like '%@e2e.test'" >/dev/null; }
+
+run "unit" python -m unittest
+up --build
+run "security (sign-up closed)" inside web security_test
+BACKUPWRAP_OPEN_SIGNUP=true BACKUPWRAP_PLATFORM_ADMINS='*@e2e.test' up
+for suite in isolation_test iam_test protection_test; do [ -f "backend/tests/$suite.py" ] && run "$suite" inside web "$suite"; done
+run "direct_test" inside agent direct_test
+run "connections_test" inside agent connections_test
+run "e2e" python backend/tests/e2e.py
+clean
+up
+if [ ${#failed[@]} -eq 0 ]; then echo "ALL SUITES PASSED"; else echo "FAILED: ${failed[*]}"; exit 1; fi

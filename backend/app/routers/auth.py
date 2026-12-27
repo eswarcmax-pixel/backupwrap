@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 
+from ..config import OPEN_SIGNUP
 from .. import db
 from ..audit import audit
 from ..iam import access
@@ -18,6 +19,7 @@ class SignUp(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     email: str = Field(pattern=EMAIL, max_length=200)
     password: str = Field(min_length=12, max_length=200)
+    invitation: str = Field(default="", max_length=100)
 
 
 class SignIn(BaseModel):
@@ -49,9 +51,18 @@ def client(request):
 def sign_up(body: SignUp, request: Request, response: Response):
     limit(f"signup:{client(request)}", 20, 600)
     user_id = new_id()
+    password_hash = hash_password(body.password)
     try:
-        db.run("insert into users (id, email, name, password_hash) values (%s, %s, %s, %s)",
-               user_id, body.email.lower(), body.name.strip(), hash_password(body.password))
+        with db.transaction() as conn:
+            conn.execute("select pg_advisory_xact_lock(724002)")  # only one account can be the first
+            if not (OPEN_SIGNUP or not conn.execute("select 1 from users limit 1").fetchone() or conn.execute(
+                    "select 1 from invitation where id = %s and email = %s and expires_at > now()",
+                    (body.invitation, body.email.lower())).fetchone()):
+                raise HTTPException(403, "Accounts are by invitation. Ask an administrator for an invitation link.")
+            # The first account runs the install.
+            conn.execute("insert into users (id, email, name, password_hash, platform_admin) "
+                         "select %s, %s, %s, %s, not exists (select 1 from users)",
+                         (user_id, body.email.lower(), body.name.strip(), password_hash))
     except UniqueViolation:
         raise HTTPException(409, "That email address is already registered.") from None
     start_session(response, user_id, request=request)

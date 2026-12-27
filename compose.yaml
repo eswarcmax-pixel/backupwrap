@@ -22,11 +22,18 @@ services:
     environment:
       DATABASE_URL: postgresql://backupwrap:${POSTGRES_PASSWORD}@db:5432/backupwrap
       APP_URL: http://localhost:3100
+      # "true" lets anyone who can reach the app create an account. Test machines only.
+      BACKUPWRAP_OPEN_SIGNUP: ${BACKUPWRAP_OPEN_SIGNUP:-false}
       # Direct connections: 32 random bytes in base64. Without it no vendor credential can be stored.
       BACKUPWRAP_CREDENTIAL_KEY: ${BACKUPWRAP_CREDENTIAL_KEY:-}
       # "true" lets a direct connection in "operations" mode start and stop jobs.
       BACKUPWRAP_DIRECT_OPERATIONS: ${BACKUPWRAP_DIRECT_OPERATIONS:-false}
+      # Direct connections go nowhere until this lists networks (CIDR, comma separated).
       BACKUPWRAP_ALLOWED_NETWORKS: ${BACKUPWRAP_ALLOWED_NETWORKS:-}
+      BACKUPWRAP_ALLOWED_PORTS: ${BACKUPWRAP_ALLOWED_PORTS:-443,8443,9419}
+      BACKUPWRAP_ALLOWED_HOSTS: ${BACKUPWRAP_ALLOWED_HOSTS:-}
+      # Who, besides the first account, may decide what this server connects to.
+      BACKUPWRAP_PLATFORM_ADMINS: ${BACKUPWRAP_PLATFORM_ADMINS:-}
       # Scheduled reports by email; leave empty to keep delivery off.
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -83,6 +90,7 @@ services:
     environment:
       VEEAM_PASSWORD: simulator-only
       COMMVAULT_PASSWORD: simulator-only
+      BACKUPWRAP_ALLOWED_NETWORKS: ${BACKUPWRAP_ALLOWED_NETWORKS:-}
     volumes:
       - agent:/state
       - certs:/certs:ro

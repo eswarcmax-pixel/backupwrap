@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from .. import db
 from ..alerts import post_webhook, valid_webhook
 from ..audit import audit
-from ..config import APP_URL
+from ..config import APP_URL, OPEN_SIGNUP
 from ..deps import admin, current_user, switch_org, tenant
 from ..security import limit, new_id, secrets
 from ..iam.permissions import ADMIN
@@ -42,6 +42,10 @@ def create_org(body: Org, request: Request, user=Depends(current_user)):
         raise HTTPException(422, "Give the organization a name.")
     org_id = new_id()
     with db.transaction() as conn:
+        conn.execute("select pg_advisory_xact_lock(724002)")
+        if not (OPEN_SIGNUP or not conn.execute("select 1 from org limit 1").fetchone() or conn.execute(
+                "select 1 from member where user_id = %s and role = 'owner'", (user["id"],)).fetchone()):
+            raise HTTPException(403, "Only an owner can create another organization.")
         conn.execute("insert into org (id, name) values (%s, %s)", (org_id, body.name.strip()))
         conn.execute("insert into member (id, org_id, user_id, role) values (%s, %s, %s, 'owner')",
                      (new_id(), org_id, user["id"]))

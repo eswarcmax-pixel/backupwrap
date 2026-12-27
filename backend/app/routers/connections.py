@@ -7,6 +7,7 @@ credential is entered on the agent and never reaches this server.
 import secrets
 import ssl
 from datetime import datetime, timedelta, timezone
+from fnmatch import fnmatch
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -16,6 +17,7 @@ from backupwrap.common import SourceError
 from backupwrap.managed import origin, preflight
 
 from .. import db, direct, vault
+from ..config import PLATFORM_ADMINS
 from ..audit import audit
 from ..connections import METHODS, check_destination, for_agent, health
 from ..deps import admin, tenant
@@ -104,6 +106,21 @@ def listing(org_id):
     return found
 
 
+def is_platform_admin(t):
+    """Who may decide what this server connects to. Owning an organization is not enough."""
+    if t["kind"] != "user":
+        return False
+    email = t["user"]["email"].lower()
+    return bool(t["user"].get("platform_admin")) or any(fnmatch(email, pattern) for pattern in PLATFORM_ADMINS)
+
+
+def platform(t=Depends(admin)):
+    if not is_platform_admin(t):
+        audit(t["org_id"], t["user"]["email"], "connection.denied", "", "denied", "not a platform administrator")
+        raise HTTPException(403, "Only a platform administrator can decide what this server connects to.")
+    return t
+
+
 @router.get("/connections")
 def connections(t=Depends(tenant)):
     org = t["org_id"]
@@ -112,7 +129,8 @@ def connections(t=Depends(tenant)):
         "agents": db.all_rows("select a.id, a.name, a.site_id, coalesce(a.last_seen > now() - interval '3 minutes', false) "
                               "as online from agent a where a.org_id = %s and a.parent_id is null and not a.direct "
                               "order by a.name", org),
-        "direct": {"available": vault.enabled(), "operations": direct.OPERATIONS, "insecure_tls": direct.INSECURE_TLS},
+        "platform_admin": is_platform_admin(t),
+        "direct": {"available": vault.enabled() and bool(direct.guard.networks), "operations": direct.OPERATIONS, "insecure_tls": direct.INSECURE_TLS},
         "sites": db.all_rows("select id, name from site where org_id = %s order by name", org),
     }
 
@@ -172,6 +190,9 @@ def direct_allowed(body):
     if not vault.enabled():
         raise HTTPException(409, "This server has no credential key, so it cannot store vendor credentials. "
                                  "See DEPLOYMENT.md.")
+    refused = direct.refusal(body.host, body.port)
+    if refused:
+        raise HTTPException(409, refused)
     if not body.verify_tls and not direct.INSECURE_TLS:
         raise HTTPException(400, "Direct connections verify certificates. Add the authority's certificate instead.")
 
@@ -204,7 +225,7 @@ class Nothing:
 
 
 @router.post("/connections/validate")
-def validate(body: Connection, t=Depends(admin)):
+def validate(body: Connection, t=Depends(platform)):
     """Run the checks on a direct connection before saving it. Read only, and nothing is stored."""
     validated(body)
     direct_allowed(body)
@@ -221,6 +242,9 @@ def validate(body: Connection, t=Depends(admin)):
         steps = preflight(draft, {**entry, **direct.extra()}, False, Nothing(), "draft")
     except SourceError as err:
         raise HTTPException(400, str(err)) from None
+    failed = next((x for x in steps if x["status"] == "fail"), None)
+    audit(t["org_id"], t["user"]["email"], "connection.validated", body.name, "denied" if failed else "ok",
+          f"{body.host}:{body.port}: " + (f"{failed['step']} failed" if failed else "all checks passed"))
     return {"steps": steps, "ok": not any(s["status"] == "fail" for s in steps)}
 
 
@@ -248,7 +272,7 @@ def taken(org_id, name, connection_id=""):
 
 
 @router.post("/connections")
-def add(body: Connection, t=Depends(admin)):
+def add(body: Connection, t=Depends(platform)):
     org = t["org_id"]
     validated(body)
     taken(org, body.name)
@@ -301,7 +325,7 @@ def own(org_id, connection_id):
 
 
 @router.put("/connections/{connection_id}")
-def edit(connection_id: str, body: Connection, t=Depends(admin)):
+def edit(connection_id: str, body: Connection, t=Depends(platform)):
     org = t["org_id"]
     row = own(org, connection_id)
     validated(body)
@@ -335,7 +359,7 @@ def direct_own(org_id, connection_id):
 
 
 @router.put("/connections/{connection_id}/credential")
-def rotate(connection_id: str, body: Credential, t=Depends(admin)):
+def rotate(connection_id: str, body: Credential, t=Depends(platform)):
     """Replace the stored credential. The old one is overwritten and cannot be read back."""
     row = direct_own(t["org_id"], connection_id)
     if not vault.enabled():

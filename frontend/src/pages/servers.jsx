@@ -84,7 +84,7 @@ function ServerStep({ data, form, set, editing }) {
           {data.agents.map((a) => <option key={a.id} value={a.id}>Remote collector: {a.name}{a.online ? "" : " (offline)"}</option>)}
         </select>
       </Field>
-      {!data.direct.available && <Notice>Direct connections are off: this server has no credential key. See DEPLOYMENT.md.</Notice>}
+      {!data.direct.available && <Notice>Direct connections are off: this server needs a credential key and a list of allowed networks. See DEPLOYMENT.md.</Notice>}
       <div className="grid gap-3 sm:grid-cols-2">
         {!form.adopt && <Field label="Datacenter" value={form.site} onChange={(site) => set({ site })} list="connection-sites" maxLength={80} placeholder="Not set" />}
         <Field label="Environment" value={form.environment} onChange={(environment) => set({ environment })} list="connection-environments" maxLength={40} placeholder="Not set" />
@@ -381,7 +381,7 @@ export default function Servers() {
       return (
         <>
           <Heading title={PAGES.servers} note="Veeam and Commvault environments connected to BackupWrap.">
-            {admin && <button className="btn btn-primary" disabled={!possible} onClick={() => setAdding({})}><Plus className="size-4" />Add Server</button>}
+            {admin && data.platform_admin && <button className="btn btn-primary" disabled={!possible} onClick={() => setAdding({})}><Plus className="size-4" />Add Server</button>}
           </Heading>
           {!possible && <Notice>To add a server, set a credential key for direct connections (see DEPLOYMENT.md) or <Link className="link" to="/app/agents">connect a remote collector</Link>.</Notice>}
           <Figures items={[{ label: "Connections", value: shown.length }, { label: "Connected", value: shown.filter((c) => c.health === "connected").length },
@@ -406,7 +406,7 @@ export default function Servers() {
                       <td title={c.last_success ? when(c.last_success) : undefined}>{ago(c.last_success)}</td>
                       <td className="text-right">{c.managed
                         ? <Link className="btn btn-sm" to={serverPath(c.id)}>Open</Link>
-                        : admin && <button className="btn btn-sm" onClick={() => setAdding({ vendor: c.vendor, agent_id: c.agent_id, adopt: true, name: c.name, ...DEFAULTS[c.vendor] })}>Manage here</button>}</td>
+                        : admin && data.platform_admin && <button className="btn btn-sm" onClick={() => setAdding({ vendor: c.vendor, agent_id: c.agent_id, adopt: true, name: c.name, ...DEFAULTS[c.vendor] })}>Manage here</button>}</td>
                     </tr>
                   ))}
                   {!shown.length && <tr><td colSpan={9} className="muted !py-8 text-center">No backup server is connected.</td></tr>}
