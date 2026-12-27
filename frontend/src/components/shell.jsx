@@ -1,4 +1,4 @@
-import { Activity, ArchiveRestore, BadgeCheck, Bell, Bot, Building2, Check, ClipboardCheck, KeyRound, ListTodo, Lock, MonitorSmartphone, Scale, ChevronsUpDown, Database, FileBarChart, History, LayoutDashboard, ListChecks, LogOut, MapPin, Monitor, Moon, Network, PanelLeft, Plug, Plus, ScrollText, Search, Server, Settings, ShieldCheck, Siren, Sun, Users, Zap } from "lucide-react";
+import { Activity, ClipboardList, ArchiveRestore, BadgeCheck, Bell, Bot, Building2, Check, ClipboardCheck, KeyRound, ListTodo, Lock, MonitorSmartphone, Scale, ChevronsUpDown, Database, FileBarChart, History, LayoutDashboard, ListChecks, LogOut, MapPin, Monitor, Moon, Network, PanelLeft, Plug, Plus, ScrollText, Search, Server, Settings, ShieldCheck, Siren, Sun, Users, Zap } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { api, useResource } from "../api";
@@ -11,7 +11,7 @@ import { Mark, Pill } from "./ui";
 export const GROUPS = [
   ["Operations", [["", PAGES.dashboard, LayoutDashboard, "dashboard.view"], ["jobs", PAGES.jobs, ListChecks, "jobs.view"], ["live", PAGES.running, Activity, "jobs.view"], ["incidents", PAGES.alerts, Siren, "incidents.view"]]],
   ["Protection", [["protection", PAGES.workloads, ShieldCheck, "workloads.view"], ["recovery", PAGES.restore_points, ArchiveRestore, "recovery.view"], ["compliance", PAGES.compliance, BadgeCheck, "workloads.view"]]],
-  ["Infrastructure", [["infrastructure", PAGES.infrastructure, Network, "infrastructure.view"], ["storage", PAGES.storage, Database, "storage.view"], ["servers", PAGES.servers, Server, "connections.view"], ["agents", PAGES.agents, Zap, "agents.view"]]],
+  ["Infrastructure", [["infrastructure", PAGES.infrastructure, Network, "infrastructure.view"], ["storage", PAGES.storage, Database, "storage.view"], ["servers", PAGES.servers, Server, "connections.view"], ["agents", PAGES.agents, Zap, "agents.view"], ["coverage", PAGES.coverage, ClipboardList, "connections.view"]]],
   ["Intelligence", [["reports", PAGES.reports, FileBarChart, "reports.view"], ["history", PAGES.history, History, "jobs.view"]]],
   ["Access", [["team", "Users & Groups", Users, "users.manage access.view"], ["roles", "Roles & Permissions", KeyRound, "users.manage access.view"], ["policies", "Access Policies", Scale, "access.view"],
     ["approvals", "Approval Requests", ClipboardCheck], ["services", "Service Accounts", Bot, "service_accounts.manage"], ["sessions", "Active Sessions", MonitorSmartphone, "sessions.manage"],
@@ -169,7 +169,8 @@ function AccountMenu({ me }) {
 }
 
 function Breadcrumb() {
-  const section = useLocation().pathname.split("/")[2] ?? "";
+  const found = useLocation().pathname.split("/")[2] ?? "";
+  const section = found === "job-executions" ? "jobs" : found;
   const [group, links] = GROUPS.find(([, list]) => list.some(([path]) => path === section)) ?? GROUPS[0];
   const [, label] = links.find(([path]) => path === section) ?? links[0];
   return (

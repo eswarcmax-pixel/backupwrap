@@ -8,7 +8,9 @@ import { ColumnMenu, Grid, useGridSettings } from "../components/grid";
 import { bytes, Figures, Heading, SavedViews, SearchBox, Select, unique, View } from "../components/kit";
 import { can, useSite } from "../components/shell";
 import { Notice, STATE, useUi, when } from "../components/ui";
-import { ComponentDrawer, Health, HEALTH } from "./infrastructure";
+import { useNavigate } from "react-router-dom";
+import { componentPath } from "../paths";
+import { Health, HEALTH } from "./infrastructure";
 import { PAGES } from "../terms";
 
 const TYPES = { disk: "Disk", object: "Object / cloud", hardened: "Hardened", "scale-out": "Scale-out" };
@@ -101,7 +103,7 @@ export default function Storage() {
   const [filters, setFilters] = useState(NONE);
   const set = (key) => (value) => setFilters({ ...filters, [key]: value });
   const [settings, setSettings, defaults] = useGridSettings("storage", { key: "percent", direction: -1 }, ["used", "immutability", "vendor", "site", "seen"]);
-  const [open, setOpen] = useState(null);
+  const navigate = useNavigate();
   const { site } = useSite();
 
   return (
@@ -174,11 +176,10 @@ export default function Storage() {
               <Select label="Status" value={filters.status} onChange={set("status")} options={Object.entries(HEALTH).map(([k, v]) => [k, v[1]])} />
               {Object.values(filters).some(Boolean) && <button className="btn" onClick={() => setFilters(NONE)}>Clear</button>}
             </div>
-            <Grid columns={columns} rows={shown} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={setOpen}
+            <Grid columns={columns} rows={shown} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={(r) => navigate(componentPath(r))}
               empty={resources.length ? "No storage matches these filters." : "No storage has been reported. Capacity is collected from Veeam repositories."} />
           </section>
           {can(me, "storage.manage") && <Thresholds settings={limits} onSaved={resource.reload} />}
-          {open && <ComponentDrawer key={keyOf(open)} component={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
         </>
       );
     }}</View>

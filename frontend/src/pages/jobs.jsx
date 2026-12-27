@@ -1,10 +1,11 @@
 import { CirclePause, Copy, MoreHorizontal, Play, Power, RotateCcw, Square } from "lucide-react";
 import { useState } from "react";
-import { Link, useOutletContext, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
+import { componentPath, executionPath, jobPath } from "../paths";
 import { api, useResource } from "../api";
 import { ago, PRODUCTS } from "../components/blocks";
 import { ColumnMenu, ExportButton, Grid, useGridSettings } from "../components/grid";
-import { Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section, Select, Tabs, Timeline, unique, View } from "../components/kit";
+import { Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section, Select, Tabs, Timeline, unique, useTab, View } from "../components/kit";
 import { useSite } from "../components/shell";
 import { Loading, Notice, Pill, STATE, useUi, when } from "../components/ui";
 import { actionEffect, actionFor, actionLabel, componentName, PAGES, term } from "../terms";
@@ -47,7 +48,7 @@ function Run({ run, open, vendor }) {
 }
 
 const COLUMNS = [
-  { key: "name", label: "Name", width: 240, fixed: true, value: (j) => j.name.toLowerCase(), render: (j) => <span className="block truncate font-medium" title={j.name}>{j.name}</span>, text: (j) => j.name },
+  { key: "name", label: "Name", width: 240, fixed: true, value: (j) => j.name.toLowerCase(), render: (j) => <Link className="link block truncate font-medium" title={j.name} to={jobPath(j)} onClick={(e) => e.stopPropagation()}>{j.name}</Link>, text: (j) => j.name },
   { key: "state", label: "Status", width: 150, value: (j) => SEVERITY.indexOf(j.state), text: (j) => (j.stale ? `${STATE[j.state].label} (stale)` : STATE[j.state].label), render: (j) => <span className="flex items-center gap-1.5"><Pill state={j.state} />{j.stale && <Stale />}</span> },
   { key: "raw_status", label: "Vendor status", width: 170, value: (j) => j.raw_status, render: (j) => <span className="muted">{j.raw_status}</span> },
   { key: "activity", label: "Progress / operation", width: 180, text: (j) => (j.operation ? `${actionLabel(j.operation.action, j.source)}: ${j.operation.status}` : j.progress != null ? `${j.progress}%` : ""), render: (j) => j.operation ? <span className="text-xs">{actionLabel(j.operation.action, j.source)}: <b>{j.operation.status}</b></span> : j.progress != null ? <Progress value={j.progress} /> : <span className="muted">—</span> },
@@ -122,6 +123,10 @@ function Logs({ runs }) {
   );
 }
 
+export const LogLines = ({ logs }) => (
+  <pre className="max-h-96 overflow-auto rounded-md border border-line bg-canvas p-3 font-mono text-xs break-words whitespace-pre-wrap">{logs.map(lineText).join("\n")}</pre>
+);
+
 function Related({ job }) {
   const resource = useResource("/infrastructure");
   if (!resource.data) return resource.error ? <Notice tone="error">{resource.error}</Notice> : <Loading />;
@@ -132,7 +137,7 @@ function Related({ job }) {
     <ul className="divide-y divide-line rounded-md border border-line">
       {linked.map((c) => (
         <li key={c.component_id}>
-          <Link className="flex items-center gap-3 px-3 py-2 hover:bg-raised" to={`/app/infrastructure?q=${encodeURIComponent(c.name)}`}>
+          <Link className="flex items-center gap-3 px-3 py-2 hover:bg-raised" to={componentPath(c)}>
             <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span><span className="muted text-xs">{componentName(c.type, c.source)}</span>
             <Pill state={c.status === "online" ? "online" : c.status} />
           </Link>
@@ -155,9 +160,9 @@ function Audit({ job }) {
   );
 }
 
-function JobDrawer({ job, admin, onClose, onAct }) {
+export function JobDrawer({ job, admin, onClose, onAct }) {
   const resource = useResource(`/jobs/detail?${new URLSearchParams(target(job))}`, 5);
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useTab("overview");
   const data = resource.data;
   const current = data?.job ?? job;
   const unavailable = Object.entries(data?.server?.capabilities ?? {}).filter(([key, c]) => c.status !== "available" && CAPABILITY[key]);
@@ -167,8 +172,8 @@ function JobDrawer({ job, admin, onClose, onAct }) {
   const tabs = data && <Tabs value={tab} onChange={setTab} tabs={[["overview", "Overview"], ["runs", term("job_runs", vendor), data.runs.length], ["logs", "Logs"],
     ["workloads", "Workloads"], ["infrastructure", "Infrastructure"], ["operations", "Operations", data.operations.length], ...(admin ? [["audit", "Audit"]] : [])]} />;
   return (
-    <Drawer title={job.name} onClose={onClose} tabs={tabs}
-      subtitle={<><Pill state={current.state} />{current.stale && <Stale />}<span>{PRODUCTS[job.source].label} · {job.agent}{current.site ? ` · ${current.site}` : ""}</span></>}>
+    <Drawer title={current.name ?? "Job"} onClose={onClose} tabs={tabs}
+      subtitle={data && <><Pill state={current.state} />{current.stale && <Stale />}<span>{PRODUCTS[job.source].label} · {current.agent}{current.site ? ` · ${current.site}` : ""}</span></>}>
       {!data ? (resource.error ? <Notice tone="error">{resource.error}</Notice> : <Loading />) : (
         <>
           {resource.error && <Notice tone="error">{resource.error} Showing the last data received.</Notice>}
@@ -203,7 +208,12 @@ function JobDrawer({ job, admin, onClose, onAct }) {
           )}
           {tab === "runs" && (
             <div className="space-y-2">
-              {data.runs.map((run, i) => <Run key={run.run_id} run={run} open={i === 0} vendor={vendor} />)}
+              {data.runs.map((run, i) => (
+                <div key={run.run_id}>
+                  <Run run={run} open={i === 0} vendor={vendor} />
+                  <Link className="link text-xs" to={executionPath(current, run.run_id)}>Open this run</Link>
+                </div>
+              ))}
               {!data.runs.length && <p className="muted">No runs have been read for this job.</p>}
             </div>
           )}
@@ -232,6 +242,18 @@ function JobDrawer({ job, admin, onClose, onAct }) {
   );
 }
 
+/** Ask, request, report. Shared by the list and the job's own page. */
+export function useJobActions(reload) {
+  const { toast, confirm } = useUi();
+  const act = async (job, action) => {
+    const { label, effect, danger } = actionFor(action, [job.source]);
+    if (!await confirm({ title: `${label}: ${job.name}?`, body: `On ${job.agent}. ${effect}`, action: label, danger })) return;
+    await api("/actions", { ...target(job), action }).then((reply) => toast(reply.message)).catch((e) => toast(e.message, false));
+    reload?.();
+  };
+  return { act };
+}
+
 export default function Jobs() {
   const resource = useResource("/jobs", 10);
   const { toast, confirm } = useUi();
@@ -244,17 +266,9 @@ export default function Jobs() {
   const set = (key) => (value) => setFilters({ ...filters, [key]: value });
   const [settings, setSettings, defaults] = useGridSettings("jobs", { key: "state", direction: 1 }, ["type", "workload", "site", "message", "raw_status"]);
   const [selected, setSelected] = useState(new Set());
-  const [chosenJob, setOpen] = useState(null);
-  const linked = wanted && resource.data?.jobs.find((j) => keyOf(j) === wanted);
-  const open = chosenJob ?? linked;
-  const close = () => { setOpen(null); if (wanted) setFilters(filters); };
 
-  async function act(job, action) {
-    const { label, effect, danger } = actionFor(action, [job.source]);
-    if (!await confirm({ title: `${label}: ${job.name}?`, body: `On ${job.agent}. ${effect}`, action: label, danger })) return;
-    await api("/actions", { ...target(job), action }).then((reply) => toast(reply.message)).catch((e) => toast(e.message, false));
-    resource.reload();
-  }
+  const { act } = useJobActions(resource.reload);
+  const navigate = useNavigate();
 
   async function bulk(action, jobs) {
     const { label, effect, danger } = actionFor(action, jobs.map((j) => j.source));
@@ -268,6 +282,12 @@ export default function Jobs() {
       toast(e.message, false);
     }
     resource.reload();
+  }
+
+  const open = (job) => navigate(jobPath(job));
+  if (wanted) {
+    const [agent_id, source, ...rest] = wanted.split("|");
+    return <Navigate to={jobPath({ agent_id, source, job_id: rest.join("|") })} replace />;
   }
 
   return (
@@ -307,11 +327,10 @@ export default function Jobs() {
                 <button className="link ml-auto cursor-pointer text-xs" onClick={() => setSelected(new Set())}>Clear selection</button>
               </div>
             )}
-            <Grid columns={filters.vendor ? COLUMNS.map((c) => (c.key === "name" ? { ...c, label: term("job", filters.vendor) } : c.key === "workload" ? { ...c, label: term("protected_workload", filters.vendor) } : c)) : COLUMNS} rows={shown} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={setOpen}
-              selected={selected} onSelect={can_operate ? setSelected : undefined} actions={(job) => <Menu job={job} onAct={act} onOpen={setOpen} />}
-              empty={jobs.length ? "No jobs match these filters." : `No jobs yet. Connect a site agent under ${PAGES.agents}.`} />
+            <Grid columns={filters.vendor ? COLUMNS.map((c) => (c.key === "name" ? { ...c, label: term("job", filters.vendor) } : c.key === "workload" ? { ...c, label: term("protected_workload", filters.vendor) } : c)) : COLUMNS} rows={shown} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={open}
+              selected={selected} onSelect={can_operate ? setSelected : undefined} actions={(job) => <Menu job={job} onAct={act} onOpen={open} />}
+              empty={jobs.length ? "No jobs match these filters." : `No jobs yet. Add a backup server under ${PAGES.servers}.`} />
           </section>
-          {open && <JobDrawer key={keyOf(open)} job={open} admin={me.org.can.some((p) => p.startsWith("jobs.") && p !== "jobs.view")} onClose={close} onAct={act} />}
         </div>
       );
     }}</View>

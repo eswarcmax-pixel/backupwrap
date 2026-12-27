@@ -15,7 +15,7 @@ from .config import APP_URL, STATIC_DIR
 from .incidents import evaluate
 from .operations import expire
 from .protection import evaluate as classify_assets
-from .routers import agents, auth, connections, iam, infra, jobs, org, protection, reporting
+from .routers import agents, auth, connections, coverage, iam, infra, jobs, org, protection, reporting
 
 HEADERS = {
     "X-Frame-Options": "DENY",
@@ -100,7 +100,7 @@ def health():
     return {"ok": True}
 
 
-for module in (auth, org, agents, jobs, infra, protection, reporting, connections, iam):
+for module in (auth, org, agents, jobs, infra, protection, reporting, connections, coverage, iam):
     app.include_router(module.router)
 
 static = Path(STATIC_DIR).resolve()

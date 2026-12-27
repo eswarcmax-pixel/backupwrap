@@ -1,5 +1,6 @@
 import { Bookmark, Search, Trash2, X } from "lucide-react";
-import { Component, useEffect, useRef, useState } from "react";
+import { Component, useEffect, useRef, useState, createContext, useContext } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, useResource } from "../api";
 import { Loading, Notice, useUi } from "./ui";
 
@@ -79,10 +80,33 @@ export function Tabs({ tabs, value, onChange }) {
   );
 }
 
+/** Set on a resource's own page: its panel renders as the page instead of a side panel. */
+export const PageMode = createContext(null);
+
+/** Which tab is open. On a resource page it lives in the address, so it can be bookmarked and shared. */
+export function useTab(initial) {
+  const page = useContext(PageMode);
+  const [local, setLocal] = useState(initial);
+  const [params, setParams] = useSearchParams();
+  return page ? [params.get("tab") || initial, (tab) => setParams({ tab }, { replace: true })] : [local, setLocal];
+}
+
 /** A side panel over the page. Escape and the backdrop close it. */
 export function Drawer({ title, subtitle, tabs, onClose, children }) {
   const ref = useRef(null);
-  useEffect(() => { if (!ref.current.open) ref.current.showModal(); }, []);
+  const page = useContext(PageMode);
+  useEffect(() => { if (ref.current && !ref.current.open) ref.current.showModal(); }, []);
+  if (page) return (
+    <article className="space-y-4">
+      <nav aria-label="Breadcrumb" className="muted text-xs"><Link className="link" to={page.to}>{page.back}</Link> / <span aria-current="page">{title}</span></nav>
+      <header>
+        <h1 className="text-lg font-semibold break-words">{title}</h1>
+        {subtitle && <div className="muted mt-1 flex flex-wrap items-center gap-2 text-xs">{subtitle}</div>}
+      </header>
+      {tabs}
+      <div className="panel space-y-5 p-5">{children}</div>
+    </article>
+  );
   return (
     <dialog ref={ref} aria-label={title} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}
       className="m-0 ml-auto h-dvh max-h-dvh w-[min(48rem,100%)] border-l border-line-strong bg-surface p-0 text-ink backdrop:bg-black/50">

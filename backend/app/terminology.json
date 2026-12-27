@@ -15,6 +15,7 @@
   "storage": "Backup Storage",
   "servers": "Connected Servers",
   "agents": "Site Agents",
+    "coverage": "Feature Coverage",
   "reports": "Reports",
   "history": "Job History",
   "audit": "Audit Logs"

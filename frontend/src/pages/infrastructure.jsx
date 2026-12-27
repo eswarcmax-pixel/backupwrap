@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams, useNavigate } from "react-router-dom";
+import { componentPath, jobPath } from "../paths";
 import { useResource } from "../api";
 import { ago, PRODUCTS } from "../components/blocks";
 import { ColumnMenu, ExportButton, Grid, useGridSettings } from "../components/grid";
-import { bytes, Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section, Select, Tabs, unique, View } from "../components/kit";
+import { bytes, Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section, Select, Tabs, unique, useTab, View } from "../components/kit";
 import { useSite } from "../components/shell";
 import { Loading, Notice, Pill, STATE, when } from "../components/ui";
 import { CapacityChart, ForecastNote, Meter } from "./storage";
@@ -22,7 +23,7 @@ const keyOf = (c) => `${c.agent_id}|${c.source}|${c.component_id}`;
 const NONE = { q: "", vendor: "", site: "", type: "", status: "" };
 
 const COLUMNS = [
-  { key: "name", label: "Component", width: 240, fixed: true, value: (c) => c.name.toLowerCase(), render: (c) => <span className="block truncate font-medium" title={c.name}>{c.name}</span> },
+  { key: "name", label: "Component", width: 240, fixed: true, value: (c) => c.name.toLowerCase(), render: (c) => <Link className="link block truncate font-medium" title={c.name} to={componentPath(c)} onClick={(e) => e.stopPropagation()}>{c.name}</Link> },
   { key: "status", label: "Health", width: 150, value: (c) => RANK.indexOf(c.status), render: (c) => <span className="flex items-center gap-1.5"><Health status={c.status} />{c.stale && <Pill state="stale" />}</span> },
   { key: "type", label: "Type", width: 170, value: (c) => c.type, render: (c) => <span title={tip(componentKey(c.type))}>{componentName(c.type, c.source)}</span> },
   { key: "vendorType", label: "Vendor type", width: 150, value: (c) => c.meta.vendorType, render: (c) => c.meta.vendorType || <span className="muted">—</span> },
@@ -38,18 +39,23 @@ export function ComponentDrawer({ component, onClose, onOpen }) {
   const resource = useResource(`/infrastructure/component?${new URLSearchParams({ agent_id, source, component_id })}`, 30);
   const data = resource.data;
   const c = data?.component ?? component;
+  const [tab, setTab] = useTab("overview");
+  const tabs = data && [["overview", "Overview"], ...(data.forecast ? [["capacity", "Capacity"]] : []), ["relationships", "Relationships", data.related.length],
+    ["jobs", "Jobs", data.jobs.length], ["alerts", "Alerts", data.incidents.length], ["history", "Health history"]];
   return (
-    <Drawer title={component.name} onClose={onClose}
-      subtitle={<><Health status={c.status} /><span>{componentName(c.type, c.source)} · {PRODUCTS[c.source].label} · {c.agent}</span></>}>
+    <Drawer title={c.name ?? "Component"} onClose={onClose} tabs={data && <Tabs value={tab} onChange={setTab} tabs={tabs} />}
+      subtitle={data && <><Health status={c.status} /><span>{componentName(c.type, c.source)} · {PRODUCTS[c.source].label} · {c.agent}{c.site ? ` · ${c.site}` : ""}</span></>}>
       {!data ? (resource.error ? <Notice tone="error">{resource.error}</Notice> : <Loading />) : (
         <>
           {c.stale && <Notice>This was last read {ago(c.last_seen)}. It may no longer be true.</Notice>}
+          {tab === "overview" && (
           <Section title="Identity">
             <Facts items={[["Site", c.site], ["Host", c.meta.host], ["Path", c.meta.path], ["Vendor type", c.meta.vendorType], ["Vendor status", c.raw_status],
               ["Description", c.meta.description], ["Immutability", c.meta.immutability], ["Capacity tier", c.meta.capacityTier], ["Archive tier", c.meta.archiveTier],
               ["Vendor id", <code key="id" className="text-xs">{component_id}</code>], ["First seen", when(c.first_seen)], ["Last read", when(c.last_seen)]]} />
           </Section>
-          {data.forecast && (
+          )}
+          {tab === "capacity" && data.forecast && (
             <Section title="Capacity">
               <Meter used={c.total_bytes - c.free_bytes} total={c.total_bytes} />
               <p className="muted mt-1 text-xs">{bytes(c.total_bytes - c.free_bytes)} used of {bytes(c.total_bytes)} · {bytes(c.free_bytes)} free{c.backup_bytes != null && ` · ${bytes(c.backup_bytes)} of backup data`}</p>
@@ -57,6 +63,7 @@ export function ComponentDrawer({ component, onClose, onOpen }) {
               <CapacityChart data={data.capacity} total={c.total_bytes} thresholds={data.thresholds} />
             </Section>
           )}
+          {tab === "relationships" && (
           <Section title="Connected components">
             {data.related.map((r, i) => (
               <button key={i} className="flex w-full cursor-pointer items-center gap-2 rounded px-1 py-1 text-left hover:bg-raised" onClick={() => onOpen(r.component)}>
@@ -66,21 +73,28 @@ export function ComponentDrawer({ component, onClose, onOpen }) {
             ))}
             {!data.related.length && <p className="muted">The vendor data does not link this to other components.</p>}
           </Section>
+          )}
+          {tab === "jobs" && (
           <Section title="Related backup jobs">
             {data.jobs.map((j) => (
-              <Link key={j.job_id} to={`/app/jobs?q=${encodeURIComponent(j.name)}`} className="flex items-center gap-2 py-1 hover:text-accent">
+              <Link key={j.job_id} to={jobPath({ agent_id, source, job_id: j.job_id })} className="flex items-center gap-2 py-1 hover:text-accent">
                 <span className="flex-1 truncate">{j.name}</span><Pill state={j.state} />
               </Link>
             ))}
             {!data.jobs.length && <p className="muted">No job is linked to this component by the vendor.</p>}
           </Section>
+          )}
+          {tab === "alerts" && (
           <Section title="Alerts">
             {data.incidents.map((i) => <p key={i.id} className="py-0.5"><span className="font-medium">{i.title}</span> <span className="muted text-xs">{when(i.opened_at)} · {i.resolved_at ? "resolved" : "open"}</span></p>)}
             {!data.incidents.length && <p className="muted">None recorded.</p>}
           </Section>
+          )}
+          {tab === "history" && (
           <Section title="Health history">
             <ol className="space-y-1">{data.health.map((h, i) => <li key={i} className="flex items-center gap-3"><span className="muted w-44 text-xs">{when(h.at)}</span><Health status={h.status} /><span className="muted text-xs">{h.raw_status}</span></li>)}</ol>
           </Section>
+          )}
         </>
       )}
     </Drawer>
@@ -148,7 +162,8 @@ export default function Infrastructure() {
   const setFilters = (next) => setParams(Object.fromEntries(Object.entries({ ...NONE, ...next }).filter(([, v]) => v)), { replace: true });
   const set = (key) => (value) => setFilters({ ...filters, [key]: value });
   const [settings, setSettings, defaults] = useGridSettings("infrastructure", { key: "status", direction: 1 }, ["vendorType", "site", "raw"]);
-  const [open, setOpen] = useState(null);
+  const navigate = useNavigate();
+  const open = (c) => navigate(componentPath(c));
   const { site } = useSite();
 
   return (
@@ -195,16 +210,15 @@ export default function Infrastructure() {
                 <Select label="Health" value={filters.status} onChange={set("status")} options={Object.entries(HEALTH).map(([k, v]) => [k, v[1]])} />
                 {Object.values(filters).some(Boolean) && <button className="btn" onClick={() => setFilters(NONE)}>Clear</button>}
               </div>
-              <Grid columns={COLUMNS} rows={shown} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={setOpen}
+              <Grid columns={COLUMNS} rows={shown} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={open}
                 empty={components.length ? "No components match these filters." : "Nothing collected yet. The agent reads infrastructure every few minutes."} />
             </section>
           ) : (
             <div className="space-y-4">
-              <Topology servers={servers} components={components} onOpen={setOpen} />
+              <Topology servers={servers} components={components} onOpen={open} />
               {!servers.length && <p className="muted">No backup servers are connected.</p>}
             </div>
           )}
-          {open && <ComponentDrawer key={keyOf(open)} component={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
         </>
       );
     }}</View>

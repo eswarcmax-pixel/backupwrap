@@ -28,6 +28,7 @@ ROUTES = _table([[
     ("POST", "/agents/pairing-code", ("agents.manage", ORG)), ("DELETE", "/agents/{agent_id}", ("agents.manage", ORG)),
 
     ("GET", "/connections", ("connections.view", PART)),
+    ("GET", "/coverage", ("connections.view", PART)),
     ("GET", "/connections/{connection_id}", ("connections.view", PART)),
     ("POST", "/connections", ("connections.manage", ORG)),
     ("POST", "/connections/validate", ("connections.manage", ORG)),

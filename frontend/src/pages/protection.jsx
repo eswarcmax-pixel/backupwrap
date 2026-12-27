@@ -1,10 +1,11 @@
 import { Download, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useOutletContext, useSearchParams } from "react-router-dom";
+import { Link, useOutletContext, useSearchParams, Navigate, useNavigate } from "react-router-dom";
+import { componentPath, jobPath, pointPath, workloadPath } from "../paths";
 import { api, useResource } from "../api";
 import { ago, Panel, PRODUCTS } from "../components/blocks";
 import { ColumnMenu, ExportButton, Grid, useGridSettings } from "../components/grid";
-import { Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section, Select, Tabs, unique, View } from "../components/kit";
+import { Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section, Select, Tabs, unique, useTab, View } from "../components/kit";
 import { useSite } from "../components/shell";
 import { Notice, Pill, useUi, when } from "../components/ui";
 import { PAGES } from "../terms";
@@ -22,7 +23,7 @@ const vendor = (a) => (a.agent_id ? PRODUCTS[a.source].label : "Imported");
 const age = (at) => (at ? ago(at) : "—");
 
 const COLUMNS = [
-  { key: "name", label: "Workload", width: 200, fixed: true, value: (a) => a.name, render: (a) => <span className="font-medium" title={a.name}>{a.name}</span> },
+  { key: "name", label: "Workload", width: 200, fixed: true, value: (a) => a.name, render: (a) => <Link className="link font-medium" title={a.name} to={workloadPath(a.id)} onClick={(e) => e.stopPropagation()}>{a.name}</Link> },
   { key: "state", label: "Protection", width: 160, value: (a) => Object.keys(PROTECTION).indexOf(a.state), text: (a) => PROTECTION[a.state][1], render: (a) => <ProtectionState state={a.state} /> },
   { key: "criticality", label: "Criticality", width: 110, value: (a) => CRITICALITY.indexOf(a.criticality), text: (a) => a.criticality, render: (a) => <span className="capitalize">{a.criticality}</span> },
   { key: "kind", label: "Type", width: 130, value: (a) => a.kind, render: (a) => a.kind || "—" },
@@ -59,7 +60,8 @@ function Inventory({ data, reload }) {
   const count = (...states) => all.filter((a) => states.includes(a.state)).length;
   const summary = site ? data.breakdowns.site.find((s) => s.name === site) : data.summary;
   const toggle = (state) => () => { setTab("workloads"); set("state")(filters.state === state ? "" : state); };
-  const open = data.assets.find((a) => a.id === params.get("open"));
+  const navigate = useNavigate();
+  if (params.get("open")) return <Navigate to={workloadPath(params.get("open"))} replace />;
 
   return (
     <>
@@ -89,13 +91,12 @@ function Inventory({ data, reload }) {
           </div>
           {selected.size > 0 && me && <Bulk ids={[...selected]} data={data} done={() => { setSelected(new Set()); reload(); }} />}
           <Grid columns={COLUMNS} rows={rows} rowKey={(a) => a.id} settings={settings} onSettings={setSettings} selected={selected} onSelect={setSelected}
-            onOpen={(a) => setParams({ open: a.id })} empty={all.length ? "No workload matches these filters." : "No workload has been discovered yet. Connect a site agent."} />
+            onOpen={(a) => navigate(workloadPath(a.id))} empty={all.length ? "No workload matches these filters." : "No workload has been discovered yet. Add a backup server."} />
         </div>
       )}
       {tab === "breakdown" && <Breakdown data={data} />}
       {tab === "objectives" && <Objectives data={data} reload={reload} />}
       {tab === "sources" && <Sources data={data} reload={reload} />}
-      {open && <Workload key={open.id} id={open.id} data={data} onClose={() => setParams({})} reload={reload} />}
     </>
   );
 }
@@ -316,7 +317,7 @@ export function PointTable({ points, showWorkload }) {
         <thead><tr>{showWorkload && <th>Workload</th>}<th>Created</th><th>Type</th><th>Repository</th><th>Backup</th><th>Malware</th></tr></thead>
         <tbody>
           {points.map((p) => (
-            <tr key={p.asset_id + p.point_id}>{showWorkload && <td>{p.workload}</td>}<td title={ago(p.created)}>{when(p.created)}</td><td>{p.type || "—"}</td><td>{p.repository_name || "—"}</td><td>{p.backup_name || "—"}</td><td>{p.malware || "Not reported"}</td></tr>
+            <tr key={p.asset_id + p.point_id}>{showWorkload && <td>{p.workload}</td>}<td title={ago(p.created)}><Link className="link" to={pointPath(p.asset_id, p.point_id)}>{when(p.created)}</Link></td><td>{p.type || "—"}</td><td>{p.repository_name || "—"}</td><td>{p.backup_name || "—"}</td><td>{p.malware || "Not reported"}</td></tr>
           ))}
           {!points.length && <tr><td colSpan={showWorkload ? 6 : 5} className="muted !py-6 text-center">No restore points.</td></tr>}
         </tbody>
@@ -325,20 +326,20 @@ export function PointTable({ points, showWorkload }) {
   );
 }
 
-function Workload({ id, data, onClose, reload }) {
+export function Workload({ id, data, onClose, reload }) {
   const resource = useResource(`/protection/assets/${id}`, 30);
   const admin = useAdmin();
   const { toast, confirm } = useUi();
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useTab("overview");
   const found = resource.data;
   const asset = found?.asset ?? data.assets.find((a) => a.id === id);
   const change = (body) => api(`/protection/assets/${id}`, body, "PUT").then(() => { resource.reload(); reload(); }).catch((e) => toast(e.message, false));
   const objectiveRule = data.rules.find((r) => r.scope === "asset" && r.value === id);
   const tabs = [["overview", "Overview"], ["jobs", "Jobs", found?.jobs.length], ["runs", "Runs", found?.executions.length], ["points", "Points", found?.points.length], ["history", "History"], ["incidents", "Alerts", found?.incidents.length], ["infrastructure", "Storage"], ...(admin ? [["audit", "Audit"]] : [])];
   return (
-    <Drawer title={asset.name} onClose={onClose} subtitle={<><ProtectionState state={asset.state} /><span>{vendor(asset)}{asset.agent ? ` · ${asset.agent}` : ""}</span></>}
+    <Drawer title={asset?.name ?? "Workload"} onClose={onClose} subtitle={asset && <><ProtectionState state={asset.state} /><span>{vendor(asset)}{asset.agent ? ` · ${asset.agent}` : ""}</span></>}
       tabs={<Tabs value={tab} onChange={setTab} tabs={tabs} />}>
-      {!found ? (resource.error ? <Notice tone="error">{resource.error}</Notice> : <p className="muted">Loading…</p>) : (
+      {!found || !asset ? (resource.error ? <Notice tone="error">{resource.error}</Notice> : <p className="muted">Loading…</p>) : (
         <>
           {tab === "overview" && (
             <>
@@ -371,7 +372,7 @@ function Workload({ id, data, onClose, reload }) {
           {tab === "jobs" && (found.jobs.length ? found.jobs.map((j) => (
             <Panel key={j.job_id} title={j.name} hint={j.type}>
               <Facts items={[["Vendor status", j.raw_status], ["Last run", when(j.last_run)], ["Next run", j.next_run && when(j.next_run)]]} />
-              <Link className="link mt-2 inline-block text-[13px]" to={`/app/jobs?open=${encodeURIComponent(`${asset.agent_id}|${asset.source}|${j.job_id}`)}`}>Open in {PAGES.jobs}</Link>
+              <Link className="link mt-2 inline-block text-[13px]" to={jobPath({ ...asset, job_id: j.job_id })}>Open job</Link>
             </Panel>
           )) : <p className="muted">No current job includes this workload.</p>)}
           {tab === "runs" && (
@@ -382,7 +383,7 @@ function Workload({ id, data, onClose, reload }) {
             </table>
           )}
           {tab === "points" && (asset.points_collected ? (
-            <><Notice tone="info">Read only. Restores are started in your backup product. Retention, immutability and copies are not reported by the calls used here.</Notice><PointTable points={found.points} /></>
+            <><Notice tone="info">Read only. Restores are started in your backup product. Retention, immutability and copies are not reported by the calls used here.</Notice><PointTable points={found.points.map((p) => ({ ...p, asset_id: id }))} /></>
           ) : <Notice tone="warning">Restore points are not collected for this workload, so none can be shown. A successful job run does not prove one exists.</Notice>)}
           {tab === "history" && (
             <>
@@ -398,7 +399,7 @@ function Workload({ id, data, onClose, reload }) {
             <p key={i.title + i.opened_at} className="flex items-center gap-2 text-[13px]"><Pill state={i.severity} /><span>{i.title}</span><span className="muted">{i.resolved_at ? `resolved ${ago(i.resolved_at)}` : `open since ${ago(i.opened_at)}`}</span></p>
           )) : <p className="muted">No alerts for this workload.</p>)}
           {tab === "infrastructure" && (found.infrastructure.length ? found.infrastructure.map((c) => (
-            <p key={c.component_id} className="flex items-center gap-2 text-[13px]"><Pill state={c.status} /><Link className="link" to={`/app/infrastructure?q=${encodeURIComponent(c.name)}`}>{c.name}</Link><span className="muted">{c.type}</span></p>
+            <p key={c.component_id} className="flex items-center gap-2 text-[13px]"><Pill state={c.status} /><Link className="link" to={componentPath({ ...asset, component_id: c.component_id })}>{c.name}</Link><span className="muted">{c.type}</span></p>
           )) : <p className="muted">No repository is linked to this workload by what the server reports.</p>)}
           {tab === "audit" && (found.audit.length ? <Facts items={found.audit.map((a) => [when(a.at), `${a.actor}: ${a.detail}`])} /> : <p className="muted">No changes recorded.</p>)}
         </>

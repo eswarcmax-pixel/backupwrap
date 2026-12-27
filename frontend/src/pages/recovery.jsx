@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { pointPath, workloadPath } from "../paths";
 import { useResource } from "../api";
 import { ago, PRODUCTS } from "../components/blocks";
 import { ColumnMenu, ExportButton, Grid, useGridSettings } from "../components/grid";
@@ -8,7 +9,7 @@ import { Notice, when } from "../components/ui";
 import { PAGES } from "../terms";
 
 const COLUMNS = [
-  { key: "workload", label: "Workload", width: 180, fixed: true, value: (p) => p.workload, render: (p) => <Link className="link" to={`/app/protection?open=${p.asset_id}`}>{p.workload}</Link>, text: (p) => p.workload },
+  { key: "workload", label: "Workload", width: 180, fixed: true, value: (p) => p.workload, render: (p) => <Link className="link" to={workloadPath(p.asset_id)}>{p.workload}</Link>, text: (p) => p.workload },
   { key: "created", label: "Created", width: 190, value: (p) => p.created, render: (p) => <span title={ago(p.created)}>{when(p.created)}</span> },
   { key: "type", label: "Type", width: 110, value: (p) => p.type, render: (p) => p.type || "—" },
   { key: "vendor", label: "Vendor", width: 100, value: (p) => PRODUCTS[p.source].label, render: (p) => PRODUCTS[p.source].label },
@@ -20,6 +21,7 @@ const COLUMNS = [
 ];
 
 export default function RecoveryPoints() {
+  const navigate = useNavigate();
   const resource = useResource("/recovery-points", 60);
   const [filters, setFilters] = useState({ q: "", vendor: "", repository: "", type: "", malware: "" });
   const [settings, setSettings, defaults] = useGridSettings("points", { key: "created", direction: -1 }, ["server", "operations"]);
@@ -45,7 +47,7 @@ export default function RecoveryPoints() {
               <Select label="Type" value={filters.type} onChange={set("type")} options={unique(points, (p) => p.type)} />
               <Select label="Malware" value={filters.malware} onChange={set("malware")} options={unique(points, (p) => p.malware)} />
             </div>
-            <Grid columns={COLUMNS} rows={rows} rowKey={(p) => p.asset_id + p.point_id} settings={settings} onSettings={setSettings} empty="No restore point matches." />
+            <Grid columns={COLUMNS} rows={rows} rowKey={(p) => p.asset_id + p.point_id} onOpen={(p) => navigate(pointPath(p.asset_id, p.point_id))} settings={settings} onSettings={setSettings} empty="No restore point matches." />
           </div>
         </>
       );

@@ -1,9 +1,10 @@
 import { ExternalLink, Pause, Pencil, Play, Plus, RefreshCw, Stethoscope, Unplug } from "lucide-react";
 import { useState } from "react";
-import { Link, useOutletContext } from "react-router-dom";
+import { Link, useOutletContext, useNavigate } from "react-router-dom";
+import { serverPath } from "../paths";
 import { api, useResource } from "../api";
 import { ago, Panel, PRODUCTS } from "../components/blocks";
-import { Drawer, Facts, Figures, Heading, Section, Tabs, View } from "../components/kit";
+import { Drawer, Facts, Figures, Heading, Section, Tabs, useTab, View } from "../components/kit";
 import { can, useSite } from "../components/shell";
 import { Notice, Pill, useUi, when } from "../components/ui";
 import { PAGES, term } from "../terms";
@@ -288,10 +289,10 @@ function Capabilities({ capabilities }) {
   );
 }
 
-function Details({ id, data, admin, onClose, onChanged }) {
+export function Details({ id, data, admin, onClose, onChanged }) {
   const resource = useResource(`/connections/${id}`, 5);
   const { toast, confirm } = useUi();
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useTab("overview");
   const [editing, setEditing] = useState(false);
   const c = resource.data;
   if (!c) return <Drawer title="Connection" onClose={onClose}>{resource.error ? <Notice tone="error">{resource.error}</Notice> : <p className="muted">Loading…</p>}</Drawer>;
@@ -370,7 +371,8 @@ export default function Servers() {
   const admin = can(me, "connections.manage");
   const resource = useResource("/connections", 10);
   const { site } = useSite();
-  const [open, setOpen] = useState();
+  const navigate = useNavigate();
+  const open = (id) => navigate(serverPath(id));
   const [adding, setAdding] = useState();
   return (
     <View resource={resource}>{(data) => {
@@ -393,7 +395,7 @@ export default function Servers() {
                   {shown.map((c) => (
                     <tr key={c.id ?? c.agent_id + c.vendor}>
                       <td>
-                        {c.managed ? <button className="link cursor-pointer font-medium" onClick={() => setOpen(c.id)}>{c.name}</button> : <span className="font-medium">{c.name}</span>}
+                        {c.managed ? <Link className="link font-medium" to={serverPath(c.id)}>{c.name}</Link> : <span className="font-medium">{c.name}</span>}
                         {c.simulator && <span className="ml-2"><Simulator /></span>}
                         <p className="muted text-xs">{PRODUCTS[c.vendor].label} · {c.managed ? address(c) : "set in the collector's config file"}</p>
                       </td>
@@ -403,7 +405,7 @@ export default function Servers() {
                       <td className="text-right tabular-nums">{c.counts.jobs}</td><td className="text-right tabular-nums">{c.counts.workloads}</td>
                       <td title={c.last_success ? when(c.last_success) : undefined}>{ago(c.last_success)}</td>
                       <td className="text-right">{c.managed
-                        ? <button className="btn btn-sm" onClick={() => setOpen(c.id)}>Details</button>
+                        ? <Link className="btn btn-sm" to={serverPath(c.id)}>Open</Link>
                         : admin && <button className="btn btn-sm" onClick={() => setAdding({ vendor: c.vendor, agent_id: c.agent_id, adopt: true, name: c.name, ...DEFAULTS[c.vendor] })}>Manage here</button>}</td>
                     </tr>
                   ))}
@@ -414,10 +416,9 @@ export default function Servers() {
           </Panel>
           {adding && (
             <Drawer title={adding.adopt ? "Manage an existing server" : "Add Server"} subtitle={adding.adopt && "Its history is kept."} onClose={() => setAdding()}>
-              <AddServer data={data} initial={adding} onCancel={() => setAdding()} onSaved={(id) => { setAdding(); setOpen(id); resource.reload(); }} />
+              <AddServer data={data} initial={adding} onCancel={() => setAdding()} onSaved={(id) => { setAdding(); open(id); }} />
             </Drawer>
           )}
-          {open && <Details id={open} data={data} admin={admin} onClose={() => setOpen()} onChanged={resource.reload} />}
         </>
       );
     }}</View>

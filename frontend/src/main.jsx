@@ -27,6 +27,14 @@ const Incidents = page(() => import("./pages/incidents"));
 const Infrastructure = page(() => import("./pages/infrastructure"));
 const Storage = page(() => import("./pages/storage"));
 const Servers = page(() => import("./pages/servers"));
+const Coverage = page(() => import("./pages/coverage"));
+const resources = () => import("./pages/resources");
+const ComponentPage = page(resources, "ComponentPage");
+const JobPage = page(resources, "JobPage");
+const ExecutionPage = page(resources, "ExecutionPage");
+const WorkloadPage = page(resources, "WorkloadPage");
+const RestorePointPage = page(resources, "RestorePointPage");
+const ServerPage = page(resources, "ServerPage");
 const Agents = page(manage, "Agents");
 const Reports = page(() => import("./pages/reports"));
 const History = page(manage, "History");
@@ -52,7 +60,7 @@ const Protection = page(() => import("./pages/protection"));
 const Recovery = page(() => import("./pages/recovery"));
 const Compliance = page(() => import("./pages/compliance"));
 
-const SCREENS = { protection: Protection, recovery: Recovery, compliance: Compliance, jobs: Jobs, live: Live, incidents: Incidents, infrastructure: Infrastructure, storage: Storage, servers: Servers, agents: Agents,
+const SCREENS = { protection: Protection, recovery: Recovery, compliance: Compliance, jobs: Jobs, live: Live, incidents: Incidents, infrastructure: Infrastructure, storage: Storage, coverage: Coverage, servers: Servers, agents: Agents,
   reports: Reports, history: History, team: Team, roles: Roles, policies: Policies, approvals: Approvals, services: Services,
   sessions: Sessions, reviews: Reviews, authentication: Authentication, integrations: Integrations, audit: Audit, settings: Settings };
 
@@ -120,6 +128,12 @@ createRoot(document.getElementById("root")).render(
             <Route path="/app" element={<AppLayout />}>
               <Route index element={<Command />} />
               {Object.entries(SCREENS).map(([path, Screen]) => <Route key={path} path={path} element={<Screen />} />)}
+              <Route path="infrastructure/:agent_id/:source/:component_id" element={<ComponentPage />} />
+              <Route path="jobs/:agent_id/:source/:job_id" element={<JobPage />} />
+              <Route path="job-executions/:agent_id/:source/:job_id/:run_id" element={<ExecutionPage />} />
+              <Route path="protection/:asset_id" element={<WorkloadPage />} />
+              <Route path="recovery/:asset_id/:point_id" element={<RestorePointPage />} />
+              <Route path="servers/:connection_id" element={<ServerPage />} />
               <Route path="activity" element={<Navigate to="/app/live" replace />} />
               <Route path="alerts" element={<Navigate to="/app/integrations" replace />} />
               <Route path="security" element={<Navigate to="/app/settings" replace />} />
