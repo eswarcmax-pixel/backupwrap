@@ -405,6 +405,22 @@ def start_run(subclient):
     return add_run(subclient, "Running", time.time(), time.time() + RUN_SECONDS)["id"]
 
 
+# Reply shapes as Commvault's Python SDK reads them.
+COMMVAULT_LISTS = {
+    "/Client": lambda: {"clientProperties": [
+        {"client": {"clientEntity": {"clientId": key, "clientName": name, "hostName": f"{name}.sim.local",
+                                     "displayName": name}}}
+        for key, name in sorted((int(sub) - 90, v[0]) for sub, v in SUBCLIENTS.items())]},
+    "/ClientGroup": lambda: {"groups": [{"Id": 1, "name": "File servers"}, {"Id": 2, "name": "Databases"}]},
+    "/V2/MediaAgents": lambda: {"mediaAgentList": [
+        {"mediaAgent": {"mediaAgentId": 1, "mediaAgentName": "ma01"}, "status": 1,
+         "osInfo": {"OsDisplayInfo": {"OSName": "Windows Server 2022"}}}]},
+    "/Library": lambda: {"response": [{"entityInfo": {"id": 4, "name": "Disk library 1"}}]},
+    "/StoragePolicy": lambda: {"policies": [{"storagePolicyId": 9, "storagePolicyName": "Gold"}]},
+    "/V2/Plan": lambda: {"plans": [{"plan": {"planId": 3, "planName": "Server plan"}}]},
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, body=None):
         data = b"" if status == 204 else json.dumps(body or {}).encode()
@@ -546,6 +562,8 @@ class Handler(BaseHTTPRequestHandler):
         if (tokens.get(self.headers.get("Authtoken", "").removeprefix("QSDK "), 0) < time.time()
                 and not (bearer and bearer == access_pair[0])):
             return self.reply(401)
+        if method == "GET" and path in COMMVAULT_LISTS:
+            return self.reply(200, COMMVAULT_LISTS[path]())
         if (method, path) == ("GET", "/CommServ"):
             return self.reply(200, {"csVersionInfo": "11 SP40 (simulator)"})
         if (method, path) == ("GET", "/Job"):

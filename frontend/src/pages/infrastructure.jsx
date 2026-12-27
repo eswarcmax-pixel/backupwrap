@@ -19,14 +19,14 @@ export const HEALTH = {
   maintenance: ["idle", "Maintenance"], unknown: ["unknown", "Unknown"],
 };
 export const Health = ({ status }) => <Pill state={status} />;
-const TYPES_BY_VENDOR = { veeam: ["server", "proxy", "repository", "scaleout", "protectiongroup", "mountserver", "wanaccelerator", "replica", "license", "malwareevent"], commvault: ["client"] };
+const TYPES_BY_VENDOR = { veeam: ["server", "proxy", "repository", "scaleout", "protectiongroup", "mountserver", "wanaccelerator", "replica", "license", "malwareevent"], commvault: ["client", "clientgroup", "mediaagent", "library", "storagepolicy", "plan"] };
 const typeOptions = (vendor) => (vendor ? TYPES_BY_VENDOR[vendor] : Object.values(TYPES_BY_VENDOR).flat()).map((t) => [t, componentName(t, vendor || TYPE_VENDOR[t])]);
 const TYPE_VENDOR = Object.fromEntries(Object.entries(TYPES_BY_VENDOR).flatMap(([vendor, types]) => types.map((t) => [t, vendor])));
 const TYPE_FACTS = {
   platform: "Platform", restorePoints: "Restore points", sizeBytes: "Size in bytes", created: "Created", streams: "Streams",
   trafficPort: "Traffic port", cacheSize: "Cache size", default: "Default", licensedInstances: "Licensed instances",
   usedInstances: "Used instances", expires: "Expires", supportExpires: "Support expires", detected: "Detected",
-  machine: "Machine", detectedBy: "Detected by",
+  machine: "Machine", detectedBy: "Detected by", os: "Operating system", displayName: "Display name",
 };
 const RANK = ["offline", "degraded", "unknown", "maintenance", "online"];
 const keyOf = (c) => `${c.agent_id}|${c.source}|${c.component_id}`;
@@ -219,7 +219,7 @@ export default function Infrastructure() {
           </Heading>
           {servers.filter((s) => s.stale || !s.ok).map((s) => <Notice key={s.agent_id + s.source} tone={s.ok ? "warning" : "error"}>{PRODUCTS[s.source].label} at {s.agent}: {s.ok ? "data is stale" : s.error}. Last successful read: {ago(s.last_success)}.</Notice>)}
           {problems.map((p, i) => <Notice key={i}>{PRODUCTS[p.source].label} at {p.agent}: {p.part} could not be read, so earlier results are kept. {p.error}</Notice>)}
-          {servers.some((s) => s.source === "commvault") && <Notice>Commvault infrastructure is limited to client computers seen in recent jobs. MediaAgents, libraries and storage pools are not collected yet because their responses have not been verified.</Notice>}
+          {servers.some((s) => s.source === "commvault") && <Notice>Commvault lists are read as Commvault's Python SDK reads them and have not been tried on a real CommServe. Capacity, status, storage pools and mount paths are not collected.</Notice>}
           <Figures items={[figure("online", "Online"), figure("offline", "Offline", "bad"), figure("degraded", "Degraded", "warn"), figure("maintenance", "Maintenance"), figure("unknown", "Unknown")]} />
           <div className="grid gap-4 md:grid-cols-2">
             {[["By vendor", groups((c) => PRODUCTS[c.source].label)], ["By site", groups((c) => c.site || "No site")]].map(([title, list]) => (

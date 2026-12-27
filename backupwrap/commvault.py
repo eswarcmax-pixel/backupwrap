@@ -19,6 +19,7 @@ import urllib.parse
 from datetime import datetime, timezone
 
 from .common import Job, SourceError, UNVALIDATED
+from .commvault_infra import discover
 
 PAGE_SIZE = 100
 RUNS_PER_JOB = 20
@@ -91,29 +92,25 @@ class Commvault:
             **{key: yes if getattr(self.http, "simulator", False) else
                {"status": "unverified", "reason": "Listed by Commvault, but not yet validated on a real CommServe, so it is not offered."}
                for key in ("full", "suspend", "resume")},
-            "infrastructure": {"status": "unverified", "reason": "Only client computers seen in recent jobs. "
-                               "MediaAgent, library and pool responses have not been verified."},
-            "capacity": no("Library and storage pool response fields have not been verified."),
+            "infrastructure": {"status": "unverified", "reason": "Read as Commvault's Python SDK reads it; not yet "
+                               "tried on a real CommServe."},
+            "capacity": no("Library and storage pool capacity fields have not been verified."),
         }
 
     def inventory(self):
-        """Client computers named by recent jobs. Nothing else about the estate is known."""
+        """What the CommServe lists, plus which clients recent jobs protected."""
         clients, jobs = {}, {}
         for job in self.jobs():
             if job.workload:
                 clients[job.workload["id"]] = job.workload["name"]
                 jobs.setdefault(job.workload["id"], []).append(job.id)
-        # No documented endpoint for listing all clients or their recovery points has been verified,
-        # so this is what recent jobs show: never complete, and no recovery points.
+        # A listed client is not thereby a protected workload, so workloads stay those jobs show: never complete,
+        # and no recovery points.
         protection = {"ok": True, "complete": False, "points_collected": False, "problems": [
             "Commvault workloads are the client computers seen in recent jobs. Recovery points are not collected."],
             "assets": [{"id": f"client:{key}", "name": name, "kind": "Client computer", "platform": "",
                         "jobs": jobs[key]} for key, name in clients.items()]}
-        return {"components": [{"id": f"client:{key}", "type": "client", "name": name, "status": "unknown",
-                                "raw_status": "Seen in recent jobs", "meta": {}, "links": []}
-                               for key, name in clients.items()], "problems": [], "protection": protection,
-                # a client absent from recent jobs still exists, so this list never marks anything as gone
-                "categories": [{"category": "clients seen in jobs", "type": "client", "ok": True, "complete": False}]}
+        return {**discover(self, clients), "protection": protection}
 
     def _simulated(self):
         """Is this one of our simulators? It only says so in a reply, so sign in first if nothing was sent yet."""

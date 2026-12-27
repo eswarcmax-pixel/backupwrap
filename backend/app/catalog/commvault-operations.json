@@ -201,5 +201,10 @@
   {"method": "PUT", "path": "/Task", "resource": "schedule policy"},
   {"method": "PUT", "path": "/V2/StoragePolicy/{STORAGEPOLICYID}", "resource": "storage policy"},
   {"method": "PUT", "path": "/V2/StoragePolicy/{STORAGEPOLICYID}/Copy/{COPYID}", "resource": "storage policy copy"},
-  {"method": "PUT", "path": "/workflow", "resource": "workflow"}
+  {"method": "PUT", "path": "/workflow", "resource": "workflow"},
+  {"method": "GET", "path": "/CommServ", "resource": "CommServe", "via": "cvpysdk"},
+  {"method": "GET", "path": "/V2/MediaAgents", "resource": "MediaAgent", "via": "cvpysdk"},
+  {"method": "GET", "path": "/Library", "resource": "library", "via": "cvpysdk"},
+  {"method": "GET", "path": "/StoragePolicy", "resource": "storage policy", "via": "cvpysdk"},
+  {"method": "GET", "path": "/V2/Plan", "resource": "plan", "via": "cvpysdk"}
  ]}

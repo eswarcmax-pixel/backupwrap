@@ -35,3 +35,11 @@ Updated 27 December 2026. **Nothing has been validated against a real Veeam or C
 deployment on a real Linux or Windows server, CI never run.
 
 Real-server validation is blocked: it needs your authorization and an independent security review first.
+
+## Commvault discovery (read-only)
+
+Clients, client groups, MediaAgents, libraries, storage policies and plans are listed, using the paths and reply fields
+of Commvault's Python SDK (github.com/Commvault/cvpysdk). Five of those paths are not in the documentation library and
+are marked `"via": "cvpysdk"` in the operation list, which raises its total from 202 to 207. Unit and simulator tested;
+**not tried on a real CommServe**. Not collected: storage pools, mount paths, DDBs, capacity, status, subclients,
+schedules.

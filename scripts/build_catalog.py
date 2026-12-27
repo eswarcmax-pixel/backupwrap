@@ -47,7 +47,8 @@ IMPLEMENTED = {
     ],
     "commvault": [
         "POST /Login", "POST /Subclient/{subclientId}/action/backup", "POST /Job/{jobId}/action/kill",
-        "GET /Job",
+        "GET /Job", "GET /CommServ", "GET /Client", "GET /ClientGroup", "GET /V2/MediaAgents", "GET /Library",
+        "GET /StoragePolicy", "GET /V2/Plan",
     ],
 }
 

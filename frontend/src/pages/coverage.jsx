@@ -9,6 +9,7 @@ import { PAGES } from "../terms";
 
 const count = (list, classification) => list.filter((f) => f.classification === classification).length;
 const sum = (list, key) => list.reduce((total, f) => total + f[key], 0);
+const reads = (list) => list.reduce((total, f) => total + f.implemented.filter((o) => o.startsWith("GET ")).length, 0);
 const CLASSES = ["Partially supported", "Monitoring only", "Unverified", "Native console required"];
 
 export default function Coverage() {
@@ -25,7 +26,7 @@ export default function Coverage() {
           <Notice tone="warning">No feature has been validated against a real Veeam or Commvault server. "Built" means written and, where run at all, run against the simulators.</Notice>
           <section className="panel overflow-x-auto">
             <table className="table">
-              <thead><tr><th>Connected server</th><th>Vendor</th><th>Features listed</th>{CLASSES.map((c) => <th key={c}>{c}</th>)}<th>API operations built</th><th>Real-server validated</th></tr></thead>
+              <thead><tr><th>Connected server</th><th>Vendor</th><th>Features listed</th>{CLASSES.map((c) => <th key={c}>{c}</th>)}<th>API operations built</th><th>Of which reads (GET)</th><th>Other requests</th><th>Real-server validated</th></tr></thead>
               <tbody>
                 {connections.map((c) => {
                   const mine = features.filter((f) => f.vendor === c.vendor);
@@ -33,11 +34,11 @@ export default function Coverage() {
                     <tr key={c.id}>
                       <td><Link className="link" to={serverPath(c.id)}>{c.name}</Link>{c.simulator && <span className="muted text-xs"> (simulator)</span>}</td>
                       <td>{PRODUCTS[c.vendor].label}</td><td>{mine.length}</td>{CLASSES.map((name) => <td key={name}>{count(mine, name)}</td>)}
-                      <td>{sum(mine, "built")} of {sum(mine, "documented")}</td><td>0</td>
+                      <td>{sum(mine, "built")} of {sum(mine, "documented")}</td><td>{reads(mine)}</td><td>{sum(mine, "built") - reads(mine)}</td><td>0</td>
                     </tr>
                   );
                 })}
-                {!connections.length && <tr><td colSpan={9} className="muted !py-6 text-center">No server is connected.</td></tr>}
+                {!connections.length && <tr><td colSpan={11} className="muted !py-6 text-center">No server is connected.</td></tr>}
               </tbody>
             </table>
           </section>
