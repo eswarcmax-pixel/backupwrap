@@ -2,20 +2,21 @@ import { Activity, ArchiveRestore, BadgeCheck, Bell, Bot, Building2, Check, Clip
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { api, useResource } from "../api";
+import { PAGES } from "../terms";
 import { setPref, usePrefs } from "../prefs";
 import { ago, initials } from "./blocks";
 import { Mark, Pill } from "./ui";
 
 /** Only screens that work are listed. */
 export const GROUPS = [
-  ["Operations", [["", "Command Center", LayoutDashboard, "dashboard.view"], ["jobs", "Job Center", ListChecks, "jobs.view"], ["live", "Live Activity", Activity, "jobs.view"], ["incidents", "Alerts & Incidents", Siren, "incidents.view"]]],
-  ["Protection", [["protection", "Protection Center", ShieldCheck, "workloads.view"], ["recovery", "Recovery Points", ArchiveRestore, "recovery.view"], ["compliance", "Compliance", BadgeCheck, "workloads.view"]]],
-  ["Infrastructure", [["infrastructure", "Infrastructure Center", Network, "infrastructure.view"], ["storage", "Storage Intelligence", Database, "storage.view"], ["servers", "Connected Servers", Server, "connections.view"], ["agents", "Site Agents", Zap, "agents.view"]]],
-  ["Intelligence", [["reports", "Reports", FileBarChart, "reports.view"], ["history", "Run History", History, "jobs.view"]]],
+  ["Operations", [["", PAGES.dashboard, LayoutDashboard, "dashboard.view"], ["jobs", PAGES.jobs, ListChecks, "jobs.view"], ["live", PAGES.running, Activity, "jobs.view"], ["incidents", PAGES.alerts, Siren, "incidents.view"]]],
+  ["Protection", [["protection", PAGES.workloads, ShieldCheck, "workloads.view"], ["recovery", PAGES.restore_points, ArchiveRestore, "recovery.view"], ["compliance", PAGES.compliance, BadgeCheck, "workloads.view"]]],
+  ["Infrastructure", [["infrastructure", PAGES.infrastructure, Network, "infrastructure.view"], ["storage", PAGES.storage, Database, "storage.view"], ["servers", PAGES.servers, Server, "connections.view"], ["agents", PAGES.agents, Zap, "agents.view"]]],
+  ["Intelligence", [["reports", PAGES.reports, FileBarChart, "reports.view"], ["history", PAGES.history, History, "jobs.view"]]],
   ["Access", [["team", "Users & Groups", Users, "users.manage access.view"], ["roles", "Roles & Permissions", KeyRound, "users.manage access.view"], ["policies", "Access Policies", Scale, "access.view"],
     ["approvals", "Approval Requests", ClipboardCheck], ["services", "Service Accounts", Bot, "service_accounts.manage"], ["sessions", "Active Sessions", MonitorSmartphone, "sessions.manage"],
     ["reviews", "Access Reviews", ListTodo, "access.view"], ["authentication", "Authentication", Lock, "settings.manage"]]],
-  ["Administration", [["integrations", "Integrations", Plug, "integrations.manage"], ["audit", "Audit Log", ScrollText, "audit.view"], ["settings", "Settings", Settings]]],
+  ["Administration", [["integrations", "Integrations", Plug, "integrations.manage"], ["audit", PAGES.audit, ScrollText, "audit.view"], ["settings", "Settings", Settings]]],
 ];
 
 /** Whether the person holds a permission somewhere. What they may actually touch is decided by the server. */
@@ -126,15 +127,15 @@ function Notifications() {
   return (
     <Menu label={`Notifications, ${unseen} unacknowledged`} className="w-80"
       button={<span className="relative"><Bell className="size-4" />{unseen > 0 && <span className="absolute -top-2 -right-2 grid min-w-4 place-items-center rounded-full bg-bad px-1 text-[10px] font-semibold text-canvas">{unseen}</span>}</span>}>
-      <p className="label px-2.5 py-1">Open incidents</p>
+      <p className="label px-2.5 py-1">Open alerts</p>
       {open.slice(0, 6).map((i) => (
         <Link key={i.id} to="/app/incidents" className="menu-item items-start">
           <Pill state={i.severity} label=" " />
           <span className="min-w-0"><span className="block">{i.title}</span><span className="muted block text-xs">{ago(i.opened_at)}</span></span>
         </Link>
       ))}
-      {!open.length && <p className="muted px-2.5 py-2 text-xs">{resource.error ? "Could not load incidents." : "Nothing open."}</p>}
-      <Link to="/app/incidents" className="menu-item link border-t border-line">All incidents</Link>
+      {!open.length && <p className="muted px-2.5 py-2 text-xs">{resource.error ? "Could not load alerts." : "Nothing open."}</p>}
+      <Link to="/app/incidents" className="menu-item link border-t border-line">All alerts</Link>
     </Menu>
   );
 }

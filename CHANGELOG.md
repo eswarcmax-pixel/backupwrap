@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-27 — Vendor-native terminology
+
+- Screens renamed to familiar names (Backup Jobs, Running Jobs, Alerts, Protected Workloads, Restore Points,
+  Backup Infrastructure, Backup Storage, Backup Servers). Addresses and the API are unchanged.
+- Commvault jobs show Backup Now, Kill and Resubmit, Job IDs, and the client, agent, backup set and subclient.
+  Veeam jobs show Job Sessions and Session IDs.
+- One terminology registry for the screens and the server. See TERMINOLOGY.md.
+
 ## 2026-12-27 — Identity and access management
 
 - Central server-side authorization: roles scoped to organization, site, server or workload; groups; custom

@@ -23,7 +23,7 @@ The agent runs next to the backup servers. Their passwords stay there; only job 
 
 ## What works today
 
-- **Job Center:** failures first, filters, saved views, run history, logs, live progress, bulk operations.
+- **Backup Jobs:** failures first, filters, saved views, run history, logs, live progress, bulk operations.
 - **Operations:** start, stop, retry, enable, disable where the vendor supports it, tracked until the run finishes.
 - **Infrastructure and storage (Veeam):** inventory, health, topology, capacity history and forecasts.
   Commvault shows client computers only.

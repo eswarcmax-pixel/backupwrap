@@ -1,4 +1,4 @@
-"""Store discovered workloads and recovery points, and keep each workload's protection state current."""
+"""Store discovered workloads and restore points, and keep each workload's protection state current."""
 
 from datetime import datetime, timedelta, timezone
 

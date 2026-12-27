@@ -1,0 +1,423 @@
+{
+ "versions": {
+  "veeam": "Backup & Replication 13, REST API 1.3 (not yet tried on a real server)",
+  "commvault": "Platform Release 11 REST API (not yet tried on a real CommServe)"
+ },
+ "pages": {
+  "dashboard": "Dashboard",
+  "jobs": "Backup Jobs",
+  "running": "Running Jobs",
+  "alerts": "Alerts",
+  "workloads": "Protected Workloads",
+  "restore_points": "Restore Points",
+  "compliance": "SLA Compliance",
+  "infrastructure": "Backup Infrastructure",
+  "storage": "Backup Storage",
+  "servers": "Backup Servers",
+  "agents": "Site Agents",
+  "reports": "Reports",
+  "history": "Job History",
+  "audit": "Audit Logs"
+ },
+ "entities": {
+  "backup_server": {
+   "unified": "Backup Server",
+   "veeam": "Backup Server",
+   "commvault": "CommServe",
+   "context": "Connections",
+   "description": "The server that runs the backup product and answers its API."
+  },
+  "commcell": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "CommCell",
+   "context": "Connections",
+   "description": "Everything one CommServe manages."
+  },
+  "job": {
+   "unified": "Backup Job",
+   "veeam": "Backup Job",
+   "commvault": "Subclient",
+   "context": "Job lists and details",
+   "description": "A Veeam job is a saved configuration. Commvault reports individual jobs, so BackupWrap lists them by subclient and job type."
+  },
+  "job_run": {
+   "unified": "Job Session",
+   "veeam": "Job Session",
+   "commvault": "Job",
+   "context": "Job details and history",
+   "description": "One execution, with its own identifier."
+  },
+  "job_runs": {
+   "unified": "Job Sessions",
+   "veeam": "Job Sessions",
+   "commvault": "Jobs",
+   "context": "Job details and history",
+   "description": "Executions, newest first."
+  },
+  "job_run_id": {
+   "unified": "Run ID",
+   "veeam": "Session ID",
+   "commvault": "Job ID",
+   "context": "Job details",
+   "description": "The vendor's identifier of one execution."
+  },
+  "vendor_status": {
+   "unified": "Vendor status",
+   "veeam": "Veeam status",
+   "commvault": "Commvault status",
+   "context": "Job details",
+   "description": "The status exactly as the server sent it."
+  },
+  "vendor_message": {
+   "unified": "Vendor message",
+   "veeam": "Session message",
+   "commvault": "Pending reason",
+   "context": "Job details",
+   "description": "The server's own text, not rewritten."
+  },
+  "protected_workload": {
+   "unified": "Protected Workload",
+   "veeam": "Protected Workload",
+   "commvault": "Client",
+   "context": "Workloads and jobs",
+   "description": "The machine or data set being protected."
+  },
+  "restore_point": {
+   "unified": "Restore Point",
+   "veeam": "Restore Point",
+   "commvault": "Recovery Point",
+   "context": "Workloads and recovery",
+   "description": "A point in time that data can be restored from."
+  },
+  "restore": {
+   "unified": "Restore",
+   "veeam": "Restore",
+   "commvault": "Restore",
+   "context": "Recovery",
+   "description": "Returning data from a restore point. Not available in BackupWrap."
+  },
+  "managed_server": {
+   "unified": "Managed Server",
+   "veeam": "Managed Server",
+   "commvault": null,
+   "context": "Backup Infrastructure",
+   "description": "A host added to Veeam Backup & Replication."
+  },
+  "backup_proxy": {
+   "unified": "Backup Proxy",
+   "veeam": "Backup Proxy",
+   "commvault": null,
+   "context": "Backup Infrastructure",
+   "description": "Moves data between the source and the repository. Not the same as a MediaAgent."
+  },
+  "backup_repository": {
+   "unified": "Backup Repository",
+   "veeam": "Backup Repository",
+   "commvault": null,
+   "context": "Infrastructure and storage",
+   "description": "Where Veeam stores backup files."
+  },
+  "scale_out_repository": {
+   "unified": "Scale-out Backup Repository",
+   "veeam": "Scale-out Backup Repository",
+   "commvault": null,
+   "context": "Infrastructure and storage",
+   "description": "Several repositories used as one, made of performance, capacity and archive extents."
+  },
+  "protection_group": {
+   "unified": "Protection Group",
+   "veeam": "Protection Group",
+   "commvault": null,
+   "context": "Backup Infrastructure",
+   "description": "Computers managed together for Veeam Agent backup."
+  },
+  "backup_copy_job": {
+   "unified": null,
+   "veeam": "Backup Copy Job",
+   "commvault": null,
+   "context": "Jobs",
+   "description": "Copies restore points to a second repository."
+  },
+  "instant_recovery": {
+   "unified": null,
+   "veeam": "Instant Recovery",
+   "commvault": null,
+   "context": "Recovery",
+   "description": "Starting a machine directly from its backup."
+  },
+  "replication": {
+   "unified": "Replication",
+   "veeam": "Replication",
+   "commvault": "Replication",
+   "context": "Recovery",
+   "description": "Keeping a ready copy of a machine."
+  },
+  "failover": {
+   "unified": "Failover",
+   "veeam": "Failover",
+   "commvault": "Failover",
+   "context": "Recovery",
+   "description": "Switching to the replica."
+  },
+  "failback": {
+   "unified": "Failback",
+   "veeam": "Failback",
+   "commvault": "Failback",
+   "context": "Recovery",
+   "description": "Returning to the original machine."
+  },
+  "client": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Client",
+   "context": "Backup Infrastructure",
+   "description": "A computer or application registered in the CommCell."
+  },
+  "client_group": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Client Group",
+   "context": "Infrastructure",
+   "description": "Clients managed together."
+  },
+  "media_agent": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "MediaAgent",
+   "context": "Infrastructure",
+   "description": "Reads and writes storage and holds deduplication databases. Not the same as a Veeam backup proxy."
+  },
+  "cv_agent": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Agent",
+   "context": "Jobs and infrastructure",
+   "description": "Commvault software on a client for one kind of data. Not a BackupWrap Site Agent."
+  },
+  "instance": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Instance",
+   "context": "Job details",
+   "description": "One installation of an application protected by an agent."
+  },
+  "backup_set": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Backup Set",
+   "context": "Job details",
+   "description": "A grouping of subclients under an agent or instance."
+  },
+  "subclient": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Subclient",
+   "context": "Job details",
+   "description": "The content that one set of backup jobs protects."
+  },
+  "backup_plan": {
+   "unified": "Backup Plan",
+   "veeam": null,
+   "commvault": "Backup Plan",
+   "context": "Policies",
+   "description": "Commvault's storage, schedule and retention settings applied together."
+  },
+  "storage_policy": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Storage Policy",
+   "context": "Policies",
+   "description": "Where backup data goes and how long it is kept."
+  },
+  "schedule_policy": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Schedule Policy",
+   "context": "Policies",
+   "description": "Schedules shared by several clients."
+  },
+  "storage_pool": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Storage Pool",
+   "context": "Storage",
+   "description": "Storage that plans write to."
+  },
+  "library": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Library",
+   "context": "Storage",
+   "description": "Disk, cloud or tape storage attached to MediaAgents."
+  },
+  "mount_path": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Mount Path",
+   "context": "Storage",
+   "description": "One location inside a disk or cloud library."
+  },
+  "ddb": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Deduplication Database",
+   "context": "Storage",
+   "description": "Index of stored data blocks."
+  },
+  "aux_copy": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Auxiliary Copy",
+   "context": "Jobs",
+   "description": "Copies data from the primary copy to another copy."
+  },
+  "access_node": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Access Node",
+   "context": "Infrastructure",
+   "description": "The machine that reads virtual machine or cloud data."
+  },
+  "job_controller": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Job Controller",
+   "context": "Jobs",
+   "description": "Commvault's view of current jobs."
+  },
+  "site_agent": {
+   "unified": "Site Agent",
+   "veeam": "Site Agent",
+   "commvault": "Site Agent",
+   "context": "Connections",
+   "description": "BackupWrap's own program at your site. It is not a Commvault agent or a Veeam Agent."
+  }
+ },
+ "actions": {
+  "start": {
+   "unified": "Start / Backup Now",
+   "veeam": {
+    "label": "Start",
+    "effect": "Runs the job now. It does not request an Active Full.",
+    "implemented": true,
+    "destructive": false
+   },
+   "commvault": {
+    "label": "Backup Now",
+    "effect": "Starts an incremental backup of this subclient.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Job operations",
+   "permission": "jobs.start"
+  },
+  "stop": {
+   "unified": "Stop / Kill",
+   "veeam": {
+    "label": "Stop",
+    "effect": "Stops gracefully: machines being processed finish first, the rest are not processed.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": {
+    "label": "Kill",
+    "effect": "Ends the job. A killed job cannot be resumed.",
+    "implemented": true,
+    "destructive": true
+   },
+   "context": "Job operations",
+   "permission": "jobs.stop"
+  },
+  "retry": {
+   "unified": "Retry / Resubmit",
+   "veeam": {
+    "label": "Retry",
+    "effect": "Runs the job again for what failed in the last session.",
+    "implemented": true,
+    "destructive": false
+   },
+   "commvault": {
+    "label": "Resubmit",
+    "effect": "Submits a new job with the same options. It does not continue the old job.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Job operations",
+   "permission": "jobs.retry"
+  },
+  "enable": {
+   "unified": "Enable",
+   "veeam": {
+    "label": "Enable",
+    "effect": "Lets the job run on its schedule again.",
+    "implemented": true,
+    "destructive": false
+   },
+   "commvault": null,
+   "context": "Job operations",
+   "permission": "jobs.enable"
+  },
+  "disable": {
+   "unified": "Disable",
+   "veeam": {
+    "label": "Disable",
+    "effect": "The job does not run until it is enabled.",
+    "implemented": true,
+    "destructive": true
+   },
+   "commvault": null,
+   "context": "Job operations",
+   "permission": "jobs.disable"
+  },
+  "suspend": {
+   "unified": "Suspend",
+   "veeam": null,
+   "commvault": {
+    "label": "Suspend",
+    "effect": "Pauses a job so it can be resumed.",
+    "implemented": false,
+    "destructive": false
+   },
+   "context": "Job operations",
+   "permission": null
+  },
+  "resume": {
+   "unified": "Resume",
+   "veeam": null,
+   "commvault": {
+    "label": "Resume",
+    "effect": "Continues a suspended job.",
+    "implemented": false,
+    "destructive": false
+   },
+   "context": "Job operations",
+   "permission": null
+  },
+  "restore": {
+   "unified": "Restore",
+   "veeam": {
+    "label": "Restore",
+    "effect": "Returns data from a restore point.",
+    "implemented": false,
+    "destructive": true
+   },
+   "commvault": {
+    "label": "Restore",
+    "effect": "Returns data from a recovery point.",
+    "implemented": false,
+    "destructive": true
+   },
+   "context": "Job operations",
+   "permission": null
+  }
+ },
+ "components": {
+  "server": "managed_server",
+  "proxy": "backup_proxy",
+  "repository": "backup_repository",
+  "scaleout": "scale_out_repository",
+  "protectiongroup": "protection_group",
+  "client": "client"
+ }
+}

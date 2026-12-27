@@ -7,13 +7,16 @@ import { bytes, Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section,
 import { useSite } from "../components/shell";
 import { Loading, Notice, Pill, STATE, when } from "../components/ui";
 import { CapacityChart, ForecastNote, Meter } from "./storage";
+import { componentKey, componentName, PAGES, term, tip } from "../terms";
 
 export const HEALTH = {
   online: ["success", "Online"], offline: ["failed", "Offline"], degraded: ["warning", "Degraded"],
   maintenance: ["idle", "Maintenance"], unknown: ["unknown", "Unknown"],
 };
 export const Health = ({ status }) => <Pill state={status} />;
-export const KINDS = { server: "Server", proxy: "Proxy", repository: "Repository", scaleout: "Scale-out repository", protectiongroup: "Protection group", client: "Client computer" };
+const TYPES_BY_VENDOR = { veeam: ["server", "proxy", "repository", "scaleout", "protectiongroup"], commvault: ["client"] };
+const typeOptions = (vendor) => (vendor ? TYPES_BY_VENDOR[vendor] : Object.values(TYPES_BY_VENDOR).flat()).map((t) => [t, componentName(t, vendor || TYPE_VENDOR[t])]);
+const TYPE_VENDOR = Object.fromEntries(Object.entries(TYPES_BY_VENDOR).flatMap(([vendor, types]) => types.map((t) => [t, vendor])));
 const RANK = ["offline", "degraded", "unknown", "maintenance", "online"];
 const keyOf = (c) => `${c.agent_id}|${c.source}|${c.component_id}`;
 const NONE = { q: "", vendor: "", site: "", type: "", status: "" };
@@ -21,10 +24,10 @@ const NONE = { q: "", vendor: "", site: "", type: "", status: "" };
 const COLUMNS = [
   { key: "name", label: "Component", width: 240, fixed: true, value: (c) => c.name.toLowerCase(), render: (c) => <span className="block truncate font-medium" title={c.name}>{c.name}</span> },
   { key: "status", label: "Health", width: 150, value: (c) => RANK.indexOf(c.status), render: (c) => <span className="flex items-center gap-1.5"><Health status={c.status} />{c.stale && <Pill state="stale" />}</span> },
-  { key: "type", label: "Type", width: 170, value: (c) => c.type, render: (c) => KINDS[c.type] },
+  { key: "type", label: "Type", width: 170, value: (c) => c.type, render: (c) => <span title={tip(componentKey(c.type))}>{componentName(c.type, c.source)}</span> },
   { key: "vendorType", label: "Vendor type", width: 150, value: (c) => c.meta.vendorType, render: (c) => c.meta.vendorType || <span className="muted">—</span> },
   { key: "vendor", label: "Vendor", width: 110, value: (c) => c.source, render: (c) => PRODUCTS[c.source].label },
-  { key: "agent", label: "Backup server (agent)", width: 170, value: (c) => c.agent, render: (c) => c.agent },
+  { key: "agent", label: "Backup server", width: 170, value: (c) => c.agent, render: (c) => c.agent },
   { key: "site", label: "Site", width: 120, value: (c) => c.site, render: (c) => c.site || <span className="muted">Not set</span> },
   { key: "raw", label: "Vendor status", width: 170, render: (c) => <span className="muted">{c.raw_status}</span> },
   { key: "seen", label: "Last read", width: 120, value: (c) => c.last_seen, render: (c) => <span title={when(c.last_seen)}>{ago(c.last_seen)}</span> },
@@ -37,7 +40,7 @@ export function ComponentDrawer({ component, onClose, onOpen }) {
   const c = data?.component ?? component;
   return (
     <Drawer title={component.name} onClose={onClose}
-      subtitle={<><Health status={c.status} /><span>{KINDS[c.type]} · {PRODUCTS[c.source].label} · {c.agent}</span></>}>
+      subtitle={<><Health status={c.status} /><span>{componentName(c.type, c.source)} · {PRODUCTS[c.source].label} · {c.agent}</span></>}>
       {!data ? (resource.error ? <Notice tone="error">{resource.error}</Notice> : <Loading />) : (
         <>
           {c.stale && <Notice>This was last read {ago(c.last_seen)}. It may no longer be true.</Notice>}
@@ -71,7 +74,7 @@ export function ComponentDrawer({ component, onClose, onOpen }) {
             ))}
             {!data.jobs.length && <p className="muted">No job is linked to this component by the vendor.</p>}
           </Section>
-          <Section title="Incidents">
+          <Section title="Alerts">
             {data.incidents.map((i) => <p key={i.id} className="py-0.5"><span className="font-medium">{i.title}</span> <span className="muted text-xs">{when(i.opened_at)} · {i.resolved_at ? "resolved" : "open"}</span></p>)}
             {!data.incidents.length && <p className="muted">None recorded.</p>}
           </Section>
@@ -91,10 +94,10 @@ function Topology({ servers, components, onOpen }) {
   return servers.map((server) => {
     const mine = components.filter((c) => c.agent_id === server.agent_id && c.source === server.source);
     const columns = [
-      ["Backup server", [{ component_id: "backupserver", name: `${PRODUCTS[server.source].label} · ${server.agent}`, status: !server.ok ? "offline" : server.stale ? "unknown" : "online", links: [] }]],
-      ["Managed servers", mine.filter((c) => c.type === "server")],
-      ["Proxies and repositories", mine.filter((c) => c.type === "proxy" || c.type === "repository")],
-      ["Scale-out repositories", mine.filter((c) => c.type === "scaleout")],
+      [term("backup_server", server.source), [{ component_id: "backupserver", name: `${PRODUCTS[server.source].label} · ${server.agent}`, status: !server.ok ? "offline" : server.stale ? "unknown" : "online", links: [] }]],
+      ["Managed Servers", mine.filter((c) => c.type === "server")],
+      ["Backup Proxies and Repositories", mine.filter((c) => c.type === "proxy" || c.type === "repository")],
+      ["Scale-out Backup Repositories", mine.filter((c) => c.type === "scaleout")],
     ];
     if (!mine.some((c) => ["server", "proxy", "repository", "scaleout"].includes(c.type))) {
       return (
@@ -162,7 +165,7 @@ export default function Infrastructure() {
       const groups = (get) => Object.entries(Object.groupBy(components, get));
       return (
         <>
-          <Heading title="Infrastructure Center" note={`${site || "All sites"} · what your backup servers report, read-only.`}>
+          <Heading title={PAGES.infrastructure} note={`${site || "All sites"} · what your backup servers report, read-only.`}>
             {tab === "inventory" && <><ExportButton name="infrastructure" columns={COLUMNS} rows={shown} /><SavedViews page="infrastructure" current={filters} onApply={setFilters} /><ColumnMenu columns={COLUMNS} settings={settings} onChange={setSettings} defaults={defaults} /></>}
           </Heading>
           {servers.filter((s) => s.stale || !s.ok).map((s) => <Notice key={s.agent_id + s.source} tone={s.ok ? "warning" : "error"}>{PRODUCTS[s.source].label} at {s.agent}: {s.ok ? "data is stale" : s.error}. Last successful read: {ago(s.last_success)}.</Notice>)}
@@ -186,9 +189,9 @@ export default function Infrastructure() {
             <section className="panel overflow-hidden">
               <div className="flex flex-wrap gap-2 border-b border-line p-3">
                 <SearchBox label="Search name, host, type or id" value={filters.q} onChange={set("q")} />
-                <Select label="Vendor" value={filters.vendor} onChange={set("vendor")} options={Object.entries(PRODUCTS).map(([k, p]) => [k, p.label])} />
+                <Select label="Vendor" value={filters.vendor} onChange={(vendor) => setFilters({ ...filters, vendor, type: "" })} options={Object.entries(PRODUCTS).map(([k, p]) => [k, p.label])} />
                 <Select label="Site" value={filters.site} onChange={set("site")} options={unique(components, (c) => c.site)} />
-                <Select label="Type" value={filters.type} onChange={set("type")} options={Object.entries(KINDS)} />
+                <Select label="Type" value={filters.type} onChange={set("type")} options={typeOptions(filters.vendor)} />
                 <Select label="Health" value={filters.status} onChange={set("status")} options={Object.entries(HEALTH).map(([k, v]) => [k, v[1]])} />
                 {Object.values(filters).some(Boolean) && <button className="btn" onClick={() => setFilters(NONE)}>Clear</button>}
               </div>

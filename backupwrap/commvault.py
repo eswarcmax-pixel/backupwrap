@@ -188,7 +188,8 @@ class Commvault:
             ids = [str(i) for i in body["jobIds"]]
             return f"Commvault started job {', '.join(ids)}", ids[0]
         if codes:
-            return f"Commvault accepted the {action} request", None
+            verb = {"start": "Backup Now", "stop": "Kill", "retry": "Resubmit"}[action]
+            return f"Commvault accepted the {verb} request", None
         raise SourceError("Commvault's reply did not confirm the request")
 
     def _summaries(self):
@@ -255,6 +256,9 @@ class Commvault:
                 progress=latest["progress"] if latest["state"] == "running" else None,
                 message=latest["message"],
                 runs=runs,
+                native={key: str(value) for key, value in (
+                    ("client", client), ("cv_agent", subclient.get("appName")),
+                    ("backup_set", subclient.get("backupsetName")), ("subclient", subclient.get("subclientName"))) if value},
                 workload={"id": str(subclient["clientId"]), "name": client or "client"}
                 if subclient.get("clientId") else None,
             ))

@@ -4,16 +4,16 @@ from .rules import ratio
 
 DEFINITIONS = {
     "workloads": "Workloads discovered on connected backup servers, plus imported machines not linked to one.",
-    "protected": "Workloads with at least one recovery point, not stale and not disabled.",
+    "protected": "Workloads with at least one restore point, not stale and not disabled.",
     "unprotected": "Imported machines no backup server holds a backup of, when every relevant server was read completely.",
     "unknown": "Workloads whose protection cannot be judged, including stale ones.",
-    "coverage": "Protected ÷ (protected + unprotected + without a recovery point + disabled). Unknown and stale are left out.",
-    "rpo_compliance": "Workloads with a recovery point within their objective ÷ workloads where this can be judged.",
-    "rp_availability": "Workloads with at least one recovery point ÷ workloads whose recovery points are collected.",
+    "coverage": "Protected ÷ (protected + unprotected + without a restore point + disabled). Unknown and stale are left out.",
+    "rpo_compliance": "Workloads with a restore point within their objective ÷ workloads where this can be judged.",
+    "rp_availability": "Workloads with at least one restore point ÷ workloads whose restore points are collected.",
     "success_rate": "Finished runs that succeeded or had warnings ÷ finished runs that succeeded, warned or failed.",
     "mean_duration": "Average of end minus start over finished runs that report both.",
     "violations": "Periods during which a workload was past its recovery point objective, clipped to the report period.",
-    "missed": "Whole objective intervals that passed without a recovery point between one point and the next.",
+    "missed": "Whole objective intervals that passed without a restore point between one point and the next.",
     "rto": "Not measured: BackupWrap records no restores.",
 }
 

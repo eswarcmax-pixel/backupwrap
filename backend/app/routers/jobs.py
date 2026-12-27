@@ -13,6 +13,7 @@ from ..audit import audit
 from ..config import HISTORY_DAYS
 from ..deps import admin, tenant
 from ..iam import access, approvals
+from ..terms import action_label
 from ..security import new_id
 from ..operations import OPEN, expire, record
 from .agents import STATES, agents
@@ -43,7 +44,7 @@ class Bulk(BaseModel):
 
 # A job's data is stale when the agent is quiet or its last successful read is old.
 JOBS = ("select j.agent_id, a.name as agent, a.actions_allowed, site.name as site, j.source, j.job_id, j.name, j.type, "
-        "j.state, j.raw_status, j.last_run, j.next_run, j.actions, j.run_id, j.progress, j.message, j.repository_id, "
+        "j.state, j.raw_status, j.last_run, j.next_run, j.actions, j.run_id, j.progress, j.message, j.repository_id, j.native, "
         "w.name as workload, sv.last_success as synced_at, a.last_seen is null "
         "or a.last_seen < now() - interval '3 minutes' or sv.last_success is null "
         "or sv.last_success < now() - interval '5 minutes' as stale from job j join agent a on a.id = j.agent_id "
@@ -164,7 +165,7 @@ def request_action(t, target, action):
         approvals.authorize(t, f"jobs.{action}", resource, "job_action",
                             {"server": server, "agent_id": target.agent_id, "source": target.source,
                              "job_id": target.job_id, "action": action},
-                            f"{action.title()} job {target.job_id} on {resource and resource['resource.vendor']}")
+                            f"{action_label(action, target.source)}: {target.source.title()} job {target.job_id}")
     expire(org)
     name, refusal = target.job_id, None
     with db.transaction() as conn:
@@ -211,13 +212,13 @@ def request_action(t, target, action):
 @approvals.handler("job_action")
 def approved_action(t, payload):
     name = request_action(t, Target(**{k: payload[k] for k in ("agent_id", "source", "job_id")}), payload["action"])
-    return f"{payload['action'].title()} queued for “{name}”."
+    return f"{action_label(payload['action'], payload['source'])} queued for “{name}”."
 
 
 @router.post("/actions")
 def queue_action(body: Action, t=Depends(tenant)):
     name = request_action(t, body, body.action)
-    return {"message": f"{body.action.title()} queued for “{name}”."}
+    return {"message": f"{action_label(body.action, body.source)} queued for “{name}”."}
 
 
 @router.post("/actions/bulk")
@@ -235,7 +236,7 @@ def bulk_action(body: Bulk, t=Depends(tenant)):
 @router.get("/activity")
 def activity(t=Depends(tenant)):
     expire(t["org_id"])
-    return {"actions": db.all_rows("select id, created_at, requested_by, action, job_name, status, detail "
+    return {"actions": db.all_rows("select id, created_at, requested_by, source, action, job_name, status, detail "
                                    "from action_request where org_id = %s order by created_at desc limit 300",
                                    t["org_id"])}
 

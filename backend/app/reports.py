@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 
 from . import dataset, db, metrics
+from .terms import action_label, component_name, term
 from .forecast import forecast
 from .incidents import history, size
 from .periods import bounds, zone
@@ -17,10 +18,10 @@ TEMPLATES = (  # key, group, title
     ("growth", "Infrastructure", "Capacity growth and forecast"),
     ("rpo", "Compliance", "RPO compliance"), ("sla", "Compliance", "SLA compliance"),
     ("unprotected", "Compliance", "Unprotected and unknown workloads"), ("critical", "Compliance", "Critical workloads"),
-    ("recovery_points", "Compliance", "Recovery point availability"), ("trend", "Compliance", "Historical compliance"),
+    ("recovery_points", "Compliance", "Restore point availability"), ("trend", "Compliance", "Historical compliance"),
     ("executive", "Management", "Executive summary"), ("weekly_operations", "Management", "Weekly operations"),
     ("monthly_compliance", "Management", "Monthly compliance"), ("by_site", "Management", "Site comparison"),
-    ("by_vendor", "Management", "Vendor comparison"), ("risk", "Management", "Risks and incidents"),
+    ("by_vendor", "Management", "Vendor comparison"), ("risk", "Management", "Risks and alerts"),
 )
 TITLES = {key: title for key, _, title in TEMPLATES}
 MAX_ROWS = 5000
@@ -58,7 +59,7 @@ def _summary(c, *keys):
     now.update(violations=count, violation_time=duration(seconds))
     labels = {"workloads": "Workloads", "protected": "Protected", "unprotected": "Confirmed unprotected",
               "unknown": "Unknown or stale", "at_risk": "Need attention", "coverage": "Protection coverage",
-              "rpo_compliance": "RPO compliance", "rp_availability": "Recovery point availability",
+              "rpo_compliance": "RPO compliance", "rp_availability": "Restore point availability",
               "critical_at_risk": "Critical workloads at risk", "runs": "Finished runs", "failed": "Failed runs",
               "success_rate": "Success rate", "mean_duration": "Mean duration",
               "repeated_failures": "Jobs failing 3 times or more", "violations": "RPO violations",
@@ -73,14 +74,14 @@ def _runs(c, states):
     rows = [[r["job"] or r["job_id"], r["source"].title(), r["site"] or "—", r["state"].title(), c.at(r["started"]),
              duration((r["ended"] - r["started"]).total_seconds() if r["ended"] and r["started"] else None),
              r["message"] or ""] for r in c.runs if states is None or r["state"] in states]
-    return ["Job", "Vendor", "Site", "Result", "Started", "Duration", "Message"], rows
+    return ["Backup job", "Vendor", "Site", "Result", "Started", "Duration", "Vendor message"], rows
 
 
 def _workloads(c, assets):
     rows = [[a["name"], a["kind"], a["source"].title() if a["agent_id"] else "Imported", a["site"] or "—",
              a["criticality"].title(), a["state"].replace("_", " ").title(), c.at(a["latest_point"]),
              f"{a['rpo_hours']}h" if a["rpo_hours"] else "—", a["reason"]] for a in assets]
-    return ["Workload", "Type", "Source", "Site", "Criticality", "Protection", "Newest recovery point", "RPO",
+    return ["Workload", "Type", "Source", "Site", "Criticality", "Protection", "Newest restore point", "RPO",
             "Why"], rows
 
 
@@ -122,11 +123,11 @@ def _infrastructure(c, template):
     rows = [r for r in rows if all(not c.filters.get(k) or r[k] == c.filters[k] for k in ("site", "source"))]
     if template == "infra_health":
         return ["Component", "Type", "Vendor", "Site", "Health", "Vendor status", "Last read"], [
-            [r["name"], r["type"], r["source"].title(), r["site"] or "—", r["status"].title(), r["raw_status"],
+            [r["name"], component_name(r["type"], r["source"]), r["source"].title(), r["site"] or "—", r["status"].title(), r["raw_status"],
              c.at(r["last_seen"])] for r in rows]
     stores = [r for r in rows if r["total_bytes"]]
     if template == "capacity":
-        return ["Repository", "Vendor", "Site", "Total", "Free", "Used"], [
+        return ["Backup repository", "Vendor", "Site", "Total", "Free", "Used"], [
             [r["name"], r["source"].title(), r["site"] or "—", size(r["total_bytes"]), size(r["free_bytes"]),
              percent(int(1000 * (r["total_bytes"] - r["free_bytes"]) / r["total_bytes"]) / 10)] for r in stores]
     series = history(c.org_id)
@@ -136,7 +137,7 @@ def _infrastructure(c, template):
         out.append([r["name"], r["source"].title(), size(r["total_bytes"]), estimate["observations"],
                     estimate["days_to_full"] if estimate["days_to_full"] is not None else "Not forecast",
                     estimate["confidence"] or "—"])
-    return ["Repository", "Vendor", "Total", "Days of readings", "Days to full", "Confidence"], out
+    return ["Backup repository", "Vendor", "Total", "Days of readings", "Days to full", "Confidence"], out
 
 
 def build(org_id, org_name, template, first, last, tz_name="UTC", filters=None):
@@ -160,8 +161,8 @@ def build(org_id, org_name, template, first, last, tz_name="UTC", filters=None):
     elif template == "running":
         summary = ()
         columns = ["What", "Name", "Status", "Since"]
-        rows = [["Run", r["job"] or r["job_id"], "Running", c.at(r["started"])] for r in c.runs if r["state"] == "running"]
-        rows += [["Operation", f"{r['action']} · {r['job_name']}", r["status"].title(), c.at(r["created_at"])]
+        rows = [[term("job_run", r["source"]), r["job"] or r["job_id"], "Running", c.at(r["started"])] for r in c.runs if r["state"] == "running"]
+        rows += [["Operation", f"{action_label(r['action'], r['source'])} · {r['job_name']}", r["status"].title(), c.at(r["created_at"])]
                  for r in db.all_rows("select * from action_request where org_id = %s and status in "
                                       "('requested', 'authorized', 'queued', 'dispatched', 'accepted', 'running') "
                                       "order by created_at desc", org_id)]
@@ -204,12 +205,12 @@ def build(org_id, org_name, template, first, last, tz_name="UTC", filters=None):
         chart = _trend(c)[2]
     else:  # risk
         summary = ("at_risk", "critical_at_risk", "unprotected", "violations")
-        columns = ["Severity", "Incident", "Detail", "Opened", "Acknowledged"]
+        columns = ["Severity", "Alert", "Detail", "Opened", "Acknowledged"]
         rows = [[r["severity"].title(), r["title"], r["detail"], c.at(r["opened_at"]),
                  r["acknowledged_by"] or "No"] for r in db.all_rows(
             "select * from incident where org_id = %s and opened_at < %s and (resolved_at is null or resolved_at > %s) "
             "order by severity, opened_at desc", org_id, c.end, c.start)]
-        notes.append("Incidents are organization wide; workload filters do not apply to them.")
+        notes.append("Alerts are organization wide; workload filters do not apply to them.")
     if len(rows) > MAX_ROWS:
         notes.append(f"Only the first {MAX_ROWS} of {len(rows)} rows are included.")
         rows = rows[:MAX_ROWS]
@@ -219,7 +220,7 @@ def build(org_id, org_name, template, first, last, tz_name="UTC", filters=None):
     notes += [
         "Protection states and coverage are as of generation time; run figures cover the period.",
         "Daily history exists only from when BackupWrap started recording it.",
-        "Commvault recovery points are not collected, so Commvault workloads cannot be judged against objectives.",
+        "Commvault restore points are not collected, so Commvault workloads cannot be judged against objectives.",
     ]
     return {"template": template, "title": TITLES[template], "organization": org_name,
             "period": f"{first} to {last} ({tz_name})", "generated": c.at(datetime.now(timezone.utc)) + f" {tz_name}",

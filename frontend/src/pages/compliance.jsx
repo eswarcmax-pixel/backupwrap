@@ -7,6 +7,7 @@ import { Facts, Figures, Heading, Select, unique, View } from "../components/kit
 import { useSite } from "../components/shell";
 import { Pill, when } from "../components/ui";
 import { BreakdownTable, percent, ProtectionState } from "./protection";
+import { PAGES } from "../terms";
 
 const iso = (d) => d.toISOString().slice(0, 10);
 const duration = (seconds) => (seconds >= 3600 ? `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min` : `${Math.floor(seconds / 60)} min`);
@@ -21,7 +22,7 @@ export default function Compliance() {
   const resource = useResource(`/compliance?${query}`, 60);
   return (
     <>
-      <Heading title="Compliance" note="Objectives, what met them, and the workloads behind every number.">
+      <Heading title={PAGES.compliance} note="Objectives, what met them, and the workloads behind every number.">
         <select className="input !w-auto" aria-label="Period" value={days} onChange={(e) => setDays(e.target.value)}>
           <option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
         </select>
@@ -59,7 +60,7 @@ function Dashboard({ data, site }) {
       <Panel title={title} aside={<span className="muted text-xs tabular-nums">{list.length}</span>} flush>
         <div className="max-h-80 overflow-auto">
           <table className="table">
-            <thead><tr><th>Workload</th><th>Protection</th><th>Criticality</th><th>Newest recovery point</th><th>Why</th></tr></thead>
+            <thead><tr><th>Workload</th><th>Protection</th><th>Criticality</th><th>Newest restore point</th><th>Why</th></tr></thead>
             <tbody>
               {list.map((a) => <tr key={a.id}><td><Link className="link" to={`/app/protection?open=${a.id}`}>{a.name}</Link></td><td><ProtectionState state={a.state} /></td><td className="capitalize">{a.criticality}</td><td>{a.latest_point ? ago(a.latest_point) : "—"}</td><td className="muted">{a.reason}</td></tr>)}
               {!list.length && <tr><td colSpan={5} className="muted !py-6 text-center">None.</td></tr>}
@@ -81,7 +82,7 @@ function Dashboard({ data, site }) {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          ) : <p className="muted py-12 text-center text-[13px]">No day has an objective to judge yet. Assign one under Protection Center → Objectives.</p>}
+          ) : <p className="muted py-12 text-center text-[13px]">No day has an objective to judge yet. Assign one under Protected Workloads → Objectives.</p>}
         </Panel>
         <Panel title="In this period">
           <Facts items={[["Success rate", `${percent(data.summary.success_rate)} of ${data.summary.runs} runs`], ["Failed runs", data.summary.failed], ["Jobs failing 3+ times", data.summary.repeated_failures],
@@ -100,7 +101,7 @@ function Dashboard({ data, site }) {
           </table>
         </Panel>
       </div>
-      <Panel title="Outstanding protection incidents" aside={<Link className="link text-xs" to="/app/incidents">Alerts &amp; Incidents</Link>}>
+      <Panel title="Open protection alerts" aside={<Link className="link text-xs" to="/app/incidents">{PAGES.alerts}</Link>}>
         {data.incidents.length ? <ul className="space-y-1.5 text-[13px]">{data.incidents.map((i) => <li key={i.id} className="flex items-center gap-2"><Pill state={i.severity} /><Link className="link" to={`/app/protection?open=${i.component_id.slice(6)}`}>{i.title}</Link><span className="muted">{ago(i.opened_at)}</span></li>)}</ul> : <p className="muted text-[13px]">None open.</p>}
       </Panel>
       <Panel title="Definitions"><Facts items={Object.entries(data.definitions).map(([k, v]) => [k.replaceAll("_", " "), v])} /></Panel>

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from .. import db
 from ..alerts import send_alerts
 from ..audit import audit
+from ..terms import REGISTRY
 from ..iam import access
 from ..config import APP_URL, HISTORY_DAYS
 from ..connections import CREDENTIAL_STATES, for_agent, log_sync, store_test
@@ -28,6 +29,13 @@ STATES = ("failed", "warning", "unknown", "running", "success", "idle", "disable
 ACTIONS = ("start", "stop", "retry", "enable", "disable")
 SOURCES = ("veeam", "commvault")
 MAX_BODY = 4_000_000
+
+
+def vendor_fields(value):
+    """Only fields the terminology registry knows, so each can be shown under its own name."""
+    if not isinstance(value, dict):
+        return {}
+    return {k: text(v, 200) for k, v in value.items() if k in REGISTRY["entities"] and v}
 
 
 def text(value, size=500):
@@ -120,7 +128,8 @@ def store_source(agent, source, incoming):
             "run_id": text(job.get("run_id"), 100) or None, "progress": number(job.get("progress")),
             "message": text(job.get("message"), 1000) or None,
             "workload_id": text(workload.get("id"), 200) or None, "workload": text(workload.get("name"), 300),
-            "repository_id": text(job.get("repository_id"), 100) or None, "runs": job.get("runs")}
+            "repository_id": text(job.get("repository_id"), 100) or None, "runs": job.get("runs"),
+            "native": vendor_fields(job.get("native"))}
     changes = []
     with db.transaction() as conn:
         # Locking the agent row keeps two syncs from the same agent from interleaving.
@@ -132,11 +141,11 @@ def store_source(agent, source, incoming):
         for job_id, row in rows.items():
             conn.execute(
                 "insert into job (agent_id, org_id, source, job_id, name, type, state, raw_status, last_run, actions, "
-                "next_run, run_id, progress, message, workload_id, repository_id, synced_at) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())",
+                "next_run, run_id, progress, message, workload_id, repository_id, native, synced_at) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())",
                 (agent["id"], agent["org_id"], source, job_id, row["name"], row["type"], row["state"],
                  row["raw_status"], row["last_run"], row["actions"], row["next_run"], row["run_id"],
-                 row["progress"], row["message"], row["workload_id"], row["repository_id"]))
+                 row["progress"], row["message"], row["workload_id"], row["repository_id"], Jsonb(row["native"])))
             if row["workload_id"]:
                 conn.execute("insert into workload (agent_id, org_id, source, workload_id, name) "
                              "values (%s, %s, %s, %s, %s) on conflict (agent_id, source, workload_id) do update "

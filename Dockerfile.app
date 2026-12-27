@@ -4,6 +4,7 @@ WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend .
+COPY backend/app/terminology.json /backend/app/
 RUN npm run build
 
 # 2. Serve it from the Python API.

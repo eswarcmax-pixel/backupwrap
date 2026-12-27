@@ -6,6 +6,7 @@ import { ago, Panel, PRODUCTS } from "../components/blocks";
 import { Drawer, Facts, Figures, Heading, Section, Tabs, View } from "../components/kit";
 import { can, useSite } from "../components/shell";
 import { Notice, Pill, useUi, when } from "../components/ui";
+import { PAGES, term } from "../terms";
 
 const HEALTH = {
   connected: ["success", "Connected"], offline: ["offline", "Offline"], auth_failed: ["failed", "Authentication failed"],
@@ -15,7 +16,7 @@ const HEALTH = {
 };
 const METHODS = {
   veeam: [["password", "User account", "OAuth password sign-in; tokens are renewed automatically."], ["client", "Registered application", "OAuth client id and secret, without a user account."]],
-  commvault: [["password", "User account", "POST Login; the session token is renewed by signing in again."], ["token", "Access token", "Created in Command Center, with its refresh token."]],
+  commvault: [["password", "User account", "POST Login; the session token is renewed by signing in again."], ["token", "Access token", "Created in Commvault Command Center, with its refresh token."]],
 };
 const DEFAULTS = { veeam: { port: 9419, path: "" }, commvault: { port: 443, path: "/commandcenter/api" } };
 const NAMES = { jobs: "Job list", history: "Run history", logs: "Logs", start: "Start", stop: "Stop", retry: "Retry", enable: "Enable", disable: "Disable",
@@ -85,12 +86,12 @@ function ConnectionForm({ data, initial, onSaved, onCancel }) {
     <form onSubmit={save} className="space-y-4">
       {error && <Notice tone="error">{error}</Notice>}
       {!editing && <fieldset><legend className="label mb-1">Vendor</legend><div className="grid gap-2 sm:grid-cols-2">
-        {choice("vendor", "veeam", PRODUCTS.veeam.label, "REST API, port 9419")}
-        {choice("vendor", "commvault", PRODUCTS.commvault.label, "Command Center REST API")}
+        {choice("vendor", "veeam", PRODUCTS.veeam.label, "Backup Server REST API, port 9419")}
+        {choice("vendor", "commvault", PRODUCTS.commvault.label, "CommServe, through the Command Center REST API")}
       </div></fieldset>}
       {field("Connection name", "name", { required: true, maxLength: 60, placeholder: "Head office Veeam" })}
       <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
-        {field("Host name or IP address", "host", { required: true, maxLength: 253, placeholder: "veeam01.corp.example", autoComplete: "off" })}
+        {field(`${term("backup_server", form.vendor)} host name or IP address`, "host", { required: true, maxLength: 253, placeholder: "veeam01.corp.example", autoComplete: "off" })}
         {field("HTTPS port", "port", { required: true, type: "number", min: 1, max: 65535 })}
       </div>
       {form.vendor === "commvault" && field("API entry point", "path", { placeholder: "/commandcenter/api", maxLength: 120 })}
@@ -206,7 +207,7 @@ export default function Servers() {
       const shown = data.connections.filter((c) => !site || c.site === site);
       return (
         <>
-          <Heading title="Connected Servers" note="Veeam and Commvault installations read by your site agents.">
+          <Heading title={PAGES.servers} note="Veeam and Commvault installations read by your site agents.">
             {admin && <button className="btn btn-primary" disabled={!data.agents.length} onClick={() => setAdding({})}><Plus className="size-4" />Add backup server</button>}
           </Heading>
           {!data.agents.length && <Notice>Connect a site agent first. <Link className="link" to="/app/agents">Site Agents</Link></Notice>}

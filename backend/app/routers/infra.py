@@ -158,7 +158,7 @@ def incidents(t=Depends(tenant)):
 def _close(t, incident_id, sql, verb):
     row = db.one(sql, t["user"]["email"], incident_id, t["org_id"])
     if not row:
-        raise HTTPException(404, "Incident not found, or already dealt with.")
+        raise HTTPException(404, "Alert not found, or already dealt with.")
     audit(t["org_id"], t["user"]["email"], f"incident.{verb}", row["title"])
     return {"ok": True}
 

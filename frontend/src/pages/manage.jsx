@@ -8,6 +8,7 @@ import { can, THEMES } from "../components/shell";
 import { MyAccess } from "./access";
 import { Form, Notice, Pill, useUi, when } from "../components/ui";
 import { setPref, usePrefs } from "../prefs";
+import { PAGES } from "../terms";
 
 const Time = ({ value }) => <span className="muted whitespace-nowrap" title={when(value)}>{ago(value)}</span>;
 const matches = (query, ...values) => values.join(" ").toLowerCase().includes(query.toLowerCase());
@@ -33,7 +34,7 @@ export function History() {
       const shown = events.filter((e) => (!state || e.state === state) && matches(query, e.name, e.source));
       return (
         <div className="space-y-5">
-          <Heading title="Run History" note={`Status changes and new runs from the last ${days} days.`} />
+          <Heading title={PAGES.history} note={`Status changes and new runs from the last ${days} days.`} />
           <Figures items={[{ label: "Entries shown", value: events.length }, { label: "Successful", value: count("success") },
             { label: "Warnings", value: count("warning"), tone: "warn" }, { label: "Failures", value: count("failed"), tone: "bad" }]} />
           <DataCard title="Timeline" tabs={stateTabs(events, state)} tab={state} onTab={setState} search={query} onSearch={setQuery}
@@ -61,7 +62,7 @@ function AuditEvents() {
   return (
     <View resource={resource}>{({ events }) => (
       <>
-        <Heading title="Audit Log" note="Sign-ins, operations and settings changes in this organization." />
+        <Heading title={PAGES.audit} note="Sign-ins, operations and settings changes in this organization." />
         <DataCard title="Events" search={query} onSearch={setQuery} columns={["When", "Who", "Event", "Target", "Outcome"]} empty="Nothing recorded yet."
           footer={events.length >= 500 && "Showing the latest 500 entries."}
           rows={events.filter((e) => matches(query, e.actor, e.action, e.target, e.outcome)).map((e, i) => (
@@ -80,7 +81,7 @@ export function Agents() {
   const [pairing, setPairing] = useState();
   return (
     <View resource={resource}>{({ agents: all, sites }) => {
-      const agents = all.filter((a) => !a.parent_id);  // the rest stand for connections, listed under Connected Servers
+      const agents = all.filter((a) => !a.parent_id);  // the rest stand for connections, listed under Backup Servers
       const online = agents.filter((a) => a.online).length;
       return (
         <div className="space-y-5">
@@ -137,7 +138,7 @@ export function Integrations() {
   const me = useOutletContext();
   return (
     <div className="space-y-4">
-      <Heading title="Integrations" note="A Slack or Microsoft Teams message when a job newly fails or an incident opens." />
+      <Heading title="Integrations" note="A Slack or Microsoft Teams message when a job newly fails or an alert is raised." />
       {can(me, "integrations.manage") ? <AlertForm /> : <Notice>You do not have permission to change integrations.</Notice>}
     </div>
   );

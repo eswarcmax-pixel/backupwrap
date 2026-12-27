@@ -1,4 +1,4 @@
-"""Protection Center, recovery point inventory, objectives, inventory import and compliance."""
+"""Protection Center, restore point inventory, objectives, inventory import and compliance."""
 
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional

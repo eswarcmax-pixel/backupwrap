@@ -7,10 +7,11 @@ import { ColumnMenu, ExportButton, Grid, useGridSettings } from "../components/g
 import { Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section, Select, Tabs, unique, View } from "../components/kit";
 import { useSite } from "../components/shell";
 import { Notice, Pill, useUi, when } from "../components/ui";
+import { PAGES } from "../terms";
 
 export const PROTECTION = {
   unprotected: ["failed", "Unprotected"], rpo_breached: ["critical", "RPO breached"], backup_failed: ["failed", "Backup failed"],
-  no_recovery_point: ["failed", "No recovery point"], disabled: ["disabled", "Protection disabled"], at_risk: ["warning", "At risk"],
+  no_recovery_point: ["failed", "No restore point"], disabled: ["disabled", "Protection disabled"], at_risk: ["warning", "At risk"],
   stale: ["stale", "Stale"], unknown: ["unknown", "Unknown"], healthy: ["success", "Healthy"],
 };
 export const ProtectionState = ({ state }) => <Pill state={PROTECTION[state][0]} label={PROTECTION[state][1]} />;
@@ -30,7 +31,7 @@ const COLUMNS = [
   { key: "server", label: "Backup server", width: 140, value: (a) => a.agent, render: (a) => a.agent || "—" },
   { key: "policy", label: "Jobs", width: 190, value: (a) => a.jobs.join(", "), render: (a) => <span title={a.jobs.join(", ")}>{a.jobs.join(", ") || "None"}</span> },
   { key: "last_success", label: "Last successful backup", width: 170, value: (a) => a.last_success, render: (a) => <span title={when(a.last_success)}>{age(a.last_success)}</span> },
-  { key: "latest_point", label: "Newest recovery point", width: 170, value: (a) => a.latest_point, render: (a) => <span title={when(a.latest_point)}>{a.points_collected ? (a.latest_point ? when(a.latest_point) : "None") : "Not collected"}</span> },
+  { key: "latest_point", label: "Newest restore point", width: 170, value: (a) => a.latest_point, render: (a) => <span title={when(a.latest_point)}>{a.points_collected ? (a.latest_point ? when(a.latest_point) : "None") : "Not collected"}</span> },
   { key: "age", label: "Backup age", width: 120, value: (a) => (a.latest_point ? Date.now() - new Date(a.latest_point) : null), text: (a) => age(a.latest_point), render: (a) => age(a.latest_point) },
   { key: "rpo", label: "RPO", width: 80, value: (a) => a.rpo_hours, render: (a) => (a.rpo_hours ? `${a.rpo_hours} h` : "—") },
   { key: "freshness", label: "Read", width: 120, value: (a) => a.last_seen, render: (a) => <span title={when(a.last_seen)}>{ago(a.last_seen)}</span> },
@@ -62,7 +63,7 @@ function Inventory({ data, reload }) {
 
   return (
     <>
-      <Heading title="Protection Center" note={`${all.length} workloads${site ? ` at ${site}` : ""}. States are calculated from what your backup servers report.`}>
+      <Heading title={PAGES.workloads} note={`${all.length} workloads${site ? ` at ${site}` : ""}. States are calculated from what your backup servers report.`}>
         <SavedViews page="protection" current={filters} onApply={(f) => setFilters(f)} />
         <ExportButton name="protection" columns={COLUMNS} rows={selected.size ? rows.filter((a) => selected.has(a.id)) : rows} />
         <ExcelButton />
@@ -213,7 +214,7 @@ function Objectives({ data, reload }) {
   const named = (r) => (r.scope === "default" ? "Everything else" : (choices[r.scope].find(([k]) => k === r.value)?.[1] ?? r.value));
   return (
     <div className="grid items-start gap-4 xl:grid-cols-2">
-      <Panel title="Protection objectives" hint="BackupWrap's targets. Vendor schedules and retention are never changed." flush>
+      <Panel title="SLA objectives" hint="BackupWrap's targets. Vendor schedules and retention are never changed." flush>
         <table className="table">
           <thead><tr><th>Name</th><th>RPO</th><th>Target RTO</th><th aria-label="Actions" /></tr></thead>
           <tbody>
@@ -317,7 +318,7 @@ export function PointTable({ points, showWorkload }) {
           {points.map((p) => (
             <tr key={p.asset_id + p.point_id}>{showWorkload && <td>{p.workload}</td>}<td title={ago(p.created)}>{when(p.created)}</td><td>{p.type || "—"}</td><td>{p.repository_name || "—"}</td><td>{p.backup_name || "—"}</td><td>{p.malware || "Not reported"}</td></tr>
           ))}
-          {!points.length && <tr><td colSpan={showWorkload ? 6 : 5} className="muted !py-6 text-center">No recovery points.</td></tr>}
+          {!points.length && <tr><td colSpan={showWorkload ? 6 : 5} className="muted !py-6 text-center">No restore points.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -333,7 +334,7 @@ function Workload({ id, data, onClose, reload }) {
   const asset = found?.asset ?? data.assets.find((a) => a.id === id);
   const change = (body) => api(`/protection/assets/${id}`, body, "PUT").then(() => { resource.reload(); reload(); }).catch((e) => toast(e.message, false));
   const objectiveRule = data.rules.find((r) => r.scope === "asset" && r.value === id);
-  const tabs = [["overview", "Overview"], ["jobs", "Jobs", found?.jobs.length], ["runs", "Runs", found?.executions.length], ["points", "Points", found?.points.length], ["history", "History"], ["incidents", "Incidents", found?.incidents.length], ["infrastructure", "Storage"], ...(admin ? [["audit", "Audit"]] : [])];
+  const tabs = [["overview", "Overview"], ["jobs", "Jobs", found?.jobs.length], ["runs", "Runs", found?.executions.length], ["points", "Points", found?.points.length], ["history", "History"], ["incidents", "Alerts", found?.incidents.length], ["infrastructure", "Storage"], ...(admin ? [["audit", "Audit"]] : [])];
   return (
     <Drawer title={asset.name} onClose={onClose} subtitle={<><ProtectionState state={asset.state} /><span>{vendor(asset)}{asset.agent ? ` · ${asset.agent}` : ""}</span></>}
       tabs={<Tabs value={tab} onChange={setTab} tabs={tabs} />}>
@@ -343,7 +344,7 @@ function Workload({ id, data, onClose, reload }) {
             <>
               <Notice tone={AT_RISK.includes(asset.state) ? "warning" : "info"}>{asset.reason}</Notice>
               <Section title="Protection">
-                <Facts items={[["Newest recovery point", asset.points_collected ? (asset.latest_point ? when(asset.latest_point) : "None") : "Not collected"], ["Last successful backup", asset.last_success && when(asset.last_success)],
+                <Facts items={[["Newest restore point", asset.points_collected ? (asset.latest_point ? when(asset.latest_point) : "None") : "Not collected"], ["Last successful backup", asset.last_success && when(asset.last_success)],
                   ["Objective", asset.objective ?? "None"], ["RPO", asset.rpo_hours && `${asset.rpo_hours} hours`], ["Target RTO", asset.rto_hours && `${asset.rto_hours} hours (actual not measured)`], ["Breached since", asset.breached_since && when(asset.breached_since)]]} />
               </Section>
               <Section title="Identity">
@@ -370,7 +371,7 @@ function Workload({ id, data, onClose, reload }) {
           {tab === "jobs" && (found.jobs.length ? found.jobs.map((j) => (
             <Panel key={j.job_id} title={j.name} hint={j.type}>
               <Facts items={[["Vendor status", j.raw_status], ["Last run", when(j.last_run)], ["Next run", j.next_run && when(j.next_run)]]} />
-              <Link className="link mt-2 inline-block text-[13px]" to={`/app/jobs?open=${encodeURIComponent(`${asset.agent_id}|${asset.source}|${j.job_id}`)}`}>Open in Job Center</Link>
+              <Link className="link mt-2 inline-block text-[13px]" to={`/app/jobs?open=${encodeURIComponent(`${asset.agent_id}|${asset.source}|${j.job_id}`)}`}>Open in {PAGES.jobs}</Link>
             </Panel>
           )) : <p className="muted">No current job includes this workload.</p>)}
           {tab === "runs" && (
@@ -382,7 +383,7 @@ function Workload({ id, data, onClose, reload }) {
           )}
           {tab === "points" && (asset.points_collected ? (
             <><Notice tone="info">Read only. Restores are started in your backup product. Retention, immutability and copies are not reported by the calls used here.</Notice><PointTable points={found.points} /></>
-          ) : <Notice tone="warning">Recovery points are not collected for this workload, so none can be shown. A successful job run does not prove one exists.</Notice>)}
+          ) : <Notice tone="warning">Restore points are not collected for this workload, so none can be shown. A successful job run does not prove one exists.</Notice>)}
           {tab === "history" && (
             <>
               <Section title="Violations">
@@ -395,7 +396,7 @@ function Workload({ id, data, onClose, reload }) {
           )}
           {tab === "incidents" && (found.incidents.length ? found.incidents.map((i) => (
             <p key={i.title + i.opened_at} className="flex items-center gap-2 text-[13px]"><Pill state={i.severity} /><span>{i.title}</span><span className="muted">{i.resolved_at ? `resolved ${ago(i.resolved_at)}` : `open since ${ago(i.opened_at)}`}</span></p>
-          )) : <p className="muted">No incidents for this workload.</p>)}
+          )) : <p className="muted">No alerts for this workload.</p>)}
           {tab === "infrastructure" && (found.infrastructure.length ? found.infrastructure.map((c) => (
             <p key={c.component_id} className="flex items-center gap-2 text-[13px]"><Pill state={c.status} /><Link className="link" to={`/app/infrastructure?q=${encodeURIComponent(c.name)}`}>{c.name}</Link><span className="muted">{c.type}</span></p>
           )) : <p className="muted">No repository is linked to this workload by what the server reports.</p>)}

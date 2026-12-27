@@ -6,6 +6,7 @@ import urllib.request
 from urllib.parse import urlparse
 
 from . import db
+from .terms import term
 
 # Only known chat services, so the server cannot be pointed at internal addresses.
 ALLOWED = [r"hooks\.slack\.com", r".+\.webhook\.office\.com", r".+\.logic\.azure\.com"]
@@ -41,7 +42,7 @@ def send_alerts(org_id, agent_name, changes):
               or (c["state"] == "warning" and setting["on_warning"])]
     if not wanted:
         return
-    lines = [f"• {c['state'].upper()} {c['source']}: {c['name']}" for c in wanted[:20]]
+    lines = [f"• {c['state'].upper()} {c['source'].title()} {term('job', c['source']).lower()}: {c['name']}" for c in wanted[:20]]
     if len(wanted) > 20:
         lines.append(f"…and {len(wanted) - 20} more")
     post_webhook(setting["webhook_url"], f"Backup alert from {agent_name}\n" + "\n".join(lines))

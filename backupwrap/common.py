@@ -45,6 +45,7 @@ class Job:
     runs: list = field(default_factory=list)  # recent executions, newest first
     workload: Optional[dict] = None  # {"id", "name"} when the vendor gives a stable id
     repository_id: Optional[str] = None
+    native: dict = field(default_factory=dict)  # the vendor's own fields, keyed by terminology registry id
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

@@ -5,6 +5,7 @@ import { api } from "../api";
 import { setPref } from "../prefs";
 import { PRODUCTS } from "./blocks";
 import { allowed, THEMES, useSite } from "./shell";
+import { actionLabel, componentName } from "../terms";
 
 const PER_GROUP = 6;
 
@@ -30,9 +31,9 @@ export default function Palette({ me, onClose }) {
   const items = [
     ...allowed(me).flatMap(([, links]) => links).map(([path, label]) => ({ group: "Go to", label, run: go(`/app${path && `/${path}`}`) })),
     ...found.jobs.map((j) => ({ group: "Jobs", label: j.name, detail: `${PRODUCTS[j.source].label} · ${j.agent}`, extra: j.workload, run: go(`/app/jobs?open=${encodeURIComponent(`${j.agent_id}|${j.source}|${j.job_id}`)}`) })),
-    ...found.components.map((c) => ({ group: c.type === "client" ? "Workloads" : ["repository", "scaleout"].includes(c.type) ? "Repositories" : "Servers", label: c.name, detail: `${PRODUCTS[c.source].label} · ${c.agent}`, extra: c.meta.host, run: go(`/app/infrastructure?q=${encodeURIComponent(c.name)}`) })),
+    ...found.components.map((c) => ({ group: "Backup Infrastructure", label: c.name, detail: `${componentName(c.type, c.source)} · ${c.agent}`, extra: c.meta.host, run: go(`/app/infrastructure?q=${encodeURIComponent(c.name)}`) })),
     ...found.incidents.filter((i) => !i.resolved_at).map((i) => ({ group: "Alerts", label: i.title, run: go("/app/incidents") })),
-    ...found.operations.map((o) => ({ group: "Operations", label: `${o.action} · ${o.job_name}`, detail: o.status, run: go("/app/live") })),
+    ...found.operations.map((o) => ({ group: "Operations", label: `${actionLabel(o.action, o.source)} · ${o.job_name}`, detail: o.status, run: go("/app/live") })),
     ...sites.map((s) => ({ group: "Sites", label: s, detail: "Show only this site", run: () => setSite(s) })),
     ...THEMES.map(([key, label]) => ({ group: "Preferences", label: `Theme: ${label}`, run: () => setPref("theme", key) })),
   ];

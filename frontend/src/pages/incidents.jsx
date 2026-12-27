@@ -5,6 +5,7 @@ import { ago } from "../components/blocks";
 import { Figures, Heading, View } from "../components/kit";
 import { can, useSite } from "../components/shell";
 import { Pill, useUi, when } from "../components/ui";
+import { PAGES } from "../terms";
 
 export const Severity = ({ level }) => <Pill state={level} />;
 
@@ -24,7 +25,7 @@ export default function Incidents() {
       const shown = show === "open" ? open : incidents.filter((i) => i.resolved_at);
       return (
         <>
-          <Heading title="Alerts & Incidents" note="One incident per problem. It closes itself when the problem clears. Slack and Teams are told about new ones." />
+          <Heading title={PAGES.alerts} note="One alert per problem. It closes itself when the problem clears. Slack and Teams are told about new ones." />
           <Figures items={[
             { label: "Open", value: open.length },
             { label: "Critical", value: open.filter((i) => i.severity === "critical").length, tone: "crit" },
@@ -57,12 +58,12 @@ export default function Incidents() {
                   )}
                 </li>
               ))}
-              {!shown.length && <li className="muted py-12 text-center">{show === "open" ? "No open incidents." : "Nothing resolved yet."}</li>}
+              {!shown.length && <li className="muted py-12 text-center">{show === "open" ? "No open alerts." : "Nothing resolved yet."}</li>}
             </ul>
           </section>
           <section className="panel p-4">
             <h2 className="font-semibold">Maintenance windows</h2>
-            <p className="muted mb-3 text-xs">While a window is open, no new incidents are raised or sent for what it covers.</p>
+            <p className="muted mb-3 text-xs">While a window is open, no new alerts are raised or sent for what it covers.</p>
             {windows.map((w) => (
               <p key={w.id} className="flex flex-wrap items-center gap-2 py-1">
                 <span className="font-medium">{w.agent ?? "All sites"}</span><span className="muted">{w.reason} · until {when(w.ends_at)} · {w.created_by}</span>

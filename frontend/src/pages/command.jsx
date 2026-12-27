@@ -7,6 +7,7 @@ import { ago, Panel, PRODUCTS } from "../components/blocks";
 import { bytes, Figures, Heading, View } from "../components/kit";
 import { useSite } from "../components/shell";
 import { Notice, Pill, STATE, when } from "../components/ui";
+import { actionLabel, PAGES } from "../terms";
 
 const short = (ms) => (ms >= 1728e5 ? `${Math.floor(ms / 864e5)} d` : `${Math.floor(ms / 36e5)} h`);
 const TREND = ["success", "warning", "failed"];
@@ -88,13 +89,13 @@ export default function Command() {
         ...broken.map((b) => ({ key: b.agent + b.source, state: "offline", title: `${PRODUCTS[b.source].label} at ${b.agent} cannot be read`, detail: b.error, to: "/app/servers" })),
         ...fresh.filter((j) => ["failed", "warning", "unknown"].includes(j.state)).map((j) => ({ key: j.agent_id + j.source + j.job_id, state: j.state, title: j.name,
           detail: `${PRODUCTS[j.source].label} · ${j.agent} · last run ${ago(j.last_run)}${j.message ? ` · ${j.message}` : ""}`, to: `/app/jobs?open=${encodeURIComponent(`${j.agent_id}|${j.source}|${j.job_id}`)}` })),
-        ...incidents.filter((i) => !["agent_offline", "server_unreachable"].includes(i.kind)).map((i) => ({ key: i.id, state: i.severity, title: i.title, detail: `Incident opened ${ago(i.opened_at)}`, to: i.component_id?.startsWith("asset:") ? `/app/protection?open=${i.component_id.slice(6)}` : "/app/incidents" })),
+        ...incidents.filter((i) => !["agent_offline", "server_unreachable"].includes(i.kind)).map((i) => ({ key: i.id, state: i.severity, title: i.title, detail: `Alert raised ${ago(i.opened_at)}`, to: i.component_id?.startsWith("asset:") ? `/app/protection?open=${i.component_id.slice(6)}` : "/app/incidents" })),
       ].sort((a, b) => RANK[a.state] - RANK[b.state]);
       const active = jobs.filter((j) => (j.state === "running" && !j.stale) || inFlight(j));
 
       return (
         <>
-          <Heading title="Command Center" note={`${site || "All sites"} · refreshes every 15 seconds`}>
+          <Heading title={PAGES.dashboard} note={`${site || "All sites"} · refreshes every 15 seconds`}>
             {stale > 0 && <Pill state="stale" label={`${stale} job${stale > 1 ? "s" : ""} stale`} />}
           </Heading>
           {!agents.length && <Notice>No agent reports {site ? "for this site" : "yet"}. <Link className="link" to="/app/agents">Connect a site agent</Link> to see your backups.</Notice>}
@@ -112,9 +113,9 @@ export default function Command() {
               { label: "Protection coverage", value: share(measured.coverage), note: <Link className="link" to="/app/protection">{measured.protected} of {measured.workloads} protected</Link> },
               { label: "RPO compliance", value: share(measured.rpo_compliance), note: <Link className="link" to="/app/compliance">{measured.rpo_judged} judged</Link> },
               { label: "Critical at risk", value: measured.critical_at_risk, tone: "bad", note: <Link className="link" to="/app/compliance">of {measured.critical} critical</Link> },
-              { label: "Confirmed unprotected", value: measured.unprotected, tone: "bad", note: <Link className="link" to="/app/protection">Protection Center</Link> },
+              { label: "Confirmed unprotected", value: measured.unprotected, tone: "bad", note: <Link className="link" to="/app/protection">{PAGES.workloads}</Link> },
               { label: "Past RPO", value: measured.rpo_breached, tone: "bad", note: <Link className="link" to="/app/compliance">see workloads</Link> },
-              { label: "Oldest newest point", value: oldest ? short(Date.now() - new Date(oldest)) : "—", note: <Link className="link" to="/app/recovery">age, Recovery Points</Link> },
+              { label: "Oldest latest restore point", value: oldest ? short(Date.now() - new Date(oldest)) : "—", note: <Link className="link" to="/app/recovery">age, {PAGES.restore_points}</Link> },
             ]} />
           )}
 
@@ -131,17 +132,17 @@ export default function Command() {
                 ))}
                 {!attention.length && (
                   <li className="flex items-center gap-2 p-4 text-ink-2">
-                    {stale || !jobs.length ? "No current problems are known, but not all data is current." : <><CheckCircle2 className="size-4 text-ok" />No failed jobs or open incidents.</>}
+                    {stale || !jobs.length ? "No current problems are known, but not all data is current." : <><CheckCircle2 className="size-4 text-ok" />No failed jobs or open alerts.</>}
                   </li>
                 )}
               </ul>
             </Panel>
-            <Panel title="Active now" hint="Running jobs and operations in progress" aside={<Link className="link text-xs" to="/app/live">Live Activity</Link>} flush>
+            <Panel title="Active now" hint="Running jobs and operations in progress" aside={<Link className="link text-xs" to="/app/live">{PAGES.running}</Link>} flush>
               <ul className="max-h-96 divide-y divide-line overflow-y-auto">
                 {active.map((j) => (
                   <li key={j.agent_id + j.source + j.job_id} className="px-4 py-2">
                     <p className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate font-medium">{j.name}</span>
-                      <Pill state={inFlight(j) && j.operation.status !== "running" ? "pending" : "running"} label={inFlight(j) ? `${j.operation.action}: ${j.operation.status}` : undefined} /></p>
+                      <Pill state={inFlight(j) && j.operation.status !== "running" ? "pending" : "running"} label={inFlight(j) ? `${actionLabel(j.operation.action, j.source)}: ${j.operation.status}` : undefined} /></p>
                     {j.state === "running" && j.progress != null && <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-raised" role="progressbar" aria-valuenow={j.progress} aria-valuemin={0} aria-valuemax={100}><div className="h-full bg-run" style={{ width: `${j.progress}%` }} /></div>}
                   </li>
                 ))}

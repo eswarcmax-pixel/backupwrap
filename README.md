@@ -41,6 +41,10 @@ for when missing. They never leave that computer. If a server uses a private
 certificate, set `"ca_file"` to its CA certificate (PEM). `"verify_tls": false`
 also works but lets anyone on the network impersonate the server.
 
+## Terminology
+
+Screens use Veeam's and Commvault's own words. The registry and its rules are in TERMINOLOGY.md.
+
 ## Users and access
 
 Roles can be limited to a site, server or workload, and sensitive operations can require approval. See IAM.md.

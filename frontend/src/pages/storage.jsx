@@ -9,6 +9,7 @@ import { bytes, Figures, Heading, SavedViews, SearchBox, Select, unique, View } 
 import { can, useSite } from "../components/shell";
 import { Notice, STATE, useUi, when } from "../components/ui";
 import { ComponentDrawer, Health, HEALTH } from "./infrastructure";
+import { PAGES } from "../terms";
 
 const TYPES = { disk: "Disk", object: "Object / cloud", hardened: "Hardened", "scale-out": "Scale-out" };
 const NONE = { q: "", vendor: "", site: "", type: "", status: "" };
@@ -141,7 +142,7 @@ export default function Storage() {
       const unknown = resources.filter((r) => r.type === "repository" && !r.total_bytes).length;
       return (
         <>
-          <Heading title="Storage Intelligence" note="Capacity as your backup servers report it. Scale-out repositories are not added on top of their extents.">
+          <Heading title={PAGES.storage} note="Capacity as your backup servers report it. Scale-out Backup Repositories are not added on top of their extents.">
             <SavedViews page="storage" current={filters} onApply={setFilters} />
             <ColumnMenu columns={columns} settings={settings} onChange={setSettings} defaults={defaults} />
             <a className="btn" href="/api/storage/export.csv" title="All storage resources"><Download className="size-4" />CSV</a>

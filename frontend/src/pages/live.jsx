@@ -5,6 +5,7 @@ import { ago, Panel, PRODUCTS } from "../components/blocks";
 import { Drawer, Facts, Heading, SearchBox, Section, Timeline, View } from "../components/kit";
 import { useSite } from "../components/shell";
 import { Pill, when } from "../components/ui";
+import { actionLabel, PAGES } from "../terms";
 
 const TONE = { completed: "success", failed: "failed", unknown: "unknown", expired: "disabled", running: "running", queued: "pending", dispatched: "pending", accepted: "pending" };
 const OPEN = ["queued", "dispatched", "accepted", "running"];
@@ -16,7 +17,7 @@ function Operation({ operation, jobs, onClose }) {
   const detail = useResource(job ? `/jobs/detail?${new URLSearchParams({ agent_id: job.agent_id, source: job.source, job_id: job.job_id })}` : "/activity", 5);
   const full = detail.data?.operations?.find((o) => o.id === operation.id);
   return (
-    <Drawer title={`${operation.action} · ${operation.job_name}`} onClose={onClose} subtitle={<><OperationStatus status={operation.status} /><span>{when(operation.created_at)}</span></>}>
+    <Drawer title={`${actionLabel(operation.action, operation.source)} · ${operation.job_name}`} onClose={onClose} subtitle={<><OperationStatus status={operation.status} /><span>{when(operation.created_at)}</span></>}>
       <Facts items={[["Requested by", operation.requested_by], ["Result", operation.detail]]} />
       <Section title="Timeline">{full ? <Timeline operation={full} /> : <p className="muted">{job ? "Loading…" : "The job no longer exists, so its timeline cannot be shown."}</p>}</Section>
       {job && <Link className="btn" to={`/app/jobs?open=${encodeURIComponent(`${job.agent_id}|${job.source}|${job.job_id}`)}`}>Open the job</Link>}
@@ -39,7 +40,7 @@ export default function Live() {
         && `${o.job_name} ${o.action} ${o.requested_by} ${o.status}`.toLowerCase().includes(query.toLowerCase()));
       return (
         <>
-          <Heading title="Live Activity" note="Updates every 5 seconds. An accepted request is not a finished backup: it completes only when the server shows the result." />
+          <Heading title={PAGES.running} note="Updates every 5 seconds. An accepted request is not a finished backup: it completes only when the server shows the result." />
           <Panel title="Running jobs" hint={`${running.length} now`} flush>
             <ul className="divide-y divide-line">
               {running.map((j) => (
@@ -65,7 +66,7 @@ export default function Live() {
                   {operations.map((o) => (
                     <tr key={o.id}>
                       <td><OperationStatus status={o.status} /></td>
-                      <td><button className="link cursor-pointer text-left capitalize" onClick={() => setOpen(o)}>{o.action} · {o.job_name}</button></td>
+                      <td><button className="link cursor-pointer text-left" onClick={() => setOpen(o)}>{actionLabel(o.action, o.source)} · {o.job_name}</button></td>
                       <td>{o.requested_by}</td><td title={when(o.created_at)}>{ago(o.created_at)}</td><td className="muted">{o.detail}</td>
                     </tr>
                   ))}
@@ -74,7 +75,7 @@ export default function Live() {
               </table>
             </div>
           </Panel>
-          <p className="sr-only" aria-live="polite">{operations[0] && `${operations[0].action} ${operations[0].job_name}: ${operations[0].status}`}</p>
+          <p className="sr-only" aria-live="polite">{operations[0] && `${actionLabel(operations[0].action, operations[0].source)} ${operations[0].job_name}: ${operations[0].status}`}</p>
           {open && <Operation key={open.id} operation={(activity.data?.actions ?? []).find((o) => o.id === open.id) ?? open} jobs={data.jobs} onClose={() => setOpen(null)} />}
         </>
       );

@@ -1,7 +1,7 @@
 """Protection classification and objective arithmetic. No database access, so it can be tested directly.
 
 State, first rule that applies (see PROTECTION.md):
-  stale > unprotected/unknown (inventory only) > disabled > backup_failed/unknown (no recovery point data)
+  stale > unprotected/unknown (inventory only) > disabled > backup_failed/unknown (no restore point data)
   > no_recovery_point > rpo_breached > backup_failed > at_risk > unknown (no objective) > healthy
 """
 
@@ -15,7 +15,7 @@ APPROACHING = 0.8  # of the RPO
 def classify(now, *, stale, jobs, points_collected, latest, rpo_hours, malware=None):
     """(state, reason, rpo_met) for a discovered workload.
 
-    jobs: [{"state": vendor job state}] for jobs that include it. latest: newest recovery point or None.
+    jobs: [{"state": vendor job state}] for jobs that include it. latest: newest restore point or None.
     rpo_met is None when it cannot be judged.
     """
     if stale:
@@ -27,27 +27,27 @@ def classify(now, *, stale, jobs, points_collected, latest, rpo_hours, malware=N
     if not points_collected:
         if failed:
             return "backup_failed", "The latest run of a job that includes it failed.", None
-        return "unknown", "Recovery points are not collected for this vendor.", None
+        return "unknown", "Restore points are not collected for this vendor.", None
     met = _met(now, latest, rpo_hours, True)
     if latest is None:
         if failed:
-            return "backup_failed", "The latest run failed and no recovery point is known.", met
-        return "no_recovery_point", "The backup server reports no recovery point for it.", met
+            return "backup_failed", "The latest run failed and no restore point is known.", met
+        return "no_recovery_point", "The backup server reports no restore point for it.", met
     if met is False:
-        return "rpo_breached", f"The newest recovery point is older than the {rpo_hours} hour objective.", met
+        return "rpo_breached", f"The newest restore point is older than the {rpo_hours} hour objective.", met
     if failed:
         return "backup_failed", "The latest run of a job that includes it failed.", met
     if not jobs:
-        return "at_risk", "It has recovery points but no current job includes it.", met
+        return "at_risk", "It has restore points but no current job includes it.", met
     if malware in ("Suspicious", "Infected"):
-        return "at_risk", f"The newest recovery point is marked {malware.lower()} by the vendor.", met
+        return "at_risk", f"The newest restore point is marked {malware.lower()} by the vendor.", met
     if any(j["state"] == "warning" for j in enabled):
         return "at_risk", "The latest run of a job that includes it had warnings.", met
     if rpo_hours and now - latest > timedelta(hours=rpo_hours * APPROACHING):
-        return "at_risk", "The newest recovery point is close to the objective's limit.", met
+        return "at_risk", "The newest restore point is close to the objective's limit.", met
     if not rpo_hours:
         return "unknown", "No protection objective applies to it.", None
-    return "healthy", "A recovery point exists within the objective.", met
+    return "healthy", "A restore point exists within the objective.", met
 
 
 def _met(now, latest, rpo_hours, points_collected):
@@ -75,7 +75,7 @@ def pick_objective(asset, rules):
 
 
 def missed(points, rpo_hours, start, end):
-    """Objective intervals that passed without a recovery point, between start and end.
+    """Objective intervals that passed without a restore point, between start and end.
 
     For each gap between consecutive points (and from the last one to `end`), one miss per whole RPO
     interval beyond the first. Only gaps starting at a known point are counted.

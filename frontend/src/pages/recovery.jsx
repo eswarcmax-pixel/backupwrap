@@ -5,6 +5,7 @@ import { ago, PRODUCTS } from "../components/blocks";
 import { ColumnMenu, ExportButton, Grid, useGridSettings } from "../components/grid";
 import { Heading, SearchBox, Select, unique, View } from "../components/kit";
 import { Notice, when } from "../components/ui";
+import { PAGES } from "../terms";
 
 const COLUMNS = [
   { key: "workload", label: "Workload", width: 180, fixed: true, value: (p) => p.workload, render: (p) => <Link className="link" to={`/app/protection?open=${p.asset_id}`}>{p.workload}</Link>, text: (p) => p.workload },
@@ -31,11 +32,11 @@ export default function RecoveryPoints() {
         (!filters.type || p.type === filters.type) && (!filters.malware || p.malware === filters.malware));
       return (
         <>
-          <Heading title="Recovery Points" note="Points your backup servers report, newest first. Read only.">
+          <Heading title={PAGES.restore_points} note="Points your backup servers report, newest first. Read only.">
             <ExportButton name="recovery-points" columns={COLUMNS} rows={rows} />
             <ColumnMenu columns={COLUMNS} settings={settings} onChange={setSettings} defaults={defaults} />
           </Heading>
-          <Notice tone="info">Veeam only: Commvault recovery points are not collected yet. Restores are started in your backup product.{points.length >= limit && ` Showing the newest ${limit}.`}</Notice>
+          <Notice tone="info">Veeam only: Commvault restore points are not collected yet. Restores are started in your backup product.{points.length >= limit && ` Showing the newest ${limit}.`}</Notice>
           <div className="panel">
             <div className="flex flex-wrap gap-2 border-b border-line p-3">
               <SearchBox value={filters.q} onChange={set("q")} label="Search workload or backup" />
@@ -44,7 +45,7 @@ export default function RecoveryPoints() {
               <Select label="Type" value={filters.type} onChange={set("type")} options={unique(points, (p) => p.type)} />
               <Select label="Malware" value={filters.malware} onChange={set("malware")} options={unique(points, (p) => p.malware)} />
             </div>
-            <Grid columns={COLUMNS} rows={rows} rowKey={(p) => p.asset_id + p.point_id} settings={settings} onSettings={setSettings} empty="No recovery point matches." />
+            <Grid columns={COLUMNS} rows={rows} rowKey={(p) => p.asset_id + p.point_id} settings={settings} onSettings={setSettings} empty="No restore point matches." />
           </div>
         </>
       );

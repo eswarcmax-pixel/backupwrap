@@ -106,7 +106,7 @@ def protection_conditions(org_id, offline, add):
         name, where = f"“{a['name']}”", (a["agent_id"], a["source"], f"asset:{a['id']}")
         kind, title = {
             "rpo_breached": ("rpo_breach", f"{name} is past its recovery point objective"),
-            "no_recovery_point": ("no_recovery_point", f"{name} has no recovery point"),
+            "no_recovery_point": ("no_recovery_point", f"{name} has no restore point"),
             "unprotected": ("unprotected", f"{name} is not protected"),
             "disabled": ("protection_disabled", f"Protection of {name} is disabled"),
         }.get(a["state"], (None, None))
