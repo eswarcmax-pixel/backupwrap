@@ -4,12 +4,18 @@ In place: encrypted or collector-held vendor credentials; verified TLS by defaul
 for operations; audit log; Origin check on writes; Content Security Policy; parameterized queries;
 optional two-factor sign-in.
 
+In the database: the app and worker sign in as ordinary roles; every organization table has forced row
+security that shows nothing until an organization is named ([DEPLOYMENT.md](DEPLOYMENT.md#database-accounts)).
+Second-factor secrets and webhook addresses are encrypted. Accounts are by invitation; only platform
+administrators decide what the server connects to.
+
 Before anyone but you uses it:
 - Serve over HTTPS; it is published on 127.0.0.1 only.
-- **Change the local password and remove it from `backend/seed_demo.py` before pushing the repository.**
+- Change the local sample password; an earlier one is still in the repository's history.
 - Set up database backups; none exist.
 - `verify_tls: false` must stay out of production.
-- Review rate limiting and session settings; no security review has been done.
+- Fix the rate limiting and client-address handling (audit finding M3).
+- Have someone independent review it. See [AUDIT-REMEDIATION.md](AUDIT-REMEDIATION.md) for what is open.
 - Use a Viewer-level vendor account for agents that only monitor.
 
 ## Authorization
@@ -31,12 +37,12 @@ Direct connections:
 * Changing a connection's address or sign-in method stops the credential being used until it is entered again.
 * Certificates are always verified (unless the laboratory switch is set). A private authority's certificate
   can be attached to a connection.
-* Loopback, link-local, multicast, this server and its database are refused, checked on the address actually
-  connected to. `BACKUPWRAP_ALLOWED_NETWORKS` limits destinations further. Set it in production: an
-  administrator can otherwise make the server try any reachable private address.
+* Destinations must be inside `BACKUPWRAP_ALLOWED_NETWORKS` and on an approved port, or nothing is sent. The
+  same applies to servers a site agent is told to manage. Loopback, link-local, multicast, this server and its
+  database are always refused, checked on the address actually connected to.
 * New connections are read only, enforced in the HTTP layer. Operations also need the server-wide switch.
 
 Remote collectors keep credentials on their own machine (ONBOARDING.md).
 
-Not done: an external security review, key rotation for the credential key, a hardware or OS key store,
-multi-factor enforcement for connection changes.
+Not done: an external security review, a hardware or managed key store, multi-factor enforcement for
+connection changes.

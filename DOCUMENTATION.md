@@ -12,15 +12,16 @@ It does not replace either console: restores and configuration stay there.
 ## 2. Architecture
 
 ```
-Browser ── HTTP ──> web (FastAPI + React build) ──> PostgreSQL 17
-                      │  built-in collector ── HTTPS ──> Veeam REST (9419) / Commvault web service
-                      <── outbound HTTPS only ── remote collector (optional, isolated sites)
+Browser ── HTTP ──> web (FastAPI + React build) ──> PostgreSQL 17 <── worker (collector, schedules)
+                                                                        │ HTTPS
+                                          Veeam REST (9419) / Commvault web service <──┘
+                    web <── outbound HTTPS only ── remote collector (optional, isolated sites)
 ```
 
 | Part | Technology | Folder |
 |---|---|---|
 | Frontend | React 19, React Router, Tailwind CSS 4, Vite | `frontend/` |
-| API and scheduler | Python 3.12, FastAPI, psycopg | `backend/app/` |
+| API, worker and database setup | Python 3.12, FastAPI, psycopg | `backend/app/` |
 | Vendor connectors and remote collector | Python | `backupwrap/` |
 | Database | PostgreSQL 17, schema `bw` | `backend/app/migrations/` |
 | Simulators | Python | `simulators/` |
@@ -74,6 +75,10 @@ never by name. A workload seen by two vendors stays two records unless someone l
    Keep a copy of the key somewhere safe.
 
 2. Start the app and the simulators:
+
+   ```powershell
+   python scripts/init_env.py
+   ```
 
    ```powershell
    docker compose --profile agent up -d --build
@@ -149,8 +154,8 @@ Main groups: `auth`, `org` and `team`, `iam`, `approvals`, `connections`, `agent
 
 Summary only; see [SECURITY.md](SECURITY.md), [IAM.md](IAM.md) and the findings in [AUDIT.md](AUDIT.md).
 Passwords use scrypt; vendor credentials AES-GCM with a key outside the database; TLS to vendors is
-verified; default-deny permissions; audit trail. **Keep it on your own computer until the High findings
-are fixed.**
+verified; default-deny permissions; audit trail; isolation enforced by the database. **Keep it on your own
+computer until HTTPS and backups exist (findings H3 and H4).**
 
 ## 7. Develop and test
 
