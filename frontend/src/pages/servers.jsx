@@ -26,13 +26,13 @@ const DISCOVERS = {
   veeam: "Backup jobs and job sessions, managed servers, backup proxies, backup repositories, scale-out repositories, protection groups and restore points.",
   commvault: "Jobs grouped by subclient, and the client computers they name. MediaAgents, libraries, storage pools, plans and recovery points are not collected yet.",
 };
-const NAMES = { jobs: "Job list", history: "Run history", logs: "Logs", start: "Start", stop: "Stop", retry: "Retry", enable: "Enable", disable: "Disable",
-  suspend: "Suspend", resume: "Resume", infrastructure: "Infrastructure", capacity: "Capacity" };
+const NAMES = { full: "Full backup", suspend: "Suspend", resume: "Resume", clone: "Clone", jobs: "Job list", history: "Run history", logs: "Logs", start: "Start", stop: "Stop", retry: "Retry", enable: "Enable", disable: "Disable",
+  infrastructure: "Infrastructure", capacity: "Capacity" };
 const SUPPORT = { available: ["success", "Supported"], restricted: ["warning", "Restricted"], unverified: ["warning", "Not verified"],
   unavailable: ["disabled", "Unsupported"], configuration: ["idle", "Requires configuration"] };
 const STEP = { pass: ["success", "Passed"], warn: ["warning", "Note"], fail: ["failed", "Failed"], skipped: ["disabled", "Skipped"] };
 const BLANK = { username: "", secret: "", refresh: "", ca_pem: "" };
-const FIELDS = ["vendor", "name", "host", "path", "agent_id", "site", "auth_method", "access_mode", "verify_tls", "adopt", "console_url", "environment"];
+const FIELDS = ["vendor", "name", "host", "path", "agent_id", "site", "auth_method", "access_mode", "allow_configuration", "verify_tls", "adopt", "console_url", "environment"];
 
 const Health = ({ c }) => <Pill state={HEALTH[c.health]?.[0]} label={HEALTH[c.health]?.[1]} />;
 const Simulator = () => <span className="rounded border border-info px-1.5 text-[11px] font-semibold text-info uppercase">Simulator</span>;
@@ -105,7 +105,11 @@ function AccessMode({ data, form, set }) {
       <Choice name="access_mode" value="operations" selected={form.access_mode} onSelect={(access_mode) => set({ access_mode })} title="Operations enabled"
         note={form.agent_id === "" && !data.direct.operations ? "Turned off on this server (BACKUPWRAP_DIRECT_OPERATIONS), so it stays read only." : "Job operations your role and the vendor account both allow."} />
     </div>
-    <p className="muted mt-1 text-xs">Configuration and recovery modes do not exist yet: BackupWrap cannot change backup configuration or run restores.</p>
+    {form.access_mode === "operations" && (
+      <label className="mt-2 flex items-start gap-2 text-[13px]"><input type="checkbox" checked={!!form.allow_configuration} onChange={(e) => set({ allow_configuration: e.target.checked })} />
+        <span>Also allow configuration changes (clone a job). Offered only on our simulators until validated on a real server.</span></label>
+    )}
+    <p className="muted mt-1 text-xs">Restores are not available.</p>
     </fieldset>
   );
 }
@@ -137,7 +141,7 @@ function Checks({ steps }) {
 
 function AddServer({ data, initial, onSaved, onCancel }) {
   const [form, setForm] = useState(() => ({ vendor: "veeam", name: "", host: "", port: 9419, path: "", agent_id: data.direct.available ? "" : data.agents[0]?.id ?? "",
-    site: "", environment: "", tags: "", console_url: "", auth_method: "password", access_mode: "monitor", verify_tls: true, adopt: false, ...initial }));
+    site: "", environment: "", tags: "", console_url: "", auth_method: "password", access_mode: "monitor", allow_configuration: false, verify_tls: true, adopt: false, ...initial }));
   const [secret, setSecret] = useState(BLANK);
   const [at, setAt] = useState(0);
   const [checked, setChecked] = useState(null);

@@ -15,7 +15,7 @@
   "storage": "Backup Storage",
   "servers": "Connected Servers",
   "agents": "Site Agents",
-    "coverage": "Feature Coverage",
+  "coverage": "Feature Coverage",
   "reports": "Reports",
   "history": "Job History",
   "audit": "Audit Logs"
@@ -346,7 +346,8 @@
     "destructive": false
    },
    "context": "Job operations",
-   "permission": "jobs.start"
+   "permission": "jobs.start",
+   "risk": "Routine"
   },
   "stop": {
    "unified": "Stop / Kill",
@@ -363,7 +364,8 @@
     "destructive": true
    },
    "context": "Job operations",
-   "permission": "jobs.stop"
+   "permission": "jobs.stop",
+   "risk": "Interrupts work"
   },
   "retry": {
    "unified": "Retry / Resubmit",
@@ -380,7 +382,8 @@
     "destructive": false
    },
    "context": "Job operations",
-   "permission": "jobs.retry"
+   "permission": "jobs.retry",
+   "risk": "Routine"
   },
   "enable": {
    "unified": "Enable",
@@ -392,7 +395,8 @@
    },
    "commvault": null,
    "context": "Job operations",
-   "permission": "jobs.enable"
+   "permission": "jobs.enable",
+   "risk": "Routine"
   },
   "disable": {
    "unified": "Disable",
@@ -404,19 +408,21 @@
    },
    "commvault": null,
    "context": "Job operations",
-   "permission": "jobs.disable"
+   "permission": "jobs.disable",
+   "risk": "Stops future protection"
   },
   "suspend": {
    "unified": "Suspend",
    "veeam": null,
    "commvault": {
     "label": "Suspend",
-    "effect": "Pauses a job so it can be resumed.",
-    "implemented": false,
+    "effect": "Pauses the running job. It can be resumed.",
+    "implemented": true,
     "destructive": false
    },
    "context": "Job operations",
-   "permission": null
+   "permission": "jobs.suspend",
+   "risk": "Interrupts work"
   },
   "resume": {
    "unified": "Resume",
@@ -424,11 +430,12 @@
    "commvault": {
     "label": "Resume",
     "effect": "Continues a suspended job.",
-    "implemented": false,
+    "implemented": true,
     "destructive": false
    },
    "context": "Job operations",
-   "permission": null
+   "permission": "jobs.resume",
+   "risk": "Routine"
   },
   "restore": {
    "unified": "Restore",
@@ -445,7 +452,39 @@
     "destructive": true
    },
    "context": "Job operations",
-   "permission": null
+   "permission": null,
+   "risk": "Changes data"
+  },
+  "full": {
+   "unified": "Full backup",
+   "veeam": {
+    "label": "Active Full",
+    "effect": "Runs the job now as an active full backup. It reads every machine completely and uses more time and space.",
+    "implemented": true,
+    "destructive": false
+   },
+   "commvault": {
+    "label": "Full Backup",
+    "effect": "Starts a full backup of this subclient. It uses more time and space than an incremental.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Job operations",
+   "permission": "jobs.full",
+   "risk": "Heavy load"
+  },
+  "clone": {
+   "unified": "Clone",
+   "veeam": {
+    "label": "Clone",
+    "effect": "Creates a new job with the same configuration. This changes the backup server's configuration.",
+    "implemented": true,
+    "destructive": false
+   },
+   "commvault": null,
+   "context": "Job operations",
+   "permission": "jobs.clone",
+   "risk": "Changes configuration"
   }
  },
  "components": {

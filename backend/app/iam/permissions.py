@@ -4,7 +4,9 @@ MODULES = (  # label, {permission: description}
     ("Dashboard", {"dashboard.view": "See the Command Center"}),
     ("Backup jobs", {"jobs.view": "See jobs, runs and history"}),
     ("Backup operations", {"jobs.start": "Start a job (Commvault: Backup Now)", "jobs.stop": "Stop or kill a job", "jobs.retry": "Retry or resubmit a job",
-                           "jobs.enable": "Enable a job", "jobs.disable": "Disable a job"}),
+                           "jobs.enable": "Enable a job", "jobs.disable": "Disable a job",
+                           "jobs.full": "Run a full backup", "jobs.suspend": "Suspend a running job",
+                           "jobs.resume": "Resume a suspended job", "jobs.clone": "Clone a job (changes configuration)"}),
     ("Protected workloads", {"workloads.view": "See workloads and compliance",
                              "workloads.manage": "Set criticality and owners, import machines"}),
     ("Restore points", {"recovery.view": "See restore points"}),
@@ -37,10 +39,12 @@ RESERVED = {
 
 ALL = {p: text for _, group in MODULES for p, text in group.items()}
 VIEW = {p for p in ALL if p.endswith(".view") and p not in ("audit.view", "access.view")}
-OPERATE = {"jobs.start", "jobs.stop", "jobs.retry", "jobs.enable", "jobs.disable"}
+OPERATE = {"jobs.start", "jobs.stop", "jobs.retry", "jobs.enable", "jobs.disable", "jobs.full", "jobs.suspend",
+           "jobs.resume"}
 
 MEMBER = VIEW | {"reports.export"}
 ADMIN = MEMBER | OPERATE | {
+    "jobs.clone",
     "workloads.manage", "policies.manage", "storage.manage", "incidents.manage", "reports.schedule",
     "connections.manage", "connections.delete", "agents.manage", "integrations.manage", "audit.view",
     "users.manage", "approvals.decide"}

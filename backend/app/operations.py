@@ -56,9 +56,9 @@ def reconcile(conn, agent_id, source):
                            "and status in ('accepted', 'running', 'unknown') and created_at > now() - interval "
                            "'2 days' and accepted_at is not null", (agent_id, source)).fetchall()
     for op in waiting:
-        job = conn.execute("select state from job where agent_id = %s and source = %s and job_id = %s",
+        job = conn.execute("select state, raw_status from job where agent_id = %s and source = %s and job_id = %s",
                            (agent_id, source, op["job_id"])).fetchone()
-        if op["action"] in ("start", "retry"):
+        if op["action"] in ("start", "retry", "full"):
             key = (agent_id, source, op["job_id"])
             if op["run_id"]:
                 run = conn.execute("select * from execution where agent_id = %s and source = %s and job_id = %s "
@@ -75,10 +75,16 @@ def reconcile(conn, agent_id, source):
                 move(conn, "id = %s", (op["id"],), "failed" if run["state"] == "failed" else "completed",
                      f"Run {run['run_id']} finished: {run['state']}.")
             conn.execute("update action_request set run_id = %s where id = %s", (run["run_id"], op["id"]))
+        elif op["action"] == "clone":  # run_id holds the new job's id
+            if op["run_id"] and conn.execute("select 1 from job where agent_id = %s and source = %s and job_id = %s",
+                                             (agent_id, source, op["run_id"])).fetchone():
+                move(conn, "id = %s", (op["id"],), "completed", "The new job is listed by the backup server.")
         elif job:
+            paused = "suspend" in (job["raw_status"] or "").lower()
             done = {"stop": job["state"] != "running", "disable": job["state"] == "disabled",
-                    "enable": job["state"] != "disabled"}[op["action"]]
+                    "enable": job["state"] != "disabled", "suspend": paused, "resume": not paused}[op["action"]]
             if done:
                 move(conn, "id = %s", (op["id"],), "completed",
                      {"stop": "The job is no longer running.", "disable": "The job is disabled.",
-                      "enable": "The job is enabled."}[op["action"]])
+                      "enable": "The job is enabled.", "suspend": "The job is suspended.",
+                      "resume": "The job is no longer suspended."}[op["action"]])

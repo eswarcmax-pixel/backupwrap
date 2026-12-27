@@ -18,7 +18,7 @@ import time
 import urllib.parse
 from datetime import datetime, timezone
 
-from .common import Job, SourceError
+from .common import Job, SourceError, UNVALIDATED
 
 PAGE_SIZE = 100
 RUNS_PER_JOB = 20
@@ -87,8 +87,10 @@ class Commvault:
             "retry": unproven,
             "enable": no("Not implemented for Commvault."),
             "disable": no("Not implemented for Commvault."),
-            "suspend": no("Suspend is documented without a method or path."),
-            "resume": no("Resume is documented without a method or path."),
+            # pause and resume are listed in the API library; their replies and the full backup level are not
+            **{key: yes if getattr(self.http, "simulator", False) else
+               {"status": "unverified", "reason": "Listed by Commvault, but not yet validated on a real CommServe, so it is not offered."}
+               for key in ("full", "suspend", "resume")},
             "infrastructure": {"status": "unverified", "reason": "Only client computers seen in recent jobs. "
                                "MediaAgent, library and pool responses have not been verified."},
             "capacity": no("Library and storage pool response fields have not been verified."),
@@ -167,27 +169,32 @@ class Commvault:
         except SourceError:
             return None
 
-    def _actions(self, job_type, state, subclient_id):
+    def _actions(self, job_type, state, subclient_id, paused=False):
         if not self.allow_actions or job_type.lower() != "backup":
             return []
         # Kill is in Commvault's API library (POST /Job/{jobId}/action/kill). Resubmit is not listed there,
         # so a real CommServe is never offered it.
         proven = self.unverified or getattr(self.http, "simulator", False)
+        lab = getattr(self.http, "simulator", False)
         if state == "running":
-            return ["stop"]
+            return (["stop", "resume"] if paused else ["stop", "suspend"]) if lab else ["stop"]
         actions = ["retry"] if proven and state in ("failed", "warning") else []
         if subclient_id and state in ("failed", "warning", "success"):
             actions.append("start")
+            if lab:
+                actions.append("full")
         return actions
 
     def act(self, job, action):
         """Returns (what happened, the job id of the run it started, if any)."""
         query = None
-        if action == "start":
+        if action in UNVALIDATED and not getattr(self.http, "simulator", False):
+            raise SourceError(f"'{action}' has not been validated on a real CommServe, so it is not sent")
+        if action in ("start", "full"):
             path = f"/Subclient/{urllib.parse.quote(job.ref, safe='')}/action/backup"
-            query = {"backupLevel": "Incremental"}
+            query = {"backupLevel": "Full" if action == "full" else "Incremental"}
         else:
-            verb = {"stop": "kill", "retry": "resubmit"}[action]
+            verb = {"stop": "kill", "retry": "resubmit", "suspend": "pause", "resume": "resume"}[action]
             if not job.run_id:
                 raise SourceError("this job has no run to act on")
             path = f"/Job/{urllib.parse.quote(job.run_id, safe='')}/action/{verb}"
@@ -201,7 +208,8 @@ class Commvault:
             ids = [str(i) for i in body["jobIds"]]
             return f"Commvault started job {', '.join(ids)}", ids[0]
         if codes:
-            verb = {"start": "Backup Now", "stop": "Kill", "retry": "Resubmit"}[action]
+            verb = {"start": "Backup Now", "full": "Full backup", "stop": "Kill", "retry": "Resubmit",
+                    "suspend": "Suspend", "resume": "Resume"}[action]
             return f"Commvault accepted the {verb} request", None
         raise SourceError("Commvault's reply did not confirm the request")
 
@@ -263,7 +271,8 @@ class Commvault:
                 name=" / ".join(p for p in parts if p) or f"job {latest['run_id']}",
                 type=job_type,
                 state=latest["state"],
-                actions=self._actions(job_type, latest["state"], subclient_id),
+                actions=self._actions(job_type, latest["state"], subclient_id,
+                                      "suspend" in str(latest["raw_status"]).lower()),
                 ref=subclient_id,
                 raw_status=latest["raw_status"],
                 last_run=latest["started"],

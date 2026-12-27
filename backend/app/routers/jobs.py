@@ -2,7 +2,7 @@
 
 import csv
 import io
-from typing import Literal
+from typing import Literal, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from psycopg.types.json import Jsonb
@@ -23,8 +23,8 @@ router = APIRouter(prefix="/api")
 SINCE = "at > now() - make_interval(days => %s)"
 
 
-ActionName = Literal["start", "stop", "retry", "enable", "disable"]
-OPERATE = {"jobs.start", "jobs.stop", "jobs.retry", "jobs.enable", "jobs.disable"}
+ActionName = Literal["start", "stop", "retry", "enable", "disable", "full", "suspend", "resume", "clone"]
+OPERATE = {f"jobs.{name}" for name in get_args(ActionName)}
 
 
 class Target(BaseModel):

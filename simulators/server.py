@@ -220,6 +220,14 @@ def veeam_infrastructure(path, query):
             f"{base}/scaleOutRepositories": SCALE_OUT, "/api/v1/agents/protectionGroups": GROUPS}.get(path)
 
 
+def veeam_clone(job):
+    copy = {**job, "id": f"{job['id']}-clone{len(VEEAM)}", "name": f"{job['name']}_clone", "until": None,
+            "result": "None", "disabled": True}
+    VEEAM[copy["id"]] = copy
+    add_session(copy, time.time(), "None", time.time())
+    return {"id": copy["id"], "name": copy["name"]}
+
+
 def veeam_action(job, action):
     veeam_states()
     running = job.get("until") is not None
@@ -369,8 +377,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"data": page, "pagination": {"total": len(items), "count": len(page),
                                                                 "skip": skip, "limit": limit}})
         if method == "POST" and len(parts) == 5 and parts[:3] == ["api", "v1", "jobs"] and parts[4] in (
-                "start", "stop", "retry", "enable", "disable"):
+                "start", "stop", "retry", "enable", "disable", "clone"):
             job = VEEAM.get(urllib.parse.unquote(parts[3]))
+            if job and parts[4] == "clone":
+                return self.reply(201, veeam_clone(job))
             if job:
                 return self.reply(*veeam_action(job, parts[4]))
         return self.reply(404)
@@ -408,6 +418,12 @@ class Handler(BaseHTTPRequestHandler):
             if kind == "Subclient" and action == "backup" and key in SUBCLIENTS:
                 return self.reply(200, {"jobIds": [str(start_run(key))]})
             run = next((r for r in RUNS if str(r["id"]) == key), None)
+            if kind == "Job" and run and action == "pause" and run["until"] and run["status"] != "Suspended":
+                run.update(status="Suspended", until=time.time() + 86400)
+                return self.reply(200, {"errorCode": 0})
+            if kind == "Job" and run and action == "resume" and run["status"] == "Suspended":
+                run.update(status="Running", until=time.time() + RUN_SECONDS)
+                return self.reply(200, {"errorCode": 0})
             if kind == "Job" and run and action == "kill" and run["until"]:
                 run.update(status="Killed", until=None)
                 return self.reply(200, {"errorCode": 0})

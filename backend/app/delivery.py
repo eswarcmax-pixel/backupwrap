@@ -78,6 +78,10 @@ def run(now=None, send=send_mail, ready=None):
     queue(now)
     ready = configured() if ready is None else ready
     for row in db.all_rows("select * from report_delivery where status in ('pending', 'retrying') and next_try <= %s", now):
+        # Claim it first: the worker and "send now" can both be here, and a report must not go out twice.
+        if not db.run("update report_delivery set next_try = %s where id = %s and status in ('pending', 'retrying') "
+                      "and next_try <= %s", now + timedelta(minutes=10), row["id"], now):
+            continue
         attempts = row["attempts"] + 1
         if not ready:
             status, error = "not_sent", "Email is not configured on this server (SMTP_HOST and SMTP_FROM)."

@@ -123,10 +123,12 @@ def build(connection, credential, allow_actions, store=None, key=None):
     http = Http(origin(connection), verify, credential.get("ca_file"), read_only=not actions,
                 ca_data=credential.get("ca_data"), guard=credential.get("guard"))
     secrets = credential["secrets"]
+    configure = actions and bool(connection.get("allow_configuration"))
     if connection["vendor"] == "veeam":
         client = credential["method"] == "client"
         return Veeam(http, None if client else credential["username"], secrets["secret"],
-                     client_id=credential["username"] if client else None, allow_actions=actions)
+                     client_id=credential["username"] if client else None, allow_actions=actions,
+                     allow_configuration=configure)
     if credential["method"] == "token":
         def renewed(access, refresh):  # the old pair stops working, so keep the new one at once
             kept = {k: v for k, v in credential.items() if k != "guard"}
@@ -260,7 +262,7 @@ class Manager:
         credential = self.credential(key)
         state = credential_state(connection, credential)
         mark = (origin(connection), connection["auth_method"], connection["access_mode"], connection["verify_tls"],
-                connection.get("revision"), self.store.modified())
+                connection.get("revision"), connection.get("allow_configuration"), self.store.modified())
         if state != "present":
             self.sources.pop(key, None)
             return None, state

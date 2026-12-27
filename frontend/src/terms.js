@@ -16,6 +16,7 @@ export const componentKey = (type) => registry.components[type];
 export const componentName = (type, vendor) => (registry.components[type] ? term(registry.components[type], vendor) : type);
 
 export const actionLabel = (action, vendor) => registry.actions[action]?.[vendor]?.label ?? registry.actions[action]?.unified ?? action;
+export const actionRisk = (action) => registry.actions[action]?.risk ?? "";
 export const actionEffect = (action, vendor) => registry.actions[action]?.[vendor]?.effect ?? "";
 export const isDestructive = (action, vendor) => !!registry.actions[action]?.[vendor]?.destructive;
 

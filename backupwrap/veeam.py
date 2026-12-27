@@ -11,7 +11,7 @@ import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
-from .common import Job, SourceError
+from .common import Job, SourceError, UNVALIDATED
 from .veeam_infra import infrastructure
 from .veeam_protection import protection
 
@@ -38,7 +38,11 @@ BODIES = {
     "retry": {},
     "enable": None,
     "disable": None,
+    # Both documented for 1.3-rev3: JobStartSpec.performActiveFull, and POST /api/v1/jobs/{id}/clone without a body.
+    "full": {"performActiveFull": True},
+    "clone": None,
 }
+VERBS = {"full": "start"}  # an Active Full is a start with a different body
 
 
 def _state(status, last_result):
@@ -75,8 +79,9 @@ class Veeam:
     name = "veeam"
 
     def __init__(self, http, username=None, password=None, api_version=None, allow_actions=False,
-                 client_id=None, history_hours=168):
+                 client_id=None, history_hours=168, allow_configuration=False):
         self.allow_actions = allow_actions
+        self.allow_configuration = allow_configuration  # separate: it changes what is configured
         self.http = http
         self.username = username
         self.password = password  # the application's secret when client_id is set
@@ -100,6 +105,9 @@ class Veeam:
             "resume": no("Veeam documents no resume operation for jobs."),
             "infrastructure": yes,
             "capacity": yes,
+            **{key: yes if getattr(self.http, "simulator", False) else
+               {"status": "unverified", "reason": "Documented, but not yet validated on a real server, so it is not offered."}
+               for key in ("full", "clone")},
         }
 
     def _login(self):
@@ -157,11 +165,26 @@ class Veeam:
         except SourceError:
             return None
 
+    def actions_for(self, state, job_type):
+        if not self.allow_actions:
+            return []
+        found = list(ACTIONS.get(state, []))
+        if getattr(self.http, "simulator", False):
+            if "start" in found and "backup" in job_type.lower():
+                found.append("full")
+            if self.allow_configuration and state != "running":
+                found.append("clone")
+        return found
+
     def act(self, job, action):
         """Returns (what happened, the session id of the run it started, if any)."""
+        if action in UNVALIDATED and not getattr(self.http, "simulator", False):
+            raise SourceError(f"'{action}' has not been validated on a real server, so it is not sent")
         options = {} if BODIES[action] is None else {"json_body": BODIES[action]}
-        body = self._call("POST", f"/api/v1/jobs/{urllib.parse.quote(job.id, safe='')}/{action}", **options)
-        run_id = body.get("id") if action in ("start", "retry") else None
+        body = self._call("POST", f"/api/v1/jobs/{urllib.parse.quote(job.id, safe='')}/{VERBS.get(action, action)}",
+                          **options)
+        # for a clone this is the new job's id
+        run_id = body.get("id") if action in ("start", "retry", "full", "clone") else None
         return f"Veeam accepted the {action} request", run_id
 
     def _sessions(self):
@@ -243,7 +266,7 @@ class Veeam:
                     name=item.get("name") or "(unnamed)",
                     type=item.get("type") or "",
                     state=state,
-                    actions=list(ACTIONS.get(state, [])) if self.allow_actions else [],
+                    actions=self.actions_for(state, item.get("type") or ""),
                     raw_status=f"{item.get('status')} / {item.get('lastResult')}",
                     last_run=item.get("lastRun"),
                     next_run=item.get("nextRun"),

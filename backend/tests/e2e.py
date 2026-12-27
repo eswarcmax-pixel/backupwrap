@@ -236,7 +236,11 @@ check("a report can be scheduled to a member", owner.call("/api/report-center/sc
 planned = owner.call("/api/report-center")[1]["schedules"][0]["id"]
 owner.call(f"/api/report-center/schedules/{planned}/send", {})
 owner.call(f"/api/report-center/schedules/{planned}/send", {})
-deliveries = owner.call("/api/report-center")[1]["deliveries"]
+for _ in range(20):  # the worker may be the one finishing it
+    deliveries = owner.call("/api/report-center")[1]["deliveries"]
+    if deliveries and deliveries[0]["status"] != "pending":
+        break
+    time.sleep(1)
 check("a period is delivered once, and says why if it cannot be", len(deliveries) == 1 and deliveries[0]["status"] == "not_sent")
 
 check("alerts refuse internal addresses",

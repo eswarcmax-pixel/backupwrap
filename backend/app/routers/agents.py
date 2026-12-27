@@ -26,7 +26,7 @@ from ..security import digest, limit, new_id, secrets, address_of
 router = APIRouter(prefix="/api")
 
 STATES = ("failed", "warning", "unknown", "running", "success", "idle", "disabled")
-ACTIONS = ("start", "stop", "retry", "enable", "disable")
+ACTIONS = ("start", "stop", "retry", "enable", "disable", "full", "suspend", "resume", "clone")
 SOURCES = ("veeam", "commvault")
 MAX_BODY = 4_000_000
 

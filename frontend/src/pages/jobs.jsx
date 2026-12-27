@@ -1,4 +1,4 @@
-import { CirclePause, Copy, MoreHorizontal, Play, Power, RotateCcw, Square } from "lucide-react";
+import { CirclePause, Copy, CopyPlus, DatabaseBackup, MoreHorizontal, Pause, Play, Power, RotateCcw, Square, StepForward } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { componentPath, executionPath, jobPath } from "../paths";
@@ -8,12 +8,22 @@ import { ColumnMenu, ExportButton, Grid, useGridSettings } from "../components/g
 import { Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section, Select, Tabs, Timeline, unique, useTab, View } from "../components/kit";
 import { useSite } from "../components/shell";
 import { Loading, Notice, Pill, STATE, useUi, when } from "../components/ui";
-import { actionEffect, actionFor, actionLabel, componentName, PAGES, term } from "../terms";
+import { actionEffect, actionFor, actionLabel, actionRisk, componentName, PAGES, term } from "../terms";
 
-const ICONS = { retry: RotateCcw, start: Play, stop: Square, enable: Power, disable: CirclePause };
-const CAPABILITY = { suspend: "Suspend", resume: "Resume", logs: "Logs", stop: "Stop", retry: "Retry", enable: "Enable", disable: "Disable", history: "Job history", jobs: "Job list" };
+const ICONS = { retry: RotateCcw, start: Play, stop: Square, enable: Power, disable: CirclePause, full: DatabaseBackup, suspend: Pause, resume: StepForward, clone: CopyPlus };
+const CAPABILITY = { logs: "Logs", stop: "Stop", retry: "Retry", enable: "Enable", disable: "Disable", history: "Job history", jobs: "Job list" };
 const SEVERITY = Object.keys(STATE);
-const NONE = { q: "", vendor: "", agent: "", site: "", state: "" };
+const NONE = { q: "", vendor: "", agent: "", site: "", state: "", view: "", group: "" };
+/** Saved as part of the filters. A view for a kind of job appears only when such a job exists. */
+const VIEWS = [
+  ["", "All jobs"], ["active", "Active", (j) => !j.stale && j.state === "running"], ["failed", "Failed", (j) => !j.stale && j.state === "failed"],
+  ["warning", "Warning", (j) => !j.stale && j.state === "warning"], ["disabled", "Disabled", (j) => j.state === "disabled"],
+  ["queued", "Queued operations", (j) => ["queued", "dispatched"].includes(j.operation?.status)], ["scheduled", "Scheduled", (j) => !!j.next_run],
+  ["copy", "Backup copy", (j) => /copy/i.test(j.type) && !/aux/i.test(j.type), true], ["replication", "Replication", (j) => /replica/i.test(j.type), true],
+  ["aux", "Auxiliary copy", (j) => /aux/i.test(j.type), true], ["admin", "Administrative", (j) => /admin|configuration|rescan|maintenance|aging|report/i.test(j.type), true],
+];
+const GROUPS = { server: ["Backup server", (j) => j.agent], status: ["Status", (j) => STATE[j.state].label], type: ["Type", (j) => humanize(j.type) || "Not reported"],
+  workload: ["Client / workload", (j) => j.workload || "Not linked"] };
 
 export const humanize = (type) => type.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^VSphere/, "vSphere");
 export const Stale = () => <span title="The last read is too old to trust"><Pill state="stale" /></span>;
@@ -66,7 +76,7 @@ function Menu({ job, onAct, onOpen }) {
   return (
     <>
       <button className="btn-icon !size-7" aria-label={`Actions for ${job.name}`} aria-expanded={!!open}
-        onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setOpen({ top: Math.min(box.bottom + 4, innerHeight - 240), right: innerWidth - box.right }); }}>
+        onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setOpen({ top: Math.min(box.bottom + 4, innerHeight - 330), right: innerWidth - box.right }); }}>
         <MoreHorizontal className="size-4" />
       </button>
       {open && (
@@ -201,7 +211,7 @@ export function JobDrawer({ job, admin, onClose, onAct }) {
               </Section>
               {unavailable.length > 0 && (
                 <Section title="Restrictions">
-                  <Facts items={unavailable.map(([key, c]) => [`${["start", "stop", "retry", "enable", "disable", "suspend", "resume"].includes(key) ? actionLabel(key, vendor) : CAPABILITY[key]}${c.status === "unverified" ? " (unverified)" : ""}`, c.reason])} />
+                  <Facts items={unavailable.map(([key, c]) => [`${key in ICONS ? actionLabel(key, vendor) : CAPABILITY[key]}${c.status === "unverified" ? " (unverified)" : ""}`, c.reason])} />
                 </Section>
               )}
             </>
@@ -247,7 +257,7 @@ export function useJobActions(reload) {
   const { toast, confirm } = useUi();
   const act = async (job, action) => {
     const { label, effect, danger } = actionFor(action, [job.source]);
-    if (!await confirm({ title: `${label}: ${job.name}?`, body: `On ${job.agent}. ${effect}`, action: label, danger })) return;
+    if (!await confirm({ title: `${label}: ${job.name}?`, body: `On ${job.agent}. ${effect} Risk: ${actionRisk(action).toLowerCase()}.`, action: label, danger })) return;
     await api("/actions", { ...target(job), action }).then((reply) => toast(reply.message)).catch((e) => toast(e.message, false));
     reload?.();
   };
@@ -295,7 +305,12 @@ export default function Jobs() {
       const q = filters.q.toLowerCase();
       const matching = jobs.filter((j) => (!site || j.site === site) && (!filters.vendor || j.source === filters.vendor) && (!filters.agent || j.agent === filters.agent)
         && (!filters.site || j.site === filters.site) && `${j.name} ${j.type} ${j.workload ?? ""} ${j.message ?? ""} ${j.job_id}`.toLowerCase().includes(q));
-      const shown = matching.filter((j) => !filters.state || (filters.state === "stale" ? j.stale : j.state === filters.state && !j.stale));
+      const inView = VIEWS.find(([key]) => key === filters.view)?.[2];
+      const shown = matching.filter((j) => (!inView || inView(j)) && (!filters.state || (filters.state === "stale" ? j.stale : j.state === filters.state && !j.stale)));
+      const views = VIEWS.filter(([key, , match, optional]) => !optional || filters.view === key || jobs.some(match))
+        .map(([key, label, match]) => [key, label, match ? matching.filter(match).length : matching.length]);
+      const columns = filters.vendor ? COLUMNS.map((c) => (c.key === "name" ? { ...c, label: term("job", filters.vendor) } : c.key === "workload" ? { ...c, label: term("protected_workload", filters.vendor) } : c)) : COLUMNS;
+      const grouped = GROUPS[filters.group] ? Object.entries(Object.groupBy(shown, GROUPS[filters.group][1])).sort() : [["", shown]];
       const chosen = shown.filter((j) => selected.has(keyOf(j)));
       const figure = (state, label, tone) => ({ label, tone, value: matching.filter((j) => (state === "stale" ? j.stale : j.state === state && !j.stale)).length,
         active: filters.state === state, onClick: () => set("state")(filters.state === state ? "" : state) });
@@ -308,6 +323,7 @@ export default function Jobs() {
           </Heading>
           {broken.map((b) => <Notice tone="error" key={b.agent + b.source}>{b.agent}: {b.source} could not be read{b.error_kind === "auth" ? " (sign-in refused)" : b.error_kind === "permission" ? " (permission denied)" : ""}. {b.error}</Notice>)}
           <Figures items={[figure("failed", "Failed", "bad"), figure("warning", "Warning", "warn"), figure("running", "Running"), figure("success", "Successful"), figure("stale", "Stale", "stale")]} />
+          <Tabs value={filters.view} onChange={set("view")} tabs={views} />
           <section className="panel overflow-hidden">
             <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
               <SearchBox label="Search name, client, message or id" value={filters.q} onChange={set("q")} />
@@ -315,6 +331,8 @@ export default function Jobs() {
               <Select label="Server" value={filters.agent} onChange={set("agent")} options={unique(jobs, (j) => j.agent)} />
               <Select label="Site" value={filters.site} onChange={set("site")} options={unique(jobs, (j) => j.site)} />
               <Select label="Status" value={filters.state} onChange={set("state")} options={[...SEVERITY.map((s) => [s, STATE[s].label]), ["stale", "Stale"]]} />
+              <Select label="Group by" value={filters.group} onChange={set("group")} options={Object.entries(GROUPS).map(([k, g]) => [k, g[0]])} />
+              <Link className="link text-xs" to="/app/history">Job history</Link>
               {Object.values(filters).some(Boolean) && <button className="btn" onClick={() => setFilters(NONE)}>Clear</button>}
             </div>
             {can_operate && chosen.length > 0 && (
@@ -327,9 +345,14 @@ export default function Jobs() {
                 <button className="link ml-auto cursor-pointer text-xs" onClick={() => setSelected(new Set())}>Clear selection</button>
               </div>
             )}
-            <Grid columns={filters.vendor ? COLUMNS.map((c) => (c.key === "name" ? { ...c, label: term("job", filters.vendor) } : c.key === "workload" ? { ...c, label: term("protected_workload", filters.vendor) } : c)) : COLUMNS} rows={shown} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={open}
-              selected={selected} onSelect={can_operate ? setSelected : undefined} actions={(job) => <Menu job={job} onAct={act} onOpen={open} />}
-              empty={jobs.length ? "No jobs match these filters." : `No jobs yet. Add a backup server under ${PAGES.servers}.`} />
+            {grouped.map(([name, rows]) => (
+              <div key={name}>
+                {name && <h2 className="border-y border-line bg-raised px-3 py-1.5 font-semibold">{name} <span className="muted text-xs font-normal">{rows.length}</span></h2>}
+                <Grid columns={columns} rows={rows} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={open}
+                  selected={selected} onSelect={can_operate ? setSelected : undefined} actions={(job) => <Menu job={job} onAct={act} onOpen={open} />}
+                  empty={jobs.length ? "No jobs match these filters." : `No jobs yet. Add a backup server under ${PAGES.servers}.`} />
+              </div>
+            ))}
           </section>
         </div>
       );

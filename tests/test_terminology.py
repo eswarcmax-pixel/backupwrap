@@ -16,9 +16,18 @@ REGISTRY = terms.REGISTRY
 SOURCES = [p for p in (ROOT / "frontend" / "src").rglob("*.js*")]
 
 
+LAB = type("Lab", (), {"simulator": True})()  # operations not validated on a real server are offered only here
+
+
 def commvault_actions():
-    source = Commvault(None, None, None, allow_actions=True, unverified=True)
-    return {a for state in ("running", "failed", "warning", "success") for a in source._actions("Backup", state, "1")}
+    source = Commvault(LAB, None, None, allow_actions=True, unverified=True)
+    return {a for state in ("running", "failed", "warning", "success") for paused in (False, True)
+            for a in source._actions("Backup", state, "1", paused)}
+
+
+def veeam_actions():
+    source = veeam.Veeam(LAB, allow_actions=True, allow_configuration=True)
+    return {a for state in veeam.ACTIONS for a in source.actions_for(state, "Backup")}
 
 
 class Registry(unittest.TestCase):
@@ -29,7 +38,7 @@ class Registry(unittest.TestCase):
         self.assertEqual(set(REGISTRY["versions"]), {"veeam", "commvault"})
 
     def test_offered_operations_are_the_implemented_ones(self):
-        offered = {"veeam": {a for actions in veeam.ACTIONS.values() for a in actions}, "commvault": commvault_actions()}
+        offered = {"veeam": veeam_actions(), "commvault": commvault_actions()}
         for vendor, actions in offered.items():
             implemented = {k for k, a in REGISTRY["actions"].items() if (a[vendor] or {}).get("implemented")}
             self.assertEqual(actions, implemented, vendor)

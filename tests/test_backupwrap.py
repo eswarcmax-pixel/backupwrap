@@ -60,6 +60,39 @@ class VeeamTests(unittest.TestCase):
             Veeam(FakeHttp({"access_token": "t"}, {}), "u", "p").jobs()
 
 
+class UnvalidatedOperationTests(unittest.TestCase):
+    """Operations no real server has been validated for are neither offered nor sent to anything but a simulator."""
+
+    def sources(self, simulator):
+        http = FakeHttp()
+        http.simulator = simulator
+        return (Veeam(http, allow_actions=True, allow_configuration=True),
+                Commvault(http, "u", "p", allow_actions=True)), http
+
+    def test_a_real_server_is_not_offered_them(self):
+        (veeam, commvault), http = self.sources(False)
+        self.assertEqual(veeam.actions_for("success", "Backup"), ["start", "disable"])
+        self.assertEqual(commvault._actions("Backup", "running", "1"), ["stop"])
+        self.assertEqual(commvault._actions("Backup", "success", "1"), ["start"])
+        job = type("Job", (), {"id": "j", "run_id": "9", "ref": "1"})()
+        for source, action in ((veeam, "full"), (veeam, "clone"), (commvault, "full"), (commvault, "suspend"),
+                               (commvault, "resume")):
+            with self.assertRaises(SourceError):
+                source.act(job, action)
+        self.assertEqual(http.calls, [])
+        self.assertEqual(veeam.capabilities()["clone"]["status"], "unverified")
+
+    def test_a_simulator_is(self):
+        (veeam, commvault), _ = self.sources(True)
+        self.assertEqual(veeam.actions_for("success", "Backup"), ["start", "disable", "full", "clone"])
+        self.assertEqual(commvault._actions("Backup", "running", "1"), ["stop", "suspend"])
+        self.assertEqual(commvault._actions("Backup", "running", "1", paused=True), ["stop", "resume"])
+
+    def test_configuration_changes_need_their_own_permission(self):
+        _, http = self.sources(True)
+        self.assertNotIn("clone", Veeam(http, allow_actions=True).actions_for("success", "Backup"))
+
+
 class CommvaultTests(unittest.TestCase):
     def test_latest_run_per_subclient(self):
         http = FakeHttp({"token": "QSDK x"}, {"totalRecordsWithoutPaging": 3, "jobs": [

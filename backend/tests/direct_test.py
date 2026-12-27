@@ -193,6 +193,18 @@ if settings["operations"]:
         query = urllib.parse.urlencode(target)
         check("the collector carries it out", wait(lambda: owner.call(f"/api/jobs/detail?{query}")[1]["operations"][0]
                                                    ["status"] in ("accepted", "running", "completed")))
+    check("cloning is not offered without permission to change configuration",
+          not any("clone" in j["actions"] for j in owner.call("/api/dashboard")[1]["jobs"]))
+    owner.call(f"/api/connections/{veeam}", {**unchanged, "access_mode": "operations", "allow_configuration": True}, "PUT")
+    ready = wait(lambda: [j for j in owner.call("/api/dashboard")[1]["jobs"]
+                          if j["source"] == "veeam" and "clone" in j["actions"]])
+    check("with that permission it is offered", ready)
+    if ready:
+        target = {"agent_id": ready[0]["agent_id"], "source": "veeam", "job_id": ready[0]["job_id"]}
+        check("a clone is accepted", owner.call("/api/actions", {**target, "action": "clone"})[0] == 200)
+        query = urllib.parse.urlencode(target)
+        check("and reported complete only once the new job is listed", wait(lambda: owner.call(
+            f"/api/jobs/detail?{query}")[1]["operations"][0]["status"] == "completed", 90))
 
 audit_log = json.dumps(owner.call("/api/audit")[1])
 check("changes are audited", all(a in audit_log for a in
