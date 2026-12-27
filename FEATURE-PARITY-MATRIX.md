@@ -164,3 +164,5 @@ License and version restrictions have not been researched for any feature.
 | ID | Vendor | Feature | Built / listed | Classification | API |
 |---|---|---|---|---|---|
 | CV-046 | Commvault | Storage policies and copies | 0 / 12 | Native console required | documented |
+
+Verification of each vendor request: [VENDOR-COMPATIBILITY.md](VENDOR-COMPATIBILITY.md).

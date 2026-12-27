@@ -8,7 +8,7 @@ protection; direct connections; connection management; end to end. Result of the
 
 Run separately: `backend/tests/scale_test.py` (results in [ARCHITECTURE.md](ARCHITECTURE.md)), the restore drill
 (`scripts/backup.py drill`), manual HTTPS checks ([DEPLOYMENT.md](DEPLOYMENT.md)), `scripts/secret_scan.py`,
-`npm audit`.
+`npm audit`, `backend/tests/load_test.py`, and a clean install, upgrade and rollback of the HTTPS stack.
 
 **Not tested:** any real Veeam or Commvault server; automated browser tests; accessibility; small screens and
 other browsers; a production operating system; load on collection; the CI workflow; dependency scanning of

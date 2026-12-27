@@ -1,5 +1,7 @@
 # Security
 
+**Before real credentials are entered, an independent security review is required. None has taken place.**
+
 In place: encrypted or collector-held vendor credentials; verified TLS by default; hashed, revocable agent keys; role checks
 for operations; audit log; Origin check on writes; Content Security Policy; parameterized queries;
 optional two-factor sign-in.

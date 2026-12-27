@@ -94,7 +94,8 @@ tested**: there are no service definitions, and the isolation setup and backup s
 
 ### Virtual machine
 
-- 4 vCPU, 8 GB memory, 100 GB disk to start. These are estimates: no load test has been run yet (finding M5).
+- 4 vCPU, 8 GB memory, 100 GB disk to start. These are estimates; measurements so far are in
+  [PERFORMANCE-TEST-REPORT.md](PERFORMANCE-TEST-REPORT.md).
 - A supported Linux server release, Docker Engine with the compose plugin, Python 3 for the backup script,
   automatic security updates, time synchronised.
 - Store the VM disk on an encrypted volume (BitLocker on the host).
@@ -134,10 +135,21 @@ The containers restart with the machine (`restart: unless-stopped`; enable the D
 3. To roll back, check out the noted version. Database changes are not reversed automatically: if the new
    version added any, restore the backup from step 1.
 
+### Troubleshooting
+
+| Symptom | Look at |
+| --- | --- |
+| Site does not load | `docker compose ps`; `docker compose logs proxy web --since 10m`; certificate files in `certs/` |
+| `web` keeps restarting | `docker compose logs setup web`: a failed database change or a missing value in `.env` |
+| Data is stale | `docker compose logs worker`; the server's page, Synchronization history and Diagnostics tabs |
+| Cannot sign in after moving servers | the clock, and that `BACKUPWRAP_HOSTNAME` matches the address typed |
+| A backup fails | `journalctl -u backupwrap-backup` |
+
 ### What was tested
 
 On 27 December 2026, on Windows 11 with Docker Desktop, as a separate throwaway stack with a self-signed
 certificate: HTTPS with HSTS, the redirect from HTTP, secure cookies, a forged `X-Forwarded-For` being ignored,
-and a request for another host name being dropped. **Not tested:** a Linux VM on Windows Server, a certificate
+and a request for another host name being dropped. A second throwaway stack on 27 December 2026 was installed clean, upgraded to a version that
+adds a database column and rolled back to the older code; data stayed and HTTPS answered each time. **Not tested:** a Linux VM on Windows Server, a certificate
 from a real authority, the firewall rules, or behaviour under load. The test used the nginx 1.30 image already
 on that computer; a new server downloads the current `nginx:stable-alpine`.

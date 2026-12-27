@@ -1,6 +1,7 @@
 # Roadmap
 
-Updated 27 December 2026. Order follows [AUDIT.md](AUDIT.md). Nothing below is started unless marked.
+Updated 27 December 2026. Order follows [AUDIT.md](AUDIT.md). Phases 1 and 2 are done locally (not on a production
+system); phase 4 is partly done. Before phase 3 an independent security review is also required.
 
 | Phase | Work | Done when |
 |---|---|---|

@@ -11,5 +11,6 @@ Updated 27 December 2026. **Nothing has been validated against a real Veeam or C
 | Job operations | Veeam start, stop, retry, enable, disable; Commvault backup, kill | simulators | configuration, recovery, replication |
 | Roles, scopes, approvals, audit | yes | `backend/tests/iam_test.py` | SSO |
 | HTTPS deployment | compose files and guide | a throwaway stack on Windows 11 | a real Linux VM and certificate |
-| Database backup and restore | yes | restore drill on sample data | scheduling and off-host copies |
-| 50 environments | partly | screens measured with 5,000 synthetic jobs | paged job list, collection load test, incremental collection |
+| Database and configuration backup | yes, with systemd timers | restore drill on sample data | timers not run on Linux; off-host copies |
+| Connection diagnostics, certificate expiry, server pages | yes | simulators | |
+| 50 environments | partly | screens with 5,000 synthetic jobs; 50 connections to simulators | paged job list, incremental collection |

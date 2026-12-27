@@ -17,7 +17,38 @@ Before you begin (administrator):
 6. Have the platform administrator (the first account) enable two-factor sign-in.
 7. Enter the credentials yourself in **Add Server**. Never send them to anyone.
 
-Record for each server:
+**Two gates come first:** written authorization (table below) and an independent security review of this
+build. Neither has happened.
+
+## Veeam connection checklist
+
+- [ ] Product version and build noted from the console.
+- [ ] A dedicated local or domain account with the **Backup Viewer** role, used by nothing else.
+      Veeam's reference lets it read jobs, sessions, logs, task sessions, managed servers, proxies, repositories,
+      scale-out repositories, backups, backup objects and restore points.
+- [ ] Expected gaps with that role: server version (`serverInfo`, Backup Administrator only) and protection
+      groups (Backup Administrator or Restore Operator). BackupWrap shows them as not readable. Do not raise the
+      account's role to close them.
+- [ ] TCP 9419 open from BackupWrap ([NETWORK-REQUIREMENTS.md](NETWORK-REQUIREMENTS.md)).
+- [ ] The certificate of the authority (or the server's own certificate) exported as PEM.
+- [ ] The name you will type is in the certificate.
+- [ ] MFA: the account must be able to sign in without an interactive prompt. Check with the Veeam administrator.
+
+## Commvault connection checklist
+
+- [ ] CommServe version and Feature Release noted.
+- [ ] The REST API base URL confirmed (`/commandcenter/api` or `/webconsole/api`) and its port.
+- [ ] A dedicated user with view-only access to the clients and jobs in scope, used by nothing else. The exact
+      minimum permissions are **not verified**; record what was granted.
+- [ ] Sign-in method chosen: user and password, or an access token with its refresh token.
+- [ ] TLS certificate authority exported as PEM; the name you will type is in the certificate.
+- [ ] If available, the REST API specification (Swagger or Postman export) of your release.
+
+## What to record
+
+For each server: product version and build, API revision, license information shown in the console,
+authentication method, account role, whether each list paginates as expected, what is supported and what is
+refused, and every difference from the simulator.
 
 | Check | Veeam | Commvault |
 |---|---|---|

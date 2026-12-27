@@ -119,3 +119,11 @@ After the changes above: all suites and 48 unit tests passed.
 - **M9:** `backend/requirements.lock` (without hashes); `scripts/secret_scan.py` found nothing in files or history;
   `npm audit` reported 0 vulnerabilities. **Open:** `pip-audit`, static analysis and image scanning have not been
   run here (tools not installed); base images are pinned by tag, not digest.
+
+## Phase 2 verification (27 December 2026)
+
+All suites passed after the Phase 2 changes (52 unit tests). Invitation-only registration, outbound limits,
+organization isolation, non-superuser roles, encrypted credentials and second factors, key rotation,
+authorization and read-only refusal are each covered by those suites. H4: timers for daily backup and check are
+now provided; installing them is still yours. M8 and M9 are unchanged: browser tests, CI and Python and image
+vulnerability scans have **not** been run. No independent review has taken place.
