@@ -233,151 +233,151 @@
    "description": "Reads and writes storage and holds deduplication databases. Not the same as a Veeam backup proxy."
   },
   "backup_level": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Backup Level",
-     "context": "Jobs and infrastructure",
-     "description": "Full, incremental, differential or synthetic full, as Commvault reports it."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Backup Level",
+   "context": "Jobs and infrastructure",
+   "description": "Full, incremental, differential or synthetic full, as Commvault reports it."
   },
   "job_phase": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Phase",
-     "context": "Jobs and infrastructure",
-     "description": "The phase of a running job."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Phase",
+   "context": "Jobs and infrastructure",
+   "description": "The phase of a running job."
   },
   "application_size": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Application Size",
-     "context": "Jobs and infrastructure",
-     "description": "Size of the data protected by the job."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Application Size",
+   "context": "Jobs and infrastructure",
+   "description": "Size of the data protected by the job."
   },
   "media_size": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Size on Media",
-     "context": "Jobs and infrastructure",
-     "description": "Size written to storage."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Size on Media",
+   "context": "Jobs and infrastructure",
+   "description": "Size written to storage."
   },
   "storage_policy_copy": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Storage Policy Copy",
-     "context": "Infrastructure",
-     "description": "A Commvault storage policy copy, as the CommServe reports it."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Storage Policy Copy",
+   "context": "Infrastructure",
+   "description": "A Commvault storage policy copy, as the CommServe reports it."
   },
   "deduplication_database": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Deduplication Database",
-     "context": "Infrastructure",
-     "description": "A Commvault deduplication database, as the CommServe reports it."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Deduplication Database",
+   "context": "Infrastructure",
+   "description": "A Commvault deduplication database, as the CommServe reports it."
   },
   "ddb_partition": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "DDB Partition",
-     "context": "Infrastructure",
-     "description": "A Commvault ddb partition, as the CommServe reports it."
+   "unified": null,
+   "veeam": null,
+   "commvault": "DDB Partition",
+   "context": "Infrastructure",
+   "description": "A Commvault ddb partition, as the CommServe reports it."
   },
   "cv_instance": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Instance",
-     "context": "Infrastructure",
-     "description": "A Commvault instance, as the CommServe reports it."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Instance",
+   "context": "Infrastructure",
+   "description": "A Commvault instance, as the CommServe reports it."
   },
   "subclient_policy": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Subclient Policy",
-     "context": "Infrastructure",
-     "description": "A Commvault subclient policy, as the CommServe reports it."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Subclient Policy",
+   "context": "Infrastructure",
+   "description": "A Commvault subclient policy, as the CommServe reports it."
   },
   "virtualization_client": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Virtualization Client",
-     "context": "Infrastructure",
-     "description": "A Commvault virtualization client, as the CommServe reports it."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Virtualization Client",
+   "context": "Infrastructure",
+   "description": "A Commvault virtualization client, as the CommServe reports it."
   },
   "index_server": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Index Server",
-     "context": "Infrastructure",
-     "description": "A Commvault index server, as the CommServe reports it."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Index Server",
+   "context": "Infrastructure",
+   "description": "A Commvault index server, as the CommServe reports it."
   },
   "cv_schedule": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Schedule",
-     "context": "Infrastructure",
-     "description": "A Commvault schedule, as the CommServe reports it."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Schedule",
+   "context": "Infrastructure",
+   "description": "A Commvault schedule, as the CommServe reports it."
   },
   "alert_definition": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Alert Definition",
-     "context": "Infrastructure",
-     "description": "A Commvault alert definition, as the CommServe reports it."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Alert Definition",
+   "context": "Infrastructure",
+   "description": "A Commvault alert definition, as the CommServe reports it."
   },
   "console_alert": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Console Alert",
-     "context": "Infrastructure",
-     "description": "A Commvault console alert, as the CommServe reports it."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Console Alert",
+   "context": "Infrastructure",
+   "description": "A Commvault console alert, as the CommServe reports it."
   },
   "commserve_event": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Event",
-     "context": "Infrastructure",
-     "description": "A Commvault event, as the CommServe reports it."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Event",
+   "context": "Infrastructure",
+   "description": "A Commvault event, as the CommServe reports it."
   },
   "delay_reason": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Delay Reason",
-     "context": "Infrastructure",
-     "description": "As Commvault reports it for the job."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Delay Reason",
+   "context": "Infrastructure",
+   "description": "As Commvault reports it for the job."
   },
   "failed_items": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Failures",
-     "context": "Infrastructure",
-     "description": "As Commvault reports it for the job."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Failures",
+   "context": "Infrastructure",
+   "description": "As Commvault reports it for the job."
   },
   "skipped_items": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Skipped Items",
-     "context": "Infrastructure",
-     "description": "As Commvault reports it for the job."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Skipped Items",
+   "context": "Infrastructure",
+   "description": "As Commvault reports it for the job."
   },
   "streams": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Streams",
-     "context": "Infrastructure",
-     "description": "As Commvault reports it for the job."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Streams",
+   "context": "Infrastructure",
+   "description": "As Commvault reports it for the job."
   },
   "objects": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Objects",
-     "context": "Infrastructure",
-     "description": "As Commvault reports it for the job."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Objects",
+   "context": "Infrastructure",
+   "description": "As Commvault reports it for the job."
   },
   "throughput": {
-     "unified": null,
-     "veeam": null,
-     "commvault": "Throughput",
-     "context": "Infrastructure",
-     "description": "As Commvault reports it for the job."
+   "unified": null,
+   "veeam": null,
+   "commvault": "Throughput",
+   "context": "Infrastructure",
+   "description": "As Commvault reports it for the job."
   },
   "cv_agent": {
    "unified": null,
@@ -874,6 +874,110 @@
    "context": "Replica",
    "permission": "dr.failover",
    "risk": "Changes production"
+  },
+  "cv_backup_incremental": {
+   "unified": "Incremental backup",
+   "veeam": null,
+   "commvault": {
+    "label": "Incremental backup",
+    "effect": "Backs up what changed since the last backup.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Subclient",
+   "permission": "jobs.start",
+   "risk": "Routine"
+  },
+  "cv_backup_full": {
+   "unified": "Full backup",
+   "veeam": null,
+   "commvault": {
+    "label": "Full backup",
+    "effect": "Backs up all of the content.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Subclient",
+   "permission": "jobs.full",
+   "risk": "Routine"
+  },
+  "cv_backup_differential": {
+   "unified": "Differential backup",
+   "veeam": null,
+   "commvault": {
+    "label": "Differential backup",
+    "effect": "Backs up what changed since the last full backup.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Subclient",
+   "permission": "jobs.start",
+   "risk": "Routine"
+  },
+  "cv_backup_synthetic_full": {
+   "unified": "Synthetic full backup",
+   "veeam": null,
+   "commvault": {
+    "label": "Synthetic full backup",
+    "effect": "Builds a new full backup from earlier backups.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Subclient",
+   "permission": "jobs.full",
+   "risk": "Routine"
+  },
+  "cv_backup_log": {
+   "unified": "Transaction log backup",
+   "veeam": null,
+   "commvault": {
+    "label": "Transaction log backup",
+    "effect": "Backs up the database's transaction logs.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Subclient",
+   "permission": "jobs.start",
+   "risk": "Routine"
+  },
+  "cv_backupset_backup": {
+   "unified": "Back up the backup set",
+   "veeam": null,
+   "commvault": {
+    "label": "Back up the backup set",
+    "effect": "Starts backups for this backup set.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Backup Set",
+   "permission": "jobs.start",
+   "risk": "Routine"
+  },
+  "cv_create_subclient": {
+   "unified": "New subclient",
+   "veeam": null,
+   "commvault": {
+    "label": "New subclient",
+    "effect": "Adds a subclient to the CommServe's configuration.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Backup Set",
+   "permission": "jobs.create",
+   "risk": "Changes configuration"
+  },
+  "cv_create_backupset": {
+   "unified": "New backup set",
+   "veeam": null,
+   "commvault": {
+    "label": "New backup set",
+    "effect": "Adds a backup set to the CommServe's configuration.",
+    "implemented": true,
+    "destructive": false
+   },
+   "context": "Instance",
+   "permission": "jobs.create",
+   "risk": "Changes configuration"
   }
  },
  "components": {

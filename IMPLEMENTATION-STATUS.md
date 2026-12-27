@@ -38,7 +38,7 @@ Real-server validation is blocked: it needs your authorization and an independen
 
 ## Commvault discovery (read-only)
 
-39 of 206 listed operations are built (see COMMVAULT-FEATURE-CATALOG.md): job details, events, console alerts and alert
+42 of 206 listed operations are built (see COMMVAULT-FEATURE-CATALOG.md): job details, events, console alerts and alert
 definitions; clients, groups, agents, instances, virtualization clients, access nodes and index servers; MediaAgents,
 libraries, storage pools, policies, copies and deduplication databases; backup sets, subclients with content, plans and
 what they protect; schedule policies and schedules. Unit and simulator tested; **not tried on a real CommServe**. Where an
@@ -47,3 +47,13 @@ API page shows only an XML sample, the JSON key names are assumed to match.
 Not built: job advanced details, client hierarchy and additional settings, mount paths, data paths, virtual machines,
 datacenters, clusters, VM groups, operation windows and a schedule calendar. Health is not judged for any of them. A
 sync asks at most 200 objects of each kind one by one; a larger CommServe shows those lists as incomplete.
+
+## Commvault backup sets and subclients (C6A)
+
+On a direct connection with operations allowed: incremental, full, differential, synthetic full and (databases only)
+transaction log backup of a subclient, and a backup of a backup set. With configuration changes allowed and a second
+person's approval: a new backup set on an application instance, and a new subclient (content and storage policy) in a
+backup set, each read back before it is called confirmed. A backup is reported as started, never as done.
+
+Built from Commvault's API pages (SP46) and Python SDK; **tried only on the simulator, so a real CommServe is never
+offered them.** Not built: editing existing content, filters, schedules or plan association; deleting anything.

@@ -218,5 +218,25 @@
   "source": "https://docs.commvault.com/11.40/software/view_plans_rest_api_get.html",
   "evidence": "API page read",
   "not_built": "/V2/Plan returns the same list and is used instead"
+ },
+ "POST /Subclient/{subclientId}/action/backup": {
+  "source": "https://api.commvault.com/docs/latest/api/cv/BackupOperations/post-subclient-subclient-id-action-backup/",
+  "evidence": "API page (SP46), JSON sample; level names also in the SDK",
+  "reply": "{taskId, jobIds[]}; query backupLevel"
+ },
+ "POST /Backupset/{backupsetId}/action/backup": {
+  "source": "https://api.commvault.com/docs/latest/api/cv/BackupOperations/post-backupset-backupset-id-action-backup/",
+  "evidence": "API page (SP46), JSON sample",
+  "reply": "{taskId, jobIds[]}; no body"
+ },
+ "POST /Subclient": {
+  "source": "https://api.commvault.com/docs/latest/api/cv/SubclientOperations/post-subclient/",
+  "evidence": "API page (SP46) request schema; contentOperationType value and reply errors from the SDK",
+  "reply": "response.{errorCode, errorString}; body subClientProperties.{subClientEntity, contentOperationType, content[].path, commonProperties.storageDevice.dataBackupStoragePolicy.storagePolicyName}"
+ },
+ "POST /Backupset": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/backupset.py",
+  "evidence": "SDK request body; API page not read",
+  "reply": "response[].{errorCode, errorString}; body {association.entity[], backupSetInfo.commonBackupSet.onDemandBackupset}"
  }
 }

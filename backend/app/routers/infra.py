@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, model_validator
 
-from backupwrap import veeam_admin
+from backupwrap import commvault_admin, component_ops
 
 from .. import db
 from ..audit import audit
@@ -60,6 +60,8 @@ class Operation(BaseModel):
     name: str = Field(default="", max_length=80)  # Instant Recovery: the new machine's name
     scan: bool = False
     power_on: bool = False
+    paths: list[str] = Field(default=[], max_length=100)  # a new subclient's content
+    policy: str = Field(default="", max_length=200)
     reason: str = Field(default="", max_length=200)
 
 
@@ -67,10 +69,10 @@ def find_target(org, agent_id, source, component_id):
     """A component, or a restore point of a workload on that server."""
     if component_id.startswith("restorepoint:"):
         return db.one("select 'restorepoint' as type, a.name || ' at ' || to_char(p.created, 'YYYY-MM-DD HH24:MI') as name, "
-                      "coalesce(p.malware, '') as status, '' as raw_status, p.operations from recovery_point p "
+                      "coalesce(p.malware, '') as status, '' as raw_status, p.operations, '{}'::jsonb as meta from recovery_point p "
                       "join asset a on a.id = p.asset_id where p.org_id = %s and a.agent_id = %s and a.source = %s "
                       "and p.point_id = %s limit 1", org, agent_id, source, component_id.split(":", 1)[1])
-    return db.one("select type, name, status, raw_status from component where org_id = %s and agent_id = %s and "
+    return db.one("select type, name, status, raw_status, meta from component where org_id = %s and agent_id = %s and "
                   "source = %s and component_id = %s and present", org, agent_id, source, component_id)
 
 
@@ -79,8 +81,10 @@ def operable(org, agent_id, source, component_id):
     found = find_target(org, agent_id, source, component_id)
     if not found:
         raise HTTPException(404, "Component not found.")
-    offered = [name for name, kind in veeam_admin.OPERATIONS.items() if kind == found["type"]] if source == "veeam" else []
-    if found["type"] == "proxy":
+    offered = [name for name, kind in component_ops.OPERATIONS.items() if kind == found["type"]] if source == "veeam" else []
+    if source == "commvault":
+        offered = commvault_admin.offered(found["type"], found["meta"] or {})
+    if found["type"] == "proxy" and source == "veeam":
         offered = ["proxy_enable" if found["status"] == "maintenance" else "proxy_disable"]
     if found["type"] == "replica":
         state = found["raw_status"]
@@ -90,17 +94,19 @@ def operable(org, agent_id, source, component_id):
                    "Failback": ["failback_commit", "failback_undo"]}.get(state, [])
     if found["type"] == "restorepoint" and "StartViVMInstantRecovery" not in found["operations"]:
         offered = []
-    connection = db.one("select c.access_mode, c.allow_infrastructure, c.allow_recovery, c.allow_failover, c.paused, a.actions_allowed, s.capabilities "
+    connection = db.one("select c.access_mode, c.allow_configuration, c.allow_infrastructure, c.allow_recovery, c.allow_failover, c.paused, a.actions_allowed, s.capabilities "
                         "from connection c join agent a on a.id = c.data_agent_id left join server s on s.agent_id = "
                         "c.data_agent_id and s.source = c.vendor where c.org_id = %s and c.data_agent_id = %s and "
                         "c.vendor = %s", org, agent_id, source)
+    if connection and not connection["allow_configuration"]:  # leave out what this connection may not change
+        offered = [n for n in offered if component_ops.MODE[n] != "allow_configuration"] or offered
     capability = ((connection or {}).get("capabilities") or {}).get(offered[0] if offered else "") or {}
     reason = (
         "No operations are available for this kind of component." if not offered else
         "Connect this server in BackupWrap to operate its infrastructure." if not connection else
         "Not validated on a real server yet, so nothing is sent." if capability.get("status") != "available" else
         "That kind of operation is not allowed on this connection." if connection["access_mode"] != "operations"
-        or not connection[veeam_admin.MODE[offered[0]]] else
+        or (component_ops.MODE[offered[0]] and not connection[component_ops.MODE[offered[0]]]) else
         "The connection is paused." if connection["paused"] else
         "Operations are turned off where this connection runs." if not connection["actions_allowed"] else "")
     return found, offered, reason
@@ -118,8 +124,11 @@ def operations(agent_id: str, source: str, component_id: str, t=Depends(tenant))
     history = db.all_rows("select action, status, detail, requested_by, approved_by, created_at from action_request "
                           "where org_id = %s and agent_id = %s and source = %s and job_id = %s order by created_at desc "
                           "limit 20", org, agent_id, source, component_id)
-    return {"offered": offered, "reason": reason, "jobs": jobs, "history": history,
-            "approval": [name for name in offered if name in veeam_admin.DISRUPTIVE]}
+    policies = [r["name"] for r in db.all_rows(
+        "select name from component where org_id = %s and agent_id = %s and source = %s and type = 'storagepolicy' "
+        "and present order by lower(name)", org, agent_id, source)] if "cv_create_subclient" in offered else []
+    return {"offered": offered, "reason": reason, "jobs": jobs, "history": history, "policies": policies,
+            "approval": [name for name in offered if name in component_ops.DISRUPTIVE]}
 
 
 def request_operation(t, body):
@@ -130,20 +139,28 @@ def request_operation(t, body):
     name = body["operation"]
     if name not in offered:
         raise HTTPException(409, "That operation is not available for this component now.")
+    if name in commvault_admin.CREATES:
+        if not body["name"].strip():
+            raise HTTPException(400, "Give it a name.")
+        if name == "cv_create_subclient" and (not body["paths"] or not body["policy"]):
+            raise HTTPException(400, "A subclient needs content and a storage policy.")
+        if not db.one("select 1 from connection where org_id = %s and data_agent_id = %s and vendor = 'commvault' "
+                      "and allow_configuration", org, body["agent_id"]):
+            raise HTTPException(409, "Changing configuration is not allowed on this connection.")
     if name == "instant_recovery":
         if not body["name"].strip():
             raise HTTPException(400, "Give the recovered machine a new name.")
         if found["status"] not in ("", "Clean") and not body["scan"]:
             raise HTTPException(400, f"This point is marked {found['status']}: it can only be published with a scan.")
     resource = access.resource_for(org, body["agent_id"], body["source"])
-    permission = veeam_admin.PERMISSION[name]
+    permission = component_ops.PERMISSION[name]
     if t.get("approved_by"):
         if not t["principal"].can(permission, resource):
             raise HTTPException(403, "The requester may no longer do this.")
     else:
         approvals.authorize(t, permission, resource, "infrastructure", body,
                             f"{name.replace('_', ' ')}: {found['name']}",
-                            minimum=1 if name in veeam_admin.DISRUPTIVE else 0)
+                            minimum=1 if name in component_ops.DISRUPTIVE else 0)
     key = (body["agent_id"], body["source"], body["component_id"])
     with db.transaction() as conn:
         conn.execute("select 1 from agent where id = %s for update", (body["agent_id"],))
@@ -157,7 +174,9 @@ def request_operation(t, body):
             "(%s, %s, %s, %s, %s, %s, %s, %s, 'queued', now() + interval '5 minutes', %s, %s, %s, %s, %s)",
             (action_id, org, *key, found["name"], name, email, t["kind"], t["user"]["id"], t.get("approved_by", ""),
              Jsonb({k: v for k, v in t["context"].items() if k in ("context.network", "context.mfa")}),
-             Jsonb({k: body[k] for k in ("name", "scan", "power_on", "reason")})))
+             Jsonb({**{k: body[k] for k in ("name", "scan", "power_on", "reason", "paths", "policy")},
+                    # names come from what was read, never from the request
+                    **({"target": found["meta"]} if name in commvault_admin.CREATES else {})})))
         record(conn, action_id, "requested", f"Requested by {email}.")
         record(conn, action_id, "queued", "Waiting to be sent to the backup server.")
     audit(org, email, f"operation.{name}", found["name"], "ok", "queued")
@@ -182,7 +201,7 @@ def executions(t=Depends(tenant)):
         "select r.id, r.action, r.status, r.detail, r.job_name, r.job_id, r.agent_id, r.source, r.requested_by, "
         "r.approved_by, r.created_at, r.updated_at, r.payload, a.name as server from action_request r join agent a "
         "on a.id = r.agent_id where r.org_id = %s and r.action = any(%s) order by r.created_at desc limit 200", org,
-        [n for n, p in veeam_admin.PERMISSION.items() if p != "infrastructure.operate"])
+        [n for n, p in component_ops.PERMISSION.items() if p in ("recovery.execute", "dr.failover")])
     return {"executions": rows}
 
 

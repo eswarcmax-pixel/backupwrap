@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from backupwrap import veeam_admin
+from backupwrap import component_ops
 
 from .. import db
 from ..alerts import send_alerts
@@ -234,7 +234,7 @@ def ingest_connection(agent, allowed, report):
 
 
 def permission_for(action):
-    return veeam_admin.PERMISSION.get(action) or f"jobs.{action}"
+    return component_ops.PERMISSION.get(action) or f"jobs.{action}"
 
 
 def still_allowed(org_id, request):
@@ -306,7 +306,7 @@ def _sync(agent, body):
         if connection and connection["credential"] != "present":
             connection = None  # an adopted server still read from the agent's file
         actions.append({**{k: row[k] for k in ("id", "source", "job_id", "action")},
-                        **({"payload": row["payload"]} if row["action"] in ("create", "edit", "instant_recovery") else {}),
+                        **({"payload": row["payload"]} if row["action"] in ("create", "edit", *component_ops.WITH_REQUEST) else {}),
                         **({"connection": connection["id"]} if connection else {})})
     return {"actions": actions, "connections": connections}
 

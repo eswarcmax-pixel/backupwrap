@@ -19,6 +19,7 @@ import urllib.parse
 from datetime import datetime, timezone
 
 from .common import Job, SourceError, UNVALIDATED
+from . import commvault_admin
 from .commvault_infra import discover, first
 
 PAGE_SIZE = 100
@@ -73,10 +74,11 @@ class Commvault:
     api_version = None
 
     def __init__(self, http, username, password, lookback_hours=168, allow_actions=False, access_token=None,
-                 refresh_token=None, on_renewed=None, unverified=False):
+                 refresh_token=None, on_renewed=None, unverified=False, allow_configuration=False):
         # With an access token (sent as a bearer token) no password is used.
         self.access_token, self.refresh_token, self.on_renewed = access_token, refresh_token, on_renewed
         self.allow_actions = allow_actions
+        self.allow_configuration = allow_configuration  # separate: it changes what is configured
         self.unverified = unverified  # offer Resubmit although its request is unconfirmed
         self.http = http
         self.username = username
@@ -122,6 +124,9 @@ class Commvault:
             **{key: yes if getattr(self.http, "simulator", False) else
                {"status": "unverified", "reason": "Listed by Commvault, but not yet validated on a real CommServe, so it is not offered."}
                for key in ("full", "suspend", "resume")},
+            **{key: yes if getattr(self.http, "simulator", False) else
+               {"status": "unverified", "reason": "Built from Commvault's API pages and SDK; not yet validated on a real CommServe, so it is not offered."}
+               for key in commvault_admin.OPERATIONS},
             "infrastructure": {"status": "unverified", "reason": "Read as Commvault's Python SDK reads it; not yet "
                                "tried on a real CommServe."},
             "capacity": no("Library and storage pool capacity fields have not been verified."),
@@ -217,6 +222,14 @@ class Commvault:
             if lab:
                 actions.append("full")
         return actions
+
+    def operate(self, component_id, operation, request=None):
+        switch = commvault_admin.MODE.get(operation)
+        if not (self.allow_actions and (switch is None or getattr(self, switch, False))):
+            raise SourceError("this connection does not allow that kind of operation")
+        if not self._simulated():
+            raise SourceError("this operation has not been validated on a real CommServe, so nothing is sent")
+        return commvault_admin.operate(self, component_id, operation, request)
 
     def act(self, job, action):
         """Returns (what happened, the job id of the run it started, if any)."""

@@ -15,7 +15,7 @@ import time
 
 from .common import Http, SourceError, describe_certificate
 from .commvault import Commvault
-from . import veeam_admin
+from . import component_ops
 from .core import _describe, collect, read_inventory
 from .diagnostics import network_kind
 from .veeam import Veeam
@@ -140,9 +140,10 @@ def build(connection, credential, allow_actions, store=None, key=None):
             store.put(key, {**kept, "secrets": {"secret": access, "refresh": refresh}})
             secrets.update(secret=access, refresh=refresh)
 
-        return Commvault(http, None, None, allow_actions=actions, access_token=secrets["secret"],
+        return Commvault(http, None, None, allow_actions=actions, allow_configuration=configure, access_token=secrets["secret"],
                          refresh_token=secrets.get("refresh"), on_renewed=renewed)
-    return Commvault(http, credential["username"], secrets["secret"], allow_actions=actions)
+    return Commvault(http, credential["username"], secrets["secret"], allow_actions=actions,
+                     allow_configuration=configure)
 
 
 def preflight(connection, credential, allow_actions=False, store=None, key=None):
@@ -310,7 +311,7 @@ class Manager:
         source = connection and self.source(connection)[0]
         if not source:
             raise SourceError("this connection is not available")
-        if action in veeam_admin.OPERATIONS:
+        if action in component_ops.OPERATIONS:
             credential = self.credential(key)
             if not permitted(credential, job_id, [action]):
                 raise SourceError("this operation is not allowed by this agent's local settings")

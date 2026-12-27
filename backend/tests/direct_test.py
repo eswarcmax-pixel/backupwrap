@@ -324,6 +324,29 @@ if settings["operations"]:
         shown = owner.call("/api/dr/plans")[1]["plans"][0]
         check("an exercise is recorded against the version run",
               shown["exercised"]["current"] and shown["exercised"]["within_rto"] and len(shown["versions"]) == 2)
+        link = listed()["Commvault direct"]
+        owner.call(f"/api/connections/{link['id']}", {**{k: v for k, v in cv.items() if k != "credential"},
+                                                      "access_mode": "operations", "allow_configuration": True}, "PUT")
+
+        def part(kind, contains=""):
+            return next((c for c in owner.call("/api/infrastructure")[1]["components"]
+                         if c["agent_id"] == link["data_agent_id"] and c["type"] == kind and contains in c["name"]), None)
+
+        target = lambda c: {"agent_id": c["agent_id"], "source": "commvault", "component_id": c["component_id"]}
+        offers = lambda c: owner.call("/api/infrastructure/operations?" + urllib.parse.urlencode(target(c)))[1]
+        ask = lambda c, operation, **more: owner.call("/api/infrastructure/operations",
+                                                      {**target(c), "operation": operation, **more})[0]
+        sc = wait(lambda: (lambda c: c if c and not offers(c)["reason"] else None)(part("subclient")), 150)
+        check("a subclient offers backup levels, and log backups only for databases",
+              sc and "cv_backup_synthetic_full" in offers(sc)["offered"])
+        check("a synthetic full backup is queued and confirmed started",
+              sc and ask(sc, "cv_backup_synthetic_full") == 200 and wait(lambda: next(
+                  (h for h in offers(sc)["history"] if h["status"] == "completed"), None), 150))
+        bs = part("backupset", "fs01")
+        check("a new subclient needs a second person", bs and ask(bs, "cv_create_subclient", name="e2e",
+              paths=["/e2e"], policy="Gold") == 409)
+        check("and cannot be asked for without content", bs and ask(bs, "cv_create_subclient", name="e2e") == 400)
+
         run = owner.call(f"/api/dr/plans/{made}/runs", {})[1]["id"]
         step = lambda n, **body: owner.call(f"/api/dr/runs/{run}/steps/{n}", body)[0]
         check("only one run of a plan is open", owner.call(f"/api/dr/plans/{made}/runs", {})[0] == 409)

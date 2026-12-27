@@ -153,7 +153,8 @@ def _clients(found):
         for row in walk(get(found.source, "/instance", "instanceProperties", {"clientId": key}),
                         "instanceProperties", "instance"):
             found.add(component("instance", row.get("instanceId"), f"{row.get('instanceName')} on {client['name']}",
-                                meta={"agentType": row.get("appName")}, links=[(client["id"], "installed on")]))
+                                meta={"agentType": row.get("appName"), "instance": row.get("instanceName"),
+                                      "client": row.get("clientName") or client["name"], "clientId": key}, links=[(client["id"], "installed on")]))
 
     found.each("application instances", "instance", "client", instances)
 
@@ -291,7 +292,9 @@ def _protection(found):
                         "backupsetProperties", "backupSetEntity"):
             found.add(component("backupset", row.get("backupsetId"),
                                 f"{row.get('backupsetName')} ({row.get('appName')}, {client['name']})",
-                                meta={"agentType": row.get("appName")}, links=[(client["id"], "belongs to")]))
+                                meta={"agentType": row.get("appName"), "backupset": row.get("backupsetName"),
+                                      "client": row.get("clientName") or client["name"], "clientId": key},
+                                links=[(client["id"], "belongs to")]))
 
     found.each("backup sets", "backupset", "client", backup_sets)
 

@@ -48,8 +48,19 @@ function Operations({ agent_id, source, component_id, name }) {
   const resource = useResource(`/infrastructure/operations?${new URLSearchParams({ agent_id, source, component_id })}`, 10);
   const { toast, confirm } = useUi();
   const data = resource.data;
+  const [form, setForm] = useState(null);
   if (!data || (!data.offered.length && !data.history.length)) return null;
+  async function create(e) {
+    e.preventDefault();
+    const paths = form.paths.split("\n").map((p) => p.trim()).filter(Boolean);
+    const { label } = actionFor(form.operation, [source]);
+    const what = form.operation === "cv_create_subclient" ? `Content: ${paths.join(", ")}. Storage policy: ${form.policy}.` : `In ${name}.`;
+    if (!await confirm({ title: `${label}: ${form.name}?`, body: `${what} A second person approves it.`, action: "Request" })) return;
+    try { toast((await api("/infrastructure/operations", { agent_id, source, component_id, operation: form.operation, name: form.name, paths, policy: form.policy })).message, "success"); setForm(null); resource.reload(); }
+    catch (err) { toast(err.message, "error"); }
+  }
   async function run(operation) {
+    if (operation.startsWith("cv_create")) return setForm({ operation, name: "", paths: "", policy: "" });
     const { label, effect } = actionFor(operation, [source]);
     const affected = data.jobs.length ? ` Jobs writing here: ${data.jobs.join(", ")}.` : "";
     if (!await confirm({ title: `${label}: ${name}?`, body: `${effect}${affected}`, action: label, danger: data.approval.includes(operation) })) return;
@@ -60,6 +71,18 @@ function Operations({ agent_id, source, component_id, name }) {
     <Section title="Operations">
       {data.reason ? <p className="muted text-[13px]">{data.reason}</p> : (
         <div className="flex flex-wrap gap-2">{data.offered.map((op) => <button key={op} className="btn" onClick={() => run(op)}>{actionLabel(op, source)}{data.approval.includes(op) ? " (needs approval)" : ""}</button>)}</div>
+      )}
+      {form && (
+        <form className="mt-2 space-y-2" onSubmit={create}>
+          <input className="input" required maxLength={80} aria-label="Name" placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          {form.operation === "cv_create_subclient" && <>
+            <textarea className="input" required rows={3} aria-label="Content, one path per line" placeholder="Content, one path per line" value={form.paths} onChange={(e) => setForm({ ...form, paths: e.target.value })} />
+            <select className="input" required aria-label="Storage policy" value={form.policy} onChange={(e) => setForm({ ...form, policy: e.target.value })}>
+              <option value="">Choose a storage policy</option>{data.policies.map((p) => <option key={p}>{p}</option>)}
+            </select>
+          </>}
+          <div className="flex gap-2"><button className="btn btn-primary">Review</button><button type="button" className="btn" onClick={() => setForm(null)}>Cancel</button></div>
+        </form>
       )}
       {data.history.length > 0 && <ul className="mt-2 space-y-1 text-[13px]">{data.history.map((h, n) => <li key={n}><strong>{actionLabel(h.action, source)}</strong> · {h.status} · <span className="muted">{when(h.created_at)}, {h.requested_by}. {h.detail}</span></li>)}</ul>}
     </Section>

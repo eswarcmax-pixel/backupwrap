@@ -7,7 +7,7 @@ read of the backup server can move it to completed.
 
 from .audit import job_resource
 
-from backupwrap import veeam_admin, veeam_jobs
+from backupwrap import component_ops, veeam_jobs
 
 from . import db
 
@@ -61,9 +61,9 @@ def reconcile(conn, agent_id, source):
     for op in waiting:
         job = conn.execute("select state, raw_status from job where agent_id = %s and source = %s and job_id = %s",
                            (agent_id, source, op["job_id"])).fetchone()
-        if op["action"] in veeam_admin.OPERATIONS:  # the connector checked the server; job_id is a component
+        if op["action"] in component_ops.OPERATIONS:  # the connector checked the server; job_id is a component
             if op["status"] == "accepted":
-                ok = (op["detail"] or "").startswith(veeam_admin.CONFIRMED)
+                ok = (op["detail"] or "").startswith(component_ops.CONFIRMED)
                 move(conn, "id = %s", (op["id"],), "completed" if ok else "unknown", op["detail"] or "Not confirmed.")
         elif op["action"] in ("start", "retry", "full"):
             key = (agent_id, source, op["job_id"])

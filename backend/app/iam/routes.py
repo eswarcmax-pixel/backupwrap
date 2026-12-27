@@ -53,7 +53,7 @@ ROUTES = _table([[
     ("GET", "/plans", ("jobs.view", PART)), ("GET", "/plans/{agent_id}/{job_id}", ("jobs.view", PART)),
     ("POST", "/plans/{agent_id}/{job_id}/preview", ("jobs.edit", PART)), ("POST", "/plans/{agent_id}/{job_id}/change", ("jobs.edit", PART)),
     ("GET", "/infrastructure/operations", (("infrastructure.view", "recovery.view"), PART)),
-    ("POST", "/infrastructure/operations", (("infrastructure.operate", "recovery.execute", "dr.failover"), PART)),
+    ("POST", "/infrastructure/operations", (("infrastructure.operate", "recovery.execute", "dr.failover", "jobs.start", "jobs.full", "jobs.create"), PART)),
     ("GET", "/recovery/executions", ("recovery.view", PART)),
     ("POST", "/recovery/executions/{request_id}/check", ("recovery.execute", PART)),
     ("GET", "/cyber", ("incidents.view", PART)), ("GET", "/cyber/event", ("incidents.view", PART)),

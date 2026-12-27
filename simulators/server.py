@@ -410,6 +410,9 @@ CV_CLIENTS = {int(sub) - 90: (name, app) for sub, (name, app, _) in SUBCLIENTS.i
 CV_SUBCLIENTS = {int(sub): (int(sub) - 90, name, app) for sub, (name, app, _) in SUBCLIENTS.items()}
 
 
+CV_MADE = {"backupsets": [], "subclients": []}  # what has been created, forgotten on restart
+
+
 def commvault_read(method, path, query):
     """Made-up answers to BackupWrap's reads, shaped as Commvault's API pages and SDK show them."""
     if method == "POST" and path == "/JobDetails":
@@ -463,16 +466,21 @@ def commvault_read(method, path, query):
         return {"instanceProperties": [{"instance": {"instanceId": client * 10, "instanceName": "default",
                                                      "appName": app}}]} if name else {}
     if path == "/Backupset":
-        return {"backupsetProperties": [{"backupSetEntity": {"backupsetId": client * 100, "appName": app,
-                                                             "backupsetName": "defaultBackupSet"}}]} if name else {}
+        rows = [{"backupSetEntity": {"backupsetId": client * 100, "appName": app, "backupsetName": "defaultBackupSet"}}]
+        rows += [{"backupSetEntity": b} for b in CV_MADE["backupsets"] if b["client"] == client]
+        return {"backupsetProperties": rows} if name else {}
     if path == "/Subclient":
-        return {"subClientProperties": [{"subClientEntity": {
-            "subclientId": sub, "subclientName": v[1], "appName": v[2], "backupsetId": client * 100}}
-            for sub, v in mine]} if mine else {}
+        rows = [{"subClientEntity": {"subclientId": sub, "subclientName": v[1], "appName": v[2],
+                                     "backupsetId": client * 100}} for sub, v in mine]
+        rows += [{"subClientEntity": s["entity"]} for s in CV_MADE["subclients"] if s["client"] == client]
+        return {"subClientProperties": rows} if rows else {}
     if path == "/Schedules":
         return {"taskDetail": [task]} if name else {}
     if len(parts) == 2 and parts[0] in ("SchedulePolicy", "Schedules"):
         return detail
+    made = next((s for s in CV_MADE["subclients"] if parts == ["Subclient", str(s["entity"]["subclientId"])]), None)
+    if made:
+        return {"subClientProperties": [{"commonProperties": {"enableBackup": True}, "content": made["content"]}]}
     if len(parts) == 2 and parts[0] == "Subclient":
         return {"subClientProperties": [{
             "commonProperties": {"enableBackup": True, "numberOfBackupStreams": 2,
@@ -660,11 +668,32 @@ class Handler(BaseHTTPRequestHandler):
             offset, limit = int(self.headers.get("offset", 0)), int(self.headers.get("limit", 100))
             return self.reply(200, {"totalRecordsWithoutPaging": len(rows), "jobs": rows[offset:offset + limit]})
         parts = path.strip("/").split("/")
+        if method == "POST" and path in ("/Backupset", "/Subclient"):
+            body = json.loads(raw)
+            entity = (body["association"]["entity"][0] if path == "/Backupset"
+                      else body["subClientProperties"]["subClientEntity"])
+            client = next((k for k, v in CV_CLIENTS.items() if v[0] == entity["clientName"]), None)
+            if not client:
+                return self.reply(200, {"errorCode": 2, "errorMessage": "No such client"})
+            number = 500 + len(CV_MADE["backupsets"]) + len(CV_MADE["subclients"])
+            if path == "/Backupset":
+                CV_MADE["backupsets"].append({"client": client, "backupsetId": number, "appName": entity["appName"],
+                                              "backupsetName": entity["backupsetName"]})
+                return self.reply(200, {"response": [{"errorCode": 0}]})
+            sets = [{"backupsetId": client * 100, "backupsetName": "defaultBackupSet"}, *CV_MADE["backupsets"]]
+            into = next(b for b in sets if b["backupsetName"] == entity["backupsetName"])
+            CV_MADE["subclients"].append({"client": client, "content": body["subClientProperties"]["content"],
+                                          "entity": {"subclientId": number, "subclientName": entity["subclientName"],
+                                                     "appName": entity["appName"], "backupsetId": into["backupsetId"]}})
+            return self.reply(200, {"response": {"errorCode": 0}})
         if method == "POST" and len(parts) == 4 and parts[2] == "action":
             commvault_jobs()
             kind, key, action = parts[0], parts[1], parts[3]
             if kind == "Subclient" and action == "backup" and key in SUBCLIENTS:
                 return self.reply(200, {"jobIds": [str(start_run(key))]})
+            if kind == "Backupset" and action == "backup":
+                ids = [str(start_run(str(s))) for s, v in CV_SUBCLIENTS.items() if str(v[0] * 100) == key]
+                return self.reply(200, {"jobIds": ids})
             run = next((r for r in RUNS if str(r["id"]) == key), None)
             if kind == "Job" and run and action == "pause" and run["until"] and run["status"] != "Suspended":
                 run.update(status="Suspended", until=time.time() + 86400)
