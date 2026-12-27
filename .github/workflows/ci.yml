@@ -15,6 +15,7 @@ jobs:
         with: {node-version: "24"}
       - run: pip install -r backend/requirements.lock pip-audit bandit
       - run: python -m unittest
+      - run: node --test frontend/tests/technologyResolver.test.mjs
       - run: python scripts/secret_scan.py
       - run: python scripts/secret_scan.py --history
       - run: pip-audit -r backend/requirements.lock

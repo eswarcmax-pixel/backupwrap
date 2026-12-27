@@ -135,7 +135,8 @@ createRoot(document.getElementById("root")).render(
             <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/accept" element={<Accept />} />
             <Route path="/app" element={<AppLayout />}>
-              <Route index element={<Command />} />
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route path="dashboard" element={<Command />} />
               {Object.entries(SCREENS).map(([path, Screen]) => <Route key={path} path={path} element={<Screen />} />)}
               <Route path="infrastructure/:agent_id/:source/:component_id" element={<ComponentPage />} />
               <Route path="jobs/:agent_id/:source/:job_id" element={<JobPage />} />

@@ -9,7 +9,7 @@ import { Mark, Pill } from "./ui";
 
 /** Only screens that work are listed. */
 export const GROUPS = [
-  ["Operations", [["", PAGES.dashboard, LayoutDashboard, "dashboard.view"], ["jobs", PAGES.jobs, ListChecks, "jobs.view"], ["live", PAGES.running, Activity, "jobs.view"], ["incidents", PAGES.alerts, Siren, "incidents.view"]]],
+  ["Operations", [["dashboard", PAGES.dashboard, LayoutDashboard, "dashboard.view"], ["jobs", PAGES.jobs, ListChecks, "jobs.view"], ["live", PAGES.running, Activity, "jobs.view"], ["incidents", PAGES.alerts, Siren, "incidents.view"]]],
   ["Protection", [["protection", PAGES.workloads, ShieldCheck, "workloads.view"], ["recovery", PAGES.restore_points, ArchiveRestore, "recovery.view"], ["compliance", PAGES.compliance, BadgeCheck, "workloads.view"]]],
   ["Infrastructure", [["infrastructure", PAGES.infrastructure, Network, "infrastructure.view"], ["storage", PAGES.storage, Database, "storage.view"], ["servers", PAGES.servers, Server, "connections.view"], ["agents", PAGES.agents, Zap, "agents.view"], ["coverage", PAGES.coverage, ClipboardList, "connections.view"]]],
   ["Intelligence", [["reports", PAGES.reports, FileBarChart, "reports.view"], ["history", PAGES.history, History, "jobs.view"]]],

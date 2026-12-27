@@ -1,4 +1,4 @@
-import { AlertTriangle, Ban, CheckCircle2, CircleAlert, CircleDashed, CircleHelp, CircleMinus, CirclePause, Clock, HourglassIcon, Loader, OctagonAlert, PlugZap, Wrench, X, XCircle } from "lucide-react";
+import { Activity, AlertTriangle, Ban, CheckCircle2, CircleAlert, CircleDashed, CircleHelp, CircleMinus, CirclePause, Clock, History, OctagonAlert, PlugZap, Wrench, X, XCircle } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, confirmIdentity } from "../api";
 
@@ -6,10 +6,10 @@ const status = (label, tone, icon) => ({ label, tone, icon, color: `var(--${tone
 /** Every status in the product. Colour is never the only signal. */
 export const STATUS = {
   failed: status("Failed", "bad", XCircle), critical: status("Critical", "crit", OctagonAlert), warning: status("Warning", "warn", AlertTriangle),
-  unknown: status("Unknown", "unk", CircleHelp), running: status("Running", "run", Loader), success: status("Successful", "ok", CheckCircle2),
-  idle: status("Idle", "pend", CircleDashed), disabled: status("Disabled", "off", Ban), pending: status("Pending", "pend", HourglassIcon),
+  unknown: status("Unknown", "unk", CircleHelp), running: status("Running", "run", Activity), success: status("Successful", "ok", CheckCircle2),
+  idle: status("Idle", "pend", CircleDashed), disabled: status("Disabled", "off", Ban), pending: status("Pending", "pend", Clock),
   suspended: status("Suspended", "hold", CirclePause), offline: status("Offline", "bad", PlugZap), online: status("Online", "ok", CheckCircle2),
-  degraded: status("Degraded", "warn", CircleAlert), maintenance: status("Maintenance", "maint", Wrench), stale: status("Stale", "stale", Clock),
+  degraded: status("Degraded", "warn", CircleAlert), maintenance: status("Maintenance", "maint", Wrench), stale: status("Stale", "stale", History),
   neutral: status("—", "pend", CircleMinus),
 };
 /** The states a backup job can be in, most urgent first. */

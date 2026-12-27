@@ -1,3 +1,4 @@
+import { TechnologyIcon, WithIcon } from "../components/icons";
 import { Download, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useOutletContext, useSearchParams, Navigate, useNavigate } from "react-router-dom";
@@ -26,7 +27,7 @@ const COLUMNS = [
   { key: "name", label: "Workload", width: 200, fixed: true, value: (a) => a.name, render: (a) => <Link className="link font-medium" title={a.name} to={workloadPath(a.id)} onClick={(e) => e.stopPropagation()}>{a.name}</Link> },
   { key: "state", label: "Protection", width: 160, value: (a) => Object.keys(PROTECTION).indexOf(a.state), text: (a) => PROTECTION[a.state][1], render: (a) => <ProtectionState state={a.state} /> },
   { key: "criticality", label: "Criticality", width: 110, value: (a) => CRITICALITY.indexOf(a.criticality), text: (a) => a.criticality, render: (a) => <span className="capitalize">{a.criticality}</span> },
-  { key: "kind", label: "Type", width: 130, value: (a) => a.kind, render: (a) => a.kind || "—" },
+  { key: "kind", label: "Type", width: 130, value: (a) => a.kind, render: (a) => <WithIcon icon={<TechnologyIcon value={a.platform} />}>{a.kind || "—"}</WithIcon> },
   { key: "vendor", label: "Vendor", width: 110, value: vendor, render: vendor },
   { key: "site", label: "Site", width: 120, value: (a) => a.site, render: (a) => a.site || "—" },
   { key: "server", label: "Backup server", width: 140, value: (a) => a.agent, render: (a) => a.agent || "—" },
@@ -349,7 +350,7 @@ export function Workload({ id, data, onClose, reload }) {
                   ["Objective", asset.objective ?? "None"], ["RPO", asset.rpo_hours && `${asset.rpo_hours} hours`], ["Target RTO", asset.rto_hours && `${asset.rto_hours} hours (actual not measured)`], ["Breached since", asset.breached_since && when(asset.breached_since)]]} />
               </Section>
               <Section title="Identity">
-                <Facts items={[["Type", asset.kind], ["Platform", asset.platform], ["Site", asset.site], ["Vendor id", asset.agent_id && <code className="text-xs">{asset.native_id}</code>], ...Object.entries(asset.meta).map(([k, v]) => [k, v]), ["First seen", when(asset.first_seen)], ["Last read", when(asset.last_seen)]]} />
+                <Facts items={[["Type", asset.kind], ["Platform", asset.platform && <WithIcon icon={<TechnologyIcon value={asset.platform} />}>{asset.platform}</WithIcon>], ["Site", asset.site], ["Vendor id", asset.agent_id && <code className="text-xs">{asset.native_id}</code>], ...Object.entries(asset.meta).map(([k, v]) => [k, v]), ["First seen", when(asset.first_seen)], ["Last read", when(asset.last_seen)]]} />
               </Section>
               <Section title="Ownership">
                 {admin ? (

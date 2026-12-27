@@ -1,7 +1,7 @@
 /** A page for each resource. The content is the same component the lists use, rendered in page mode. */
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { useResource } from "../api";
-import { PageMode, Facts, Section, View } from "../components/kit";
+import { BackButton, PageMode, Facts, Section, View } from "../components/kit";
 import { can } from "../components/shell";
 import { Notice, Pill, when } from "../components/ui";
 import { componentPath, jobPath, pointPath, workloadPath } from "../paths";
@@ -51,6 +51,7 @@ export function ExecutionPage() {
       const mine = operations.filter((o) => o.run_id === run_id);
       return (
         <article className="space-y-4">
+          <BackButton to={jobPath(job)} label={job.name} />
           <nav aria-label="Breadcrumb" className="muted text-xs"><Link className="link" to="/app/jobs">{PAGES.jobs}</Link> / <Link className="link" to={jobPath(job)}>{job.name}</Link> / run</nav>
           <header><h1 className="text-lg font-semibold">{job.name}: run of {when(run.started)}</h1><div className="mt-1"><Pill state={run.state} /></div></header>
           <section className="panel space-y-5 p-5">
@@ -99,6 +100,7 @@ export function RestorePointPage() {
       const older = points.filter((p) => p.backup_id === point.backup_id && p.point_id !== point_id).slice(0, 20);
       return (
         <article className="space-y-4">
+          <BackButton to={workloadPath(asset_id)} label={asset.name} />
           <nav aria-label="Breadcrumb" className="muted text-xs"><Link className="link" to="/app/recovery">{PAGES.restore_points}</Link> / <Link className="link" to={workloadPath(asset_id)}>{asset.name}</Link> / {when(point.created)}</nav>
           <header><h1 className="text-lg font-semibold">{term("restore_point", asset.source)} of {asset.name}</h1><p className="muted text-xs">{when(point.created)}</p></header>
           <section className="panel space-y-5 p-5">

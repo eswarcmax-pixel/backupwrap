@@ -1,3 +1,4 @@
+import { ResourceIcon } from "../components/icons";
 import { useState } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { componentPath, jobPath } from "../paths";
@@ -25,7 +26,7 @@ const NONE = { q: "", vendor: "", site: "", type: "", status: "" };
 const COLUMNS = [
   { key: "name", label: "Component", width: 240, fixed: true, value: (c) => c.name.toLowerCase(), render: (c) => <Link className="link block truncate font-medium" title={c.name} to={componentPath(c)} onClick={(e) => e.stopPropagation()}>{c.name}</Link> },
   { key: "status", label: "Health", width: 150, value: (c) => RANK.indexOf(c.status), render: (c) => <span className="flex items-center gap-1.5"><Health status={c.status} />{c.stale && <Pill state="stale" />}</span> },
-  { key: "type", label: "Type", width: 170, value: (c) => c.type, render: (c) => <span title={tip(componentKey(c.type))}>{componentName(c.type, c.source)}</span> },
+  { key: "type", label: "Type", width: 170, value: (c) => c.type, render: (c) => <span className="inline-flex items-center gap-2" title={tip(componentKey(c.type))}><ResourceIcon type={c.type} />{componentName(c.type, c.source)}</span> },
   { key: "vendorType", label: "Vendor type", width: 150, value: (c) => c.meta.vendorType, render: (c) => c.meta.vendorType || <span className="muted">—</span> },
   { key: "vendor", label: "Vendor", width: 110, value: (c) => c.source, render: (c) => PRODUCTS[c.source].label },
   { key: "agent", label: "Backup server", width: 170, value: (c) => c.agent, render: (c) => c.agent },
@@ -44,7 +45,7 @@ export function ComponentDrawer({ component, onClose, onOpen }) {
     ["jobs", "Jobs", data.jobs.length], ["alerts", "Alerts", data.incidents.length], ["history", "Health history"]];
   return (
     <Drawer title={c.name ?? "Component"} onClose={onClose} tabs={data && <Tabs value={tab} onChange={setTab} tabs={tabs} />}
-      subtitle={data && <><Health status={c.status} /><span>{componentName(c.type, c.source)} · {PRODUCTS[c.source].label} · {c.agent}{c.site ? ` · ${c.site}` : ""}</span></>}>
+      subtitle={data && <><Health status={c.status} /><ResourceIcon type={c.type} /><span>{componentName(c.type, c.source)} · {PRODUCTS[c.source].label} · {c.agent}{c.site ? ` · ${c.site}` : ""}</span></>}>
       {!data ? (resource.error ? <Notice tone="error">{resource.error}</Notice> : <Loading />) : (
         <>
           {c.stale && <Notice>This was last read {ago(c.last_seen)}. It may no longer be true.</Notice>}

@@ -1,6 +1,6 @@
-import { Bookmark, Search, Trash2, X } from "lucide-react";
+import { ArrowLeft, Bookmark, Search, Trash2, X } from "lucide-react";
 import { Component, useEffect, useRef, useState, createContext, useContext } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, useResource } from "../api";
 import { Loading, Notice, useUi } from "./ui";
 
@@ -91,6 +91,17 @@ export function useTab(initial) {
   return page ? [params.get("tab") || initial, (tab) => setParams({ tab }, { replace: true })] : [local, setLocal];
 }
 
+/** Back to where you came from. A page opened from a link or bookmark goes to its list instead. */
+export function BackButton({ to, label }) {
+  const navigate = useNavigate();
+  const { key } = useLocation();
+  return (
+    <button type="button" className="btn gap-1.5" onClick={() => (key === "default" ? navigate(to) : navigate(-1))}>
+      <ArrowLeft className="size-4" aria-hidden="true" />{key === "default" ? `Back to ${label}` : "Back"}
+    </button>
+  );
+}
+
 /** A side panel over the page. Escape and the backdrop close it. */
 export function Drawer({ title, subtitle, tabs, onClose, children }) {
   const ref = useRef(null);
@@ -98,6 +109,7 @@ export function Drawer({ title, subtitle, tabs, onClose, children }) {
   useEffect(() => { if (ref.current && !ref.current.open) ref.current.showModal(); }, []);
   if (page) return (
     <article className="space-y-4">
+      <BackButton to={page.to} label={page.back} />
       <nav aria-label="Breadcrumb" className="muted text-xs"><Link className="link" to={page.to}>{page.back}</Link> / <span aria-current="page">{title}</span></nav>
       <header>
         <h1 className="text-lg font-semibold break-words">{title}</h1>
