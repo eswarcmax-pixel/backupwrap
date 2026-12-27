@@ -184,7 +184,8 @@ def check(sources):
 
 
 # Commvault responses whose fields have not been verified. `probe` records their shape.
-PROBE_PATHS = ("/Client", "/v2/MediaAgents", "/Library", "/StoragePool")
+# Only GET operations listed in Commvault's API library (backend/app/catalog/commvault-operations.json).
+PROBE_PATHS = ("/ClientGroup", "/MediaAgent", "/Plan", "/V2/StoragePolicy")
 
 
 def _shape(value, prefix="", depth=0):

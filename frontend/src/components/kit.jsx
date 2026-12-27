@@ -69,7 +69,7 @@ export function Tabs({ tabs, value, onChange }) {
     e.currentTarget.children[next].focus();
   };
   return (
-    <div className="flex gap-1 overflow-x-auto border-b border-line" role="tablist" onKeyDown={move}>
+    <div className="flex flex-wrap gap-x-1 border-b border-line" role="tablist" onKeyDown={move}>
       {tabs.map(([key, label, count]) => (
         <button key={key} role="tab" aria-selected={value === key} tabIndex={value === key ? 0 : -1} onClick={() => onChange(key)}
           className={`cursor-pointer border-b-2 px-3 py-2 text-[13px] font-medium whitespace-nowrap ${value === key ? "border-accent text-ink" : "border-transparent text-ink-3 hover:text-ink"}`}>
