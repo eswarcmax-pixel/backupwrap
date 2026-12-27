@@ -2,6 +2,7 @@
 
 import ipaddress
 import re
+from datetime import datetime, timezone
 
 from psycopg.types.json import Jsonb
 
@@ -54,7 +55,8 @@ def health(c, server, agent_online):
         return "waiting", "Waiting for the first synchronization."
     if not server["ok"]:
         state = {"auth": "auth_failed", "permission": "permission_restricted", "tls": "tls_failed",
-                 "unsupported": "unsupported_api", "unreachable": "offline"}.get(server["error_kind"], "sync_failed")
+                 "tls_expired": "tls_failed", "unsupported": "unsupported_api", "unreachable": "offline",
+                 "dns": "offline", "port": "offline"}.get(server["error_kind"], "sync_failed")
         return state, server["error"] or ""
     if server["stale"]:
         return "sync_failed", "No successful synchronization for over 15 minutes."
@@ -64,6 +66,20 @@ def health(c, server, agent_online):
     if problems:
         return "degraded", "Some parts could not be read."
     return "connected", ""
+
+
+def certificate_status(c, server):
+    """The certificate last seen, and whether it needs attention."""
+    if not c.get("verify_tls", True):  # a server set in an agent's file carries no setting here
+        return {"status": "not_verified"}
+    if not server or not server.get("certificate"):
+        return {"status": "unknown"}
+    found = server["certificate"]
+    try:
+        days = (datetime.fromisoformat(found["expires"]) - datetime.now(timezone.utc)).days
+    except (KeyError, TypeError, ValueError):
+        return {"status": "unknown"}
+    return {**found, "days_left": days, "status": "expired" if days < 0 else "expiring" if days <= 30 else "valid"}
 
 
 def log_sync(connection_id, ok, detail):

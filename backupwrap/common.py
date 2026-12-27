@@ -8,7 +8,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Optional
+
+from .diagnostics import network_kind, status_kind
 
 # Every vendor status is reduced to one of these. Worst first: used for sorting.
 STATES = ("failed", "warning", "unknown", "running", "success", "idle", "disabled")
@@ -20,8 +23,7 @@ class SourceError(Exception):
     def __init__(self, message, status=None, kind=None):
         super().__init__(message)
         self.status = status
-        # auth, permission, unsupported, tls, unreachable or error
-        self.kind = kind or {401: "auth", 403: "permission", 404: "unsupported"}.get(status, "error")
+        self.kind = kind or (status_kind(status) if status else "error")  # see diagnostics.CATEGORIES
 
 
 # The only requests other than GET that a read-only connection may send: signing in.
@@ -57,24 +59,38 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-class _Guarded(urllib.request.HTTPSHandler):
-    """Refuses a connection by the peer's real address, before anything is sent over it."""
+def describe_certificate(cert):
+    """Who a verified certificate is for, who issued it and until when. None if it was not verified."""
+    if not cert:
+        return None
+    named = lambda parts: next((value for group in parts for key, value in group if key == "commonName"), None) or \
+        next((value for group in parts for key, value in group if key == "organizationName"), "")
+    expires = datetime.fromtimestamp(ssl.cert_time_to_seconds(cert["notAfter"]), timezone.utc)
+    return {"subject": named(cert.get("subject", ())), "issuer": named(cert.get("issuer", ())),
+            "expires": expires.isoformat()}
 
-    def __init__(self, context, guard):
+
+class GuardedHandler(urllib.request.HTTPSHandler):
+    """Notes the certificate presented and, with a guard, refuses a connection by the peer's real address
+    before anything is sent over it."""
+
+    def __init__(self, context, guard, seen=lambda found: None):
         super().__init__(context=context)
-        self.context, self.guard = context, guard
+        self.context, self.guard, self.seen = context, guard, seen
 
     def https_open(self, request):
-        guard = self.guard
+        guard, seen = self.guard, self.seen
 
         class Connection(http.client.HTTPSConnection):
             def connect(self):
                 super().connect()
                 try:
-                    guard(self.sock.getpeername()[0])
+                    if guard:
+                        guard(self.sock.getpeername()[0])
                 except SourceError:
                     self.close()
                     raise
+                seen(describe_certificate(self.sock.getpeercert()))
 
         return self.do_open(Connection, request, context=self.context)
 
@@ -111,10 +127,10 @@ class Http:
         if not verify_tls:
             context.check_hostname = False
             context.verify_mode = ssl.CERT_NONE
+        self.certificate = None
+        handlers = (GuardedHandler(context, guard, lambda found: setattr(self, "certificate", found)),)
         if guard:  # no environment proxy either: the address checked must be the server's
-            handlers = (_Guarded(context, guard), urllib.request.ProxyHandler({}))
-        else:
-            handlers = (urllib.request.HTTPSHandler(context=context),)
+            handlers += (urllib.request.ProxyHandler({}),)
         self.opener = urllib.request.build_opener(*handlers, NoRedirect)
 
     def request(self, method, path, headers=None, query=None, json_body=None, form=None):
@@ -141,7 +157,6 @@ class Http:
             raise SourceError(f"{method} {path} returned HTTP {err.code}", err.code) from None
         except (urllib.error.URLError, OSError) as err:
             reason = getattr(err, "reason", err)
-            kind = "tls" if isinstance(reason, ssl.SSLError) else "unreachable"
-            raise SourceError(f"{method} {path} failed: {reason}", kind=kind) from None
+            raise SourceError(f"{method} {path} failed: {reason}", kind=network_kind(reason)) from None
         except ValueError:
             raise SourceError(f"{method} {path} did not return JSON") from None

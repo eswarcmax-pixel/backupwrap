@@ -256,8 +256,9 @@ def audit_log(resource: str = "", name: str = "", t=Depends(admin)):
     if resource:
         where += (" and (resource = %s or (resource = '' and action like 'operation.%%' "
                   "and (target = %s or split_part(target, ' ', 1) in ('start', 'stop', 'retry', 'enable', 'disable') "
-                  "and substr(target, strpos(target, ' ') + 1) = %s)))")
-        params += [resource, name, name]
+                  "and substr(target, strpos(target, ' ') + 1) = %s)) "
+                  "or (resource = '' and action like 'connection.%%' and target = %s))")
+        params += [resource, name, name, name]
     return {"events": db.all_rows(f"select at, actor, action, target, outcome, detail from audit_event "
                                   f"where {where} order by id desc limit 500", *params)}
 

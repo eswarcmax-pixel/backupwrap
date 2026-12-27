@@ -13,9 +13,10 @@ import socket
 import ssl
 import time
 
-from .common import Http, SourceError
+from .common import Http, SourceError, describe_certificate
 from .commvault import Commvault
 from .core import _describe, collect, read_inventory
+from .diagnostics import network_kind
 from .veeam import Veeam
 
 
@@ -104,7 +105,7 @@ def addresses(host, port):
     try:
         found = {info[4][0] for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
     except OSError as err:
-        raise SourceError(f"the name {host} does not resolve: {err}", kind="unreachable") from None
+        raise SourceError(f"the name {host} does not resolve: {err}", kind="dns") from None
     for address in found:
         ip = ipaddress.ip_address(address.split("%")[0])
         if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified:
@@ -170,7 +171,7 @@ def preflight(connection, credential, allow_actions=False, store=None, key=None)
             # the address that was just checked, so the name cannot resolve to another one in between
             socket.create_connection((found["address"], connection["port"]), timeout=10).close()
         except OSError as err:
-            raise SourceError(f"cannot connect to port {connection['port']}: {err}", kind="unreachable") from None
+            raise SourceError(f"cannot connect to port {connection['port']}: {err}", kind=network_kind(err)) from None
         return "pass", f"port {connection['port']} is open"
 
     def certificate():
@@ -182,9 +183,10 @@ def preflight(connection, credential, allow_actions=False, store=None, key=None)
         try:
             with socket.create_connection((found["address"], connection["port"]), timeout=10) as raw:
                 with context.wrap_socket(raw, server_hostname=connection["host"]) as secure:
-                    return "pass", f"{secure.version()}, certificate trusted"
+                    cert = describe_certificate(secure.getpeercert())
+                    return "pass", f"{secure.version()}, certificate trusted until {cert['expires'][:10]}, issued by {cert['issuer']}"
         except ssl.SSLError as err:
-            raise SourceError(f"certificate not trusted: {getattr(err, 'verify_message', None) or err.reason}", kind="tls") from None
+            raise SourceError(f"certificate not trusted: {getattr(err, 'verify_message', None) or err.reason}", kind=network_kind(err)) from None
         except OSError as err:
             raise SourceError(f"TLS handshake failed: {err}", kind="tls") from None
 
@@ -282,6 +284,7 @@ class Manager:
                     local = self.store.get(key)
                     for job in read["jobs"]:  # do not offer what would be refused here
                         job["actions"] = permitted(local, job["id"], job["actions"])
+                    read["sources"][source.name]["certificate"] = source.http.certificate
                     report.update(status=read["sources"][source.name], jobs=read["jobs"],
                                   simulator=source.http.simulator)
                     if report["status"]["ok"] and time.monotonic() >= self.next_inventory.get(key, 0):

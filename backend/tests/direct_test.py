@@ -99,6 +99,13 @@ check("Veeam passes validation", ok and len(found) == 7)
 check("validation reads the API revision and product version",
       "1.3" in found["API compatibility"]["detail"] and "13." in found["API compatibility"]["detail"])
 check("nothing is saved by validating", not owner.call("/api/connections")[1]["connections"])
+reply = owner.call("/api/connections/validate", base)[1]
+check("validation reports what the connection can do, read-only",
+      reply["ok"] and reply["capabilities"]["start"]["status"] == "configuration")
+wrong = owner.call("/api/connections/validate", {**base, "credential": credential(ca="commvault")})[1]
+check("a failed check names its category and what to look at",
+      next(x for x in wrong["steps"] if x["status"] == "fail")["category"] == "TLS certificate invalid"
+      and not wrong["capabilities"])
 found, ok = steps(credential=credential("wrong"))
 check("a wrong password fails at authentication", not ok and found["Authentication"]["status"] == "fail"
       and found["Read permissions"]["status"] == "skipped")
@@ -134,6 +141,10 @@ check("each is a direct, read-only connection",
 detail = owner.call(f"/api/connections/{veeam}")[1]
 check("site, environment and tags are kept",
       detail["site"] == "Dublin" and detail["environment"] == "production" and detail["tags"] == ["tier-1"])
+check("the server's certificate and its expiry are recorded",
+      detail["certificate"]["status"] == "valid" and detail["certificate"]["days_left"] > 30 and not detail["diagnosis"])
+history = owner.call(f"/api/audit?resource={veeam}&name=Veeam+direct")[1]["events"]
+check("the server's audit history includes how it was added", any(e["action"] == "connection.add" for e in history))
 check("read-only shows operations as needing configuration",
       detail["capabilities"]["start"]["status"] == "configuration")
 jobs = owner.call("/api/dashboard")[1]["jobs"]

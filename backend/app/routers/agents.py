@@ -170,19 +170,24 @@ def store_server(agent, source, status, ok):
     capabilities = status.get("capabilities") if isinstance(status.get("capabilities"), dict) else {}
     capabilities = {text(k, 40): {kk: text(vv, 300) for kk, vv in v.items()}
                     for k, v in list(capabilities.items())[:40] if isinstance(v, dict)}
+    found = status.get("certificate")
+    certificate = Jsonb({k: text(found.get(k), 200) for k in ("subject", "issuer", "expires")}) \
+        if isinstance(found, dict) else None
     db.run("insert into server (agent_id, org_id, source, ok, error, error_kind, api_version, capabilities, "
-           "last_attempt, last_success, simulator) "
-           "values (%s, %s, %s, %s, %s, %s, %s, %s, now(), case when %s then now() end, %s) "
+           "last_attempt, last_success, simulator, certificate) "
+           "values (%s, %s, %s, %s, %s, %s, %s, %s, now(), case when %s then now() end, %s, %s) "
            "on conflict (agent_id, source) do update set ok = excluded.ok, error = excluded.error, "
            "error_kind = excluded.error_kind, last_attempt = now(), "
            "api_version = coalesce(excluded.api_version, server.api_version), "
            "capabilities = case when excluded.capabilities = '{}' then server.capabilities else excluded.capabilities end, "
            "last_success = coalesce(excluded.last_success, server.last_success), "
            # A failed read gets no answer to tell from, so the last known value stays.
-           "simulator = case when excluded.ok then excluded.simulator else server.simulator end",
+           "simulator = case when excluded.ok then excluded.simulator else server.simulator end, "
+           # A failure to connect presents nothing, so the last certificate seen is kept.
+           "certificate = coalesce(excluded.certificate, server.certificate)",
            agent["id"], agent["org_id"], source, ok, None if ok else text(status.get("error")),
            None if ok else text(status.get("error_kind"), 40) or "error", text(status.get("api_version"), 20) or None,
-           Jsonb(capabilities), ok, status.get("simulator") is True)
+           Jsonb(capabilities), ok, status.get("simulator") is True, certificate)
 
 
 def ingest(target, sources, jobs, inventory):

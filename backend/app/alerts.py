@@ -7,7 +7,7 @@ import ssl
 import urllib.request
 from urllib.parse import urlparse
 
-from backupwrap.common import SourceError, _Guarded
+from backupwrap.common import SourceError, GuardedHandler
 
 from . import db, vault
 from .terms import term
@@ -38,7 +38,7 @@ def post_webhook(url, message):
     request = urllib.request.Request(url, json.dumps({"text": message}).encode(),
                                      {"Content-Type": "application/json"})
     try:
-        handler = _Guarded(ssl.create_default_context(), _public)
+        handler = GuardedHandler(ssl.create_default_context(), _public)
         with urllib.request.build_opener(handler, urllib.request.ProxyHandler({}), _NoRedirect).open(request, timeout=5):
             return True
     except (OSError, ValueError, SourceError):

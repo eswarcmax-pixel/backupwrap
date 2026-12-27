@@ -14,12 +14,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
 
 from backupwrap.common import SourceError
-from backupwrap.managed import origin, preflight
+from backupwrap.diagnostics import explain
+from backupwrap.managed import build, origin, preflight
 
 from .. import db, direct, vault
 from ..config import PLATFORM_ADMINS
 from ..audit import audit
-from ..connections import METHODS, check_destination, for_agent, health
+from ..connections import METHODS, certificate_status, check_destination, for_agent, health
 from ..deps import admin, tenant
 from ..iam import access, approvals
 from ..security import digest, limit, new_id
@@ -81,6 +82,8 @@ def listing(org_id):
         return {"health": state, "why": why, "api_version": server and server["api_version"],
                 "last_success": server and server["last_success"], "capabilities": capabilities(c, server), "direct": reader["direct"],
                 "problems": server["problems"] if server else [],
+                "diagnosis": explain(server["error_kind"]) if server and not server["ok"] else None,
+                "certificate": certificate_status(c, server), "last_attempt": server and server["last_attempt"],
                 "counts": {"jobs": 0, "workloads": 0, "components": 0, **counts.get(key, {}),
                            "storage": repositories.get(key, 0)},
                 "site": reader["site"], "agent": reader["name"], "actions_allowed": reader["actions_allowed"]}
@@ -104,6 +107,11 @@ def listing(org_id):
                       "agent_id": key[0], "simulator": server["simulator"],
                       **describe(key, c, reader, server)})
     return found
+
+
+def advised(steps):
+    """Each failed check with its category and what to look at."""
+    return [{**s, **explain(s["kind"])} if s["status"] == "fail" else s for s in steps]
 
 
 def is_platform_admin(t):
@@ -142,6 +150,8 @@ def connection(connection_id: str, t=Depends(tenant)):
         raise HTTPException(404, "Connection not found.")
     attributes = db.one("select environment, tags from resource_attribute where org_id = %s and resource_type = 'server' "
                         "and resource_id = %s", t["org_id"], f"{found['data_agent_id']}:{found['vendor']}")
+    if found.get("test_result"):
+        found["test_result"] = advised(found["test_result"])
     return {**found, **(attributes or {"environment": "", "tags": []}), "history": db.all_rows("select at, ok, detail from sync_log where connection_id = %s "
                                             "order by at desc, id desc limit 50", connection_id)}
 
@@ -245,7 +255,11 @@ def validate(body: Connection, t=Depends(platform)):
     failed = next((x for x in steps if x["status"] == "fail"), None)
     audit(t["org_id"], t["user"]["email"], "connection.validated", body.name, "denied" if failed else "ok",
           f"{body.host}:{body.port}: " + (f"{failed['step']} failed" if failed else "all checks passed"))
-    return {"steps": steps, "ok": not any(s["status"] == "fail" for s in steps)}
+    detected = None
+    if not failed:  # what the connector can do, in the operating mode asked for; nothing more is contacted
+        source = build(draft, {**entry, **direct.extra()}, False, Nothing(), "draft")
+        detected = capabilities({"access_mode": body.access_mode}, {"capabilities": source.capabilities()})
+    return {"steps": advised(steps), "ok": not failed, "capabilities": detected}
 
 
 def server_attributes(conn, org_id, data_agent, vendor, body):
@@ -313,7 +327,7 @@ def add(body: Connection, t=Depends(platform)):
         vault.Store(connection_id, {}).put(connection_id, entry)
         db.run("update connection set credential = 'present' where id = %s", connection_id)
     audit(org, t["user"]["email"], "connection.add", body.name,
-          detail=f"{body.vendor} {body.host}:{body.port}, {body.access_mode}, TLS check {'on' if body.verify_tls else 'OFF'}")
+          detail=f"{body.vendor} {body.host}:{body.port}, {body.access_mode}, TLS check {'on' if body.verify_tls else 'OFF'}", resource=connection_id)
     return {"id": connection_id}
 
 
@@ -347,7 +361,7 @@ def edit(connection_id: str, body: Connection, t=Depends(platform)):
             conn.execute("update agent set name = %s, site_id = %s where id = %s",
                          (body.name, site_id(conn, org, body.site), row["data_agent_id"]))
     audit(org, t["user"]["email"], "connection.edit", body.name,
-          detail=f"{body.host}:{body.port}, {body.access_mode}, TLS check {'on' if body.verify_tls else 'OFF'}")
+          detail=f"{body.host}:{body.port}, {body.access_mode}, TLS check {'on' if body.verify_tls else 'OFF'}", resource=connection_id)
     return {"ok": True}
 
 
@@ -372,7 +386,7 @@ def rotate(connection_id: str, body: Credential, t=Depends(platform)):
     vault.Store(connection_id, {}).put(connection_id, entry)
     db.run("update connection set credential = 'present', revision = revision + 1, test_requested = now(), "
            "test_result = null where id = %s", connection_id)
-    audit(t["org_id"], t["user"]["email"], "connection.credential", row["name"], detail="replaced")
+    audit(t["org_id"], t["user"]["email"], "connection.credential", row["name"], detail="replaced", resource=connection_id)
     return {"ok": True}
 
 
@@ -381,7 +395,7 @@ def synchronize(connection_id: str, t=Depends(admin)):
     row = direct_own(t["org_id"], connection_id)
     limit(f"sync:{connection_id}", 12, 300)
     db.run("update connection set sync_requested = now() where id = %s", connection_id)
-    audit(t["org_id"], t["user"]["email"], "connection.sync", row["name"])
+    audit(t["org_id"], t["user"]["email"], "connection.sync", row["name"], resource=connection_id)
     return {"ok": True}
 
 
@@ -391,7 +405,7 @@ def test(connection_id: str, t=Depends(admin)):
     row = own(t["org_id"], connection_id)
     limit(f"test:{connection_id}", 12, 300)
     db.run("update connection set test_requested = now(), test_result = null where id = %s", connection_id)
-    audit(t["org_id"], t["user"]["email"], "connection.test", row["name"])
+    audit(t["org_id"], t["user"]["email"], "connection.test", row["name"], resource=connection_id)
     return {"ok": True}
 
 
@@ -401,7 +415,7 @@ def reconnect(connection_id: str, t=Depends(admin)):
     row = own(t["org_id"], connection_id)
     db.run("update connection set revision = revision + 1, paused = false, test_requested = now(), test_result = null "
            "where id = %s", connection_id)
-    audit(t["org_id"], t["user"]["email"], "connection.reconnect", row["name"])
+    audit(t["org_id"], t["user"]["email"], "connection.reconnect", row["name"], resource=connection_id)
     return {"ok": True}
 
 
@@ -413,7 +427,7 @@ class Pause(BaseModel):
 def pause(connection_id: str, body: Pause, t=Depends(admin)):
     row = own(t["org_id"], connection_id)
     db.run("update connection set paused = %s where id = %s", body.paused, connection_id)
-    audit(t["org_id"], t["user"]["email"], "connection.pause" if body.paused else "connection.resume", row["name"])
+    audit(t["org_id"], t["user"]["email"], "connection.pause" if body.paused else "connection.resume", row["name"], resource=connection_id)
     return {"ok": True}
 
 
@@ -455,4 +469,4 @@ def remove_connection(t, row):
             conn.execute("delete from agent where id = %s", (row["data_agent_id"],))
         conn.execute("update action_request set status = 'expired' where agent_id = %s and source = %s and "
                      "status in ('requested', 'authorized', 'queued')", (row["data_agent_id"], row["vendor"]))
-    audit(org, t["user"]["email"], "connection.disconnect", row["name"])
+    audit(org, t["user"]["email"], "connection.disconnect", row["name"], resource=row["id"])

@@ -8,6 +8,7 @@ import { Drawer, Facts, Figures, Heading, Section, Tabs, useTab, View } from "..
 import { can, useSite } from "../components/shell";
 import { Notice, Pill, useUi, when } from "../components/ui";
 import { PAGES, term } from "../terms";
+import { CertificatePill, ServerAudit, ServerInfrastructure, ServerJobs, ServerSecurity, ServerStorage, ServerWorkloads } from "./server-tabs";
 
 const HEALTH = {
   connected: ["success", "Connected"], offline: ["offline", "Offline"], auth_failed: ["failed", "Authentication failed"],
@@ -128,7 +129,8 @@ function Checks({ steps }) {
   return (
     <table className="table">
       <thead><tr><th>Check</th><th className="w-28">Result</th><th>Detail</th></tr></thead>
-      <tbody>{steps.map((s) => <tr key={s.step}><td>{s.step}</td><td><Pill state={STEP[s.status]?.[0]} label={STEP[s.status]?.[1]} /></td><td className="muted break-words">{s.detail}</td></tr>)}</tbody>
+      <tbody>{steps.map((s) => <tr key={s.step}><td>{s.step}</td><td><Pill state={STEP[s.status]?.[0]} label={STEP[s.status]?.[1]} /></td>
+        <td className="muted break-words">{s.detail}{s.category && <p className="mt-1 text-ink"><strong>{s.category}.</strong> {s.advice}</p>}</td></tr>)}</tbody>
     </table>
   );
 }
@@ -139,14 +141,15 @@ function AddServer({ data, initial, onSaved, onCancel }) {
   const [secret, setSecret] = useState(BLANK);
   const [at, setAt] = useState(0);
   const [checked, setChecked] = useState(null);
+  const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const direct = form.agent_id === "";
-  const steps = direct ? ["Vendor", "Server", "Sign-in", "Validate", "Discovery", "Review"] : ["Vendor", "Server", "Sign-in", "Review"];
+  const steps = direct ? ["Vendor", "Server", "Sign-in", "Validate", "Review"] : ["Vendor", "Server", "Sign-in", "Review"];
   const step = steps[at];
   // Anything that changes what was checked makes the check out of date.
-  const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setChecked(null); };
-  const setSecrets = (patch) => { setSecret((s) => ({ ...s, ...patch })); setChecked(null); };
+  const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setChecked(null); setConfirmed(false); };
+  const setSecrets = (patch) => { setSecret((s) => ({ ...s, ...patch })); setChecked(null); setConfirmed(false); };
   const request = (path, extra) => {
     setBusy(true);
     setError("");
@@ -192,24 +195,23 @@ function AddServer({ data, initial, onSaved, onCancel }) {
           {checked && !checked.ok && <Notice tone="error">Fix the failed check before continuing. You can go back to change the details.</Notice>}
         </Section>
       )}
-      {step === "Discovery" && (
-        <Section title="What synchronization will collect">
-          <p className="text-[13px]">{DISCOVERS[form.vendor]}</p>
-          <Facts items={[["Jobs seen now", permissions?.detail], ["Infrastructure seen now", discovery?.detail]]} />
-          <p className="muted mt-2 text-xs">Synchronization starts as soon as you save and repeats on its own. Nothing on the backup server changes.</p>
-        </Section>
-      )}
       {step === "Review" && (
         <Section title="Review">
           <Facts items={[["Vendor", PRODUCTS[form.vendor].label], ["Display name", form.name], ["Address", <code className="text-xs">https://{address(form)}</code>],
             ["Connect through", direct ? "This BackupWrap server" : data.agents.find((a) => a.id === form.agent_id)?.name], ["Datacenter", form.site || "Not set"],
             ["Environment", form.environment || "Not set"], ["Tags", form.tags || "None"], ["Sign-in", METHODS[form.vendor].find((m) => m[0] === form.auth_method)?.[1]],
             ["Account", direct && secret.username], ["Operating mode", form.access_mode === "operations" ? "Operations enabled" : "Read only"], ["Certificate check", form.verify_tls ? "On" : "OFF"]]} />
+          <h4 className="label mt-4 mb-1">What will be synchronized</h4>
+          <p className="text-[13px]">{DISCOVERS[form.vendor]}</p>
+          <Facts items={[["Jobs seen now", permissions?.detail], ["Infrastructure seen now", discovery?.detail]]} />
+          {checked?.capabilities && <><h4 className="label mt-4 mb-1">Detected capabilities and limitations</h4><Capabilities capabilities={checked.capabilities} /></>}
+          <label className="mt-4 flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-0.5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+            <span>I have reviewed this connection. Save it and start synchronization. {form.access_mode === "monitor" ? "Nothing on the backup server will change." : "Permitted users will be able to run job operations on it."}</span></label>
         </Section>
       )}
       <div className="flex justify-between gap-2">
         <button type="button" className="btn" onClick={at ? () => setAt(at - 1) : onCancel}>{at ? "Back" : "Cancel"}</button>
-        <button className="btn btn-primary" disabled={busy || (step === "Validate" && !checked?.ok) || (step === "Server" && !direct && !form.agent_id)}>
+        <button className="btn btn-primary" disabled={busy || (step === "Validate" && !checked?.ok) || (step === "Server" && !direct && !form.agent_id) || (step === "Review" && !confirmed)}>
           {at === steps.length - 1 ? "Save connection" : "Continue"}
         </button>
       </div>
@@ -299,7 +301,9 @@ export function Details({ id, data, admin, onClose, onChanged }) {
   const refresh = () => { resource.reload(); onChanged(); };
   const run = (path, payload, method, done) => api(`/connections/${id}${path}`, payload, method)
     .then(() => { if (done) toast(done); refresh(); }).catch((e) => toast(e.message, false));
-  const tabs = [["overview", "Overview"], ["test", "Diagnostics"], ["capabilities", "Capabilities"], ["history", "History"], ...(admin ? [["credential", "Credential"]] : [])];
+  const tabs = [["overview", "Overview"], ["connection", "Connection"], ["jobs", "Jobs"], ["infrastructure", "Infrastructure"], ["workloads", "Protected workloads"],
+    ["storage", "Storage"], ["capabilities", "Capabilities"], ["history", "Synchronization history"], ["security", "Security"], ["test", "Diagnostics"],
+    ...(admin ? [["audit", "Audit history"], ["credential", "Credential"]] : [])];
   return (
     <Drawer title={c.name} onClose={onClose} subtitle={<><Health c={c} />{c.simulator && <Simulator />}<span>{PRODUCTS[c.vendor].label}</span></>}
       tabs={<Tabs value={tab} onChange={setTab} tabs={tabs} />}>
@@ -323,13 +327,11 @@ export function Details({ id, data, admin, onClose, onChanged }) {
           </div>
           {tab === "overview" && (
             <>
-              <Section title="Connection">
-                <Facts items={[["Address", <code className="text-xs">https://{address(c)}</code>], ["Connects through", c.direct ? "This BackupWrap server" : c.agent],
-                  ["Datacenter", c.site ?? "Not set"], ["Environment", c.environment || "Not set"], ["Tags", c.tags?.join(", ") || "None"],
-                  ["Sign-in", METHODS[c.vendor].find((m) => m[0] === c.auth_method)?.[1]],
-                  ["Operating mode", c.access_mode === "operations" ? (c.actions_allowed ? "Operations enabled" : "Operations requested; turned off where the connection runs") : "Read only"],
-                  ["Certificate check", c.verify_tls ? "On" : "OFF"], ["API version", c.api_version ?? "Not detected"], ["Last good sync", c.last_success ? `${ago(c.last_success)} (${when(c.last_success)})` : "Never"],
-                  ["Migrated", c.adopted && "Taken over from the collector's config file"], ["Id", <code className="text-xs">{c.id}</code>]]} />
+              <Section title="Status">
+                <Facts items={[["Health", <Health c={c} />], ["Problem", c.diagnosis && <><strong>{c.diagnosis.category}.</strong> {c.diagnosis.advice}</>],
+                  ["Certificate", <CertificatePill certificate={c.certificate} />], ["API version", c.api_version ?? "Not detected"],
+                  ["Last attempt", c.last_attempt && `${ago(c.last_attempt)} (${when(c.last_attempt)})`],
+                  ["Last good sync", c.last_success ? `${ago(c.last_success)} (${when(c.last_success)})` : "Never"]]} />
               </Section>
               <Section title="Known resources">
                 <Figures items={[["Jobs", "jobs", "/app/jobs"], ["Workloads", "workloads", "/app/protection"], ["Components", "components", "/app/infrastructure"], ["Storage", "storage", "/app/storage"]]
@@ -338,6 +340,22 @@ export function Details({ id, data, admin, onClose, onChanged }) {
               {c.problems.length > 0 && <Section title="Parts that could not be read">{c.problems.map((p) => <p key={p.part} className="text-[13px]">{p.part}: <span className="muted">{p.error ?? p.kind}</span></p>)}</Section>}
             </>
           )}
+          {tab === "connection" && (
+              <Section title="Connection">
+                <Facts items={[["Address", <code className="text-xs">https://{address(c)}</code>], ["Connects through", c.direct ? "This BackupWrap server" : c.agent],
+                  ["Datacenter", c.site ?? "Not set"], ["Environment", c.environment || "Not set"], ["Tags", c.tags?.join(", ") || "None"],
+                  ["Sign-in", METHODS[c.vendor].find((m) => m[0] === c.auth_method)?.[1]],
+                  ["Operating mode", c.access_mode === "operations" ? (c.actions_allowed ? "Operations enabled" : "Operations requested; turned off where the connection runs") : "Read only"],
+                  ["Certificate check", c.verify_tls ? "On" : "OFF"], ["API version", c.api_version ?? "Not detected"], ["Last good sync", c.last_success ? `${ago(c.last_success)} (${when(c.last_success)})` : "Never"],
+                  ["Migrated", c.adopted && "Taken over from the collector's config file"], ["Id", <code className="text-xs">{c.id}</code>]]} />
+              </Section>
+          )}
+          {tab === "jobs" && <ServerJobs server={c} />}
+          {tab === "infrastructure" && <ServerInfrastructure server={c} />}
+          {tab === "workloads" && <ServerWorkloads server={c} />}
+          {tab === "storage" && <ServerStorage server={c} />}
+          {tab === "security" && <ServerSecurity server={c} />}
+          {tab === "audit" && admin && <ServerAudit server={c} />}
           {tab === "test" && (
             <Section title="Connection diagnostics">
               {c.test_requested ? <Notice tone="info">Waiting for the checks to run. This usually takes under a minute.</Notice>

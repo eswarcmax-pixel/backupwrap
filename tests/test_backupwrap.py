@@ -1,6 +1,8 @@
 import base64
 import json
 import os
+import socket
+import ssl
 import sys
 import tempfile
 import unittest
@@ -8,8 +10,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from backupwrap.commvault import Commvault
-from backupwrap.common import Http, SourceError
+from backupwrap.common import Http, SourceError, describe_certificate
 from backupwrap.core import Cache, check, collect, demo_sources, load_sources
+from backupwrap.diagnostics import explain, network_kind
 from backupwrap.veeam import Veeam
 from backupwrap.veeam_infra import infrastructure
 
@@ -160,11 +163,23 @@ class TokenTests(unittest.TestCase):
             http.request("POST", "/api/v1/jobs/1/start")
 
     def test_error_kinds(self):
-        self.assertEqual([SourceError("x", code).kind for code in (401, 403, 404, 500)],
-                         ["auth", "permission", "unsupported", "error"])
+        self.assertEqual([SourceError("x", code).kind for code in (401, 403, 404, 429, 500, None)],
+                         ["auth", "permission", "unsupported", "rate_limited", "server_unavailable", "error"])
         with self.assertRaises(SourceError) as caught:
             Http("https://127.0.0.1:1", timeout=2).request("GET", "/x")
-        self.assertEqual(caught.exception.kind, "unreachable")
+        self.assertIn(caught.exception.kind, ("port", "unreachable"))  # refused, or timed out by a firewall
+
+    def test_network_failure_categories(self):
+        expired = ssl.SSLCertVerificationError()
+        expired.verify_code = 10
+        self.assertEqual([network_kind(e) for e in (socket.gaierror(), ConnectionRefusedError(), TimeoutError(),
+                                                    ssl.SSLError(), expired)],
+                         ["dns", "port", "unreachable", "tls", "tls_expired"])
+        self.assertEqual(explain("something new"), explain("error"))
+        self.assertIsNone(describe_certificate({}))
+        found = describe_certificate({"subject": ((("commonName", "veeam01"),),), "notAfter": "Jan  2 00:00:00 2031 GMT",
+                                      "issuer": ((("organizationName", "Corp CA"),),)})
+        self.assertEqual((found["subject"], found["issuer"], found["expires"][:10]), ("veeam01", "Corp CA", "2031-01-02"))
 
 
 class InfrastructureTests(unittest.TestCase):
