@@ -2,11 +2,12 @@
 
 from datetime import datetime, timedelta, timezone
 from typing import Literal
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from .. import db
+from .. import db, vault
 from ..alerts import post_webhook, valid_webhook
 from ..audit import audit
 from ..config import APP_URL, OPEN_SIGNUP
@@ -107,21 +108,33 @@ def remove_member(member_id: str, t=Depends(admin)):
 @router.get("/alerts")
 def get_alerts(t=Depends(admin)):
     row = db.one("select webhook_url, on_failed, on_warning from alert_setting where org_id = %s", t["org_id"])
-    return row or {"webhook_url": "", "on_failed": True, "on_warning": False}
+    if not row:
+        return {"webhook_url": "", "on_failed": True, "on_warning": False}
+    # The address is a secret: enough of it is shown to recognise it, never enough to use it.
+    return {**row, "webhook_url": mask(vault.reveal("webhook", t["org_id"], row["webhook_url"]))}
+
+
+def mask(url):
+    return f"https://{urlparse(url).hostname}/…{url[-4:]}" if url else "https://unreadable/…enter it again"
 
 
 @router.put("/alerts")
 def save_alerts(body: Alerts, t=Depends(admin)):
     url = body.url.strip()
+    kept = db.one("select webhook_url from alert_setting where org_id = %s", t["org_id"])
+    if kept and "…" in url:  # the masked form came back unchanged
+        url = vault.reveal("webhook", t["org_id"], kept["webhook_url"]) or ""
     if not url:
         db.run("delete from alert_setting where org_id = %s", t["org_id"])
         audit(t["org_id"], t["user"]["email"], "alerts.off")
         return {"message": "Alerts turned off."}
     if not valid_webhook(url):
         raise HTTPException(422, "Use an https Slack or Microsoft Teams webhook URL.")
+    if not vault.enabled():
+        raise HTTPException(409, "This server has no encryption key, so it cannot store a webhook address.")
     db.run("insert into alert_setting values (%s, %s, %s, %s) on conflict (org_id) do update set "
            "webhook_url = excluded.webhook_url, on_failed = excluded.on_failed, on_warning = excluded.on_warning",
-           t["org_id"], url, body.on_failed, body.on_warning)
+           t["org_id"], vault.protect("webhook", t["org_id"], url), body.on_failed, body.on_warning)
     audit(t["org_id"], t["user"]["email"], "alerts.save")  # the webhook address is a secret
     if not body.test:
         return {"message": "Saved."}

@@ -4,7 +4,7 @@ from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 
 from ..config import OPEN_SIGNUP
-from .. import db
+from .. import db, vault
 from ..audit import audit
 from ..iam import access
 from ..deps import COOKIE, current_user, membership, memberships, session_user, start_session, switch_org
@@ -13,6 +13,13 @@ from ..security import (DUMMY_HASH, check_password, digest, hash_password, limit
 
 router = APIRouter(prefix="/api/auth")
 EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+def totp(user, column):
+    secret = vault.reveal("totp", user["id"], user[column])
+    if secret is None:
+        raise HTTPException(409, "Your second factor cannot be read with this server's key. Use a backup code.")
+    return secret
 
 
 class SignUp(BaseModel):
@@ -123,7 +130,7 @@ def verify_second_factor(body: Code, request: Request, response: Response):
     user = session_user(request, mfa_pending=True)
     limit(f"2fa:{user['id']}", 6, 300)
     code = body.code.strip()
-    step = totp_counter(user["totp_secret"], code, user["totp_counter"])
+    step = totp_counter(totp(user, "totp_secret"), code, user["totp_counter"])
     if step:
         # Conditional update: the same code cannot be used by two requests at once.
         used = db.run("update users set totp_counter = %s where id = %s and totp_counter < %s",
@@ -147,10 +154,12 @@ def setup_second_factor(body: Password, user=Depends(current_user)):
         raise HTTPException(409, "Two-factor sign-in is already on.")
     if not check_password(body.password, user["password_hash"]):
         raise HTTPException(401, "Wrong password.")
+    if not vault.enabled():
+        raise HTTPException(409, "This server has no encryption key, so it cannot store a second factor.")
     secret = new_totp_secret()
     codes = [secrets.token_hex(5) for _ in range(8)]
     db.run("update users set totp_pending = %s, backup_codes = %s where id = %s",
-           secret, [digest(c) for c in codes], user["id"])
+           vault.protect("totp", user["id"], secret), [digest(c) for c in codes], user["id"])
     uri = totp_uri(secret, user["email"])
     return {"uri": uri, "qr": segno.make(uri).svg_data_uri(scale=5, border=2, light="#fff"), "backup_codes": codes}
 
@@ -158,7 +167,7 @@ def setup_second_factor(body: Password, user=Depends(current_user)):
 @router.post("/2fa/enable")
 def enable_second_factor(body: Code, user=Depends(current_user)):
     limit(f"2fa:{user['id']}", 6, 300)
-    step = user["totp_pending"] and totp_counter(user["totp_pending"], body.code.strip())
+    step = user["totp_pending"] and totp_counter(totp(user, "totp_pending"), body.code.strip())
     if not step:
         raise HTTPException(401, "That code did not work.")
     db.run("update users set totp_secret = totp_pending, totp_pending = null, totp_counter = %s where id = %s",
@@ -173,7 +182,7 @@ def step_up(body: StepUp, request: Request, user=Depends(current_user)):
     """Prove it is still you before a sensitive change."""
     limit(f"stepup:{user['id']}", 8, 300)
     if user["totp_secret"]:
-        step = totp_counter(user["totp_secret"], body.value.strip(), user["totp_counter"])
+        step = totp_counter(totp(user, "totp_secret"), body.value.strip(), user["totp_counter"])
         ok = bool(step) and db.run("update users set totp_counter = %s where id = %s and totp_counter < %s",
                                    step, user["id"], step)
     else:

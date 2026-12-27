@@ -45,6 +45,8 @@ services:
       <<: &connections
         # Direct connections: 32 random bytes in base64. Without it no vendor credential can be stored.
         BACKUPWRAP_CREDENTIAL_KEY: ${BACKUPWRAP_CREDENTIAL_KEY:-}
+        # Retired keys, comma separated, kept until python -m app.rotate_keys has run.
+        BACKUPWRAP_CREDENTIAL_KEY_PREVIOUS: ${BACKUPWRAP_CREDENTIAL_KEY_PREVIOUS:-}
         # "true" lets a direct connection in "operations" mode start and stop jobs.
         BACKUPWRAP_DIRECT_OPERATIONS: ${BACKUPWRAP_DIRECT_OPERATIONS:-false}
         # Direct connections go nowhere until this lists networks (CIDR, comma separated).

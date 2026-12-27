@@ -1,6 +1,7 @@
 """Turn current conditions into incidents: one open incident per condition, resolved when it clears."""
 
 from . import db
+from . import vault
 from .alerts import post_webhook
 from .forecast import anomaly, forecast
 from .security import new_id
@@ -139,7 +140,7 @@ def in_maintenance(windows, item):
 def notify(org_id, incident, prefix):
     setting = db.one("select * from alert_setting where org_id = %s", org_id)
     wanted = setting and (setting["on_failed"] if incident["severity"] == "critical" else setting["on_warning"])
-    return bool(wanted) and post_webhook(setting["webhook_url"], f"{prefix}: {incident['title']}\n{incident['detail']}")
+    return bool(wanted) and post_webhook(vault.reveal("webhook", org_id, setting["webhook_url"]) or "", f"{prefix}: {incident['title']}\n{incident['detail']}")
 
 
 @db.unscoped()

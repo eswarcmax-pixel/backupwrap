@@ -151,7 +151,7 @@ function AlertForm() {
     <View resource={resource}>{(setting) => (
       <div className="grid items-start gap-5 xl:grid-cols-3">
         <Panel title="Webhook" hint="Where alerts are sent" className="xl:col-span-2">
-          <Form submit="Save" fields={[{ name: "url", label: "Webhook URL (leave empty to turn off)", type: "url", required: false, defaultValue: setting.webhook_url, placeholder: "https://hooks.slack.com/services/…" }]}
+          <Form submit="Save" fields={[{ name: "url", label: "Webhook URL (leave empty to turn off)", type: "text", required: false, defaultValue: setting.webhook_url, placeholder: "https://hooks.slack.com/services/…" }]}
             onSubmit={async (values) => {
               const reply = await api("/alerts", { url: values.url, on_failed: "failed" in values, on_warning: "warning" in values, test: "test" in values }, "PUT");
               toast(reply.message);

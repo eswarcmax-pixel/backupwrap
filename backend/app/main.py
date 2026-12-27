@@ -1,6 +1,7 @@
 """BackupWrap API and static host for the React app."""
 
 from contextlib import asynccontextmanager
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -8,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import db
+from . import db, vault
 from .config import APP_URL, STATIC_DIR
 from .iam.routes import PUBLIC_PREFIXES
 from .routers import agents, auth, connections, coverage, iam, infra, jobs, org, protection, reporting
@@ -25,6 +26,10 @@ HEADERS = {
 @asynccontextmanager
 async def lifespan(app):
     db.start()  # the schema is made by app.setup; scheduled work runs in app.worker
+    if vault.enabled():
+        changed, unreadable = vault.reseal()  # encrypts secrets left in the clear by earlier versions
+        if changed or unreadable:
+            logging.getLogger("uvicorn.error").warning("secrets sealed: %s, unreadable: %s", changed, unreadable)
     yield
     db.pool.close()
 

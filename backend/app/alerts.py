@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from backupwrap.common import SourceError, _Guarded
 
-from . import db
+from . import db, vault
 from .terms import term
 
 # Only known chat services, so the server cannot be pointed at internal addresses.
@@ -56,4 +56,4 @@ def send_alerts(org_id, agent_name, changes):
     lines = [f"• {c['state'].upper()} {c['source'].title()} {term('job', c['source']).lower()}: {c['name']}" for c in wanted[:20]]
     if len(wanted) > 20:
         lines.append(f"…and {len(wanted) - 20} more")
-    post_webhook(setting["webhook_url"], f"Backup alert from {agent_name}\n" + "\n".join(lines))
+    post_webhook(vault.reveal("webhook", org_id, setting["webhook_url"]) or "", f"Backup alert from {agent_name}\n" + "\n".join(lines))
