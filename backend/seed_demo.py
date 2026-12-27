@@ -3,6 +3,7 @@
     python backend/seed_demo.py
 """
 
+import os
 import http.cookiejar
 import json
 import secrets
@@ -14,7 +15,8 @@ BASE = "http://localhost:3100"
 ROOT = Path(__file__).resolve().parents[1]
 # A simple local test login. Change the password before anyone else can reach this install.
 email = "admin@backup.local"
-password = "Admin@1234"
+# Chosen by you, or made up for this install; written only to DEMO-LOGIN.md, which is not committed.
+password = os.environ.get("BACKUPWRAP_DEMO_PASSWORD") or secrets.token_urlsafe(12)
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
 
