@@ -11,6 +11,14 @@ The third line needs a POSIX shell (Git Bash). `e2e.py` leaves test organization
 All tests use simulators or fabricated responses. None proves behaviour against a real Veeam or Commvault
 server. There are no automated browser tests; screens are checked by hand.
 
+## Identity and access
+
+    docker compose exec -T web python - < backend/tests/iam_test.py
+
+Covers escalation, cross-organization and cross-site access, policy conflicts, unknown attributes, delegation,
+expiry, revocation of queued work, approvals, service accounts, sessions, audit protection, and calls every
+signed-in route without a session and without a role. Site agent limits are in `tests/test_agent_limits.py`.
+
 ## Protection rules and server onboarding
 
     docker compose exec -T web python - < backend/tests/protection_test.py

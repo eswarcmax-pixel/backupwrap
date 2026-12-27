@@ -3,7 +3,7 @@ import { useOutletContext } from "react-router-dom";
 import { api, useResource } from "../api";
 import { ago } from "../components/blocks";
 import { Figures, Heading, View } from "../components/kit";
-import { useSite } from "../components/shell";
+import { can, useSite } from "../components/shell";
 import { Pill, useUi, when } from "../components/ui";
 
 export const Severity = ({ level }) => <Pill state={level} />;
@@ -49,7 +49,7 @@ export default function Incidents() {
                       {i.resolved_at && ` · resolved ${ago(i.resolved_at)} by ${i.resolved_by}`}
                     </p>
                   </div>
-                  {me.org.is_admin && !i.resolved_at && (
+                  {can(me, "incidents.manage") && !i.resolved_at && (
                     <div className="flex gap-2">
                       {!i.acknowledged_at && <button className="btn btn-sm" onClick={() => run(api(`/incidents/${i.id}/acknowledge`, {}), "Acknowledged.")}>Acknowledge</button>}
                       <button className="btn btn-sm" title="Stays closed for 24 hours even if the problem remains" onClick={() => run(api(`/incidents/${i.id}/resolve`, {}), "Resolved.")}>Resolve</button>
@@ -66,11 +66,11 @@ export default function Incidents() {
             {windows.map((w) => (
               <p key={w.id} className="flex flex-wrap items-center gap-2 py-1">
                 <span className="font-medium">{w.agent ?? "All sites"}</span><span className="muted">{w.reason} · until {when(w.ends_at)} · {w.created_by}</span>
-                {me.org.is_admin && <button className="btn btn-sm ml-auto" onClick={() => run(api(`/maintenance/${w.id}`, {}, "DELETE"), "Window closed.")}>End now</button>}
+                {can(me, "incidents.manage") && <button className="btn btn-sm ml-auto" onClick={() => run(api(`/maintenance/${w.id}`, {}, "DELETE"), "Window closed.")}>End now</button>}
               </p>
             ))}
             {!windows.length && <p className="muted">None active.</p>}
-            {me.org.is_admin && (
+            {can(me, "incidents.manage") && (
               <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(e) => {
                 e.preventDefault();
                 const form = e.currentTarget, data = Object.fromEntries(new FormData(form));

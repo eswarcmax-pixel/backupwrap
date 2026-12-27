@@ -90,7 +90,7 @@ def asset(asset_id: str, t=Depends(tenant)):
             "x.org_id = %s and x.present and lower(x.name) = lower(%s)", org, found["name"]
         ) if not found["agent_id"] else [],
         "audit": db.all_rows("select at, actor, action, outcome, detail from audit_event where org_id = %s and "
-                             "target = %s order by at desc limit 50", org, f"workload {asset_id}") if t["is_admin"] else [],
+                             "target = %s order by at desc limit 50", org, f"workload {asset_id}") if t["principal"].can("audit.view") else [],
     }
 
 

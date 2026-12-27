@@ -12,7 +12,9 @@ from ..audit import audit
 from ..config import APP_URL
 from ..deps import admin, current_user, switch_org, tenant
 from ..security import limit, new_id, secrets
+from ..iam.permissions import ADMIN
 from .auth import EMAIL
+from .iam import may_grant, revoke_access
 
 router = APIRouter(prefix="/api")
 
@@ -23,7 +25,7 @@ class Org(BaseModel):
 
 class Invite(BaseModel):
     email: str = Field(pattern=EMAIL, max_length=200)
-    role: Literal["admin", "member"]
+    role: Literal["admin", "member", "none"]
 
 
 class Alerts(BaseModel):
@@ -53,12 +55,14 @@ def team(t=Depends(tenant)):
         "select m.id, m.role, u.name, u.email, u.totp_secret is not null as two_factor "
         "from member m join users u on u.id = m.user_id where m.org_id = %s order by m.created_at", t["org_id"])
     for m in members:
-        m["removable"] = t["is_admin"] and m["role"] != "owner" and m["email"] != t["user"]["email"]
+        m["removable"] = t["principal"].can("users.manage") and m["role"] != "owner" and m["email"] != t["user"]["email"]
     return {"members": members}
 
 
 @router.post("/team/invitations")
 def invite(body: Invite, t=Depends(admin)):
+    if body.role == "admin":  # nobody invites someone with more than they hold
+        may_grant(t, ADMIN, "admin")
     token = secrets.token_urlsafe(24)
     db.run("delete from invitation where org_id = %s and email = %s", t["org_id"], body.email.lower())
     db.run("insert into invitation values (%s, %s, %s, %s, %s)", token, t["org_id"], body.email.lower(),
@@ -84,11 +88,15 @@ def accept(token: str, request: Request, user=Depends(current_user)):
 
 @router.delete("/team/members/{member_id}")
 def remove_member(member_id: str, t=Depends(admin)):
-    removed = db.run("delete from member where id = %s and org_id = %s and role <> 'owner' and user_id <> %s",
-                     member_id, t["org_id"], t["user"]["id"])
-    if not removed:
+    row = db.one("select m.user_id, u.email from member m join users u on u.id = m.user_id where m.id = %s "
+                 "and m.org_id = %s and m.role <> 'owner' and m.user_id <> %s", member_id, t["org_id"], t["user"]["id"])
+    if not row:
         raise HTTPException(404, "That member cannot be removed.")
-    audit(t["org_id"], t["user"]["email"], "team.remove", member_id)
+    revoke_access(t["org_id"], row["user_id"], row["email"], "The requester was removed.")
+    db.run("delete from role_assignment where org_id = %s and principal_type = 'user' and principal_id = %s",
+           t["org_id"], member_id)
+    db.run("delete from member where id = %s", member_id)
+    audit(t["org_id"], t["user"]["email"], "team.remove", row["email"])
     return {"ok": True}
 
 

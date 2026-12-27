@@ -11,6 +11,7 @@ from .. import db
 from ..audit import audit
 from ..connections import METHODS, check_destination, for_agent, health
 from ..deps import admin, tenant
+from ..iam import access, approvals
 from ..security import digest, limit, new_id
 
 router = APIRouter(prefix="/api")
@@ -235,7 +236,30 @@ def disconnect(connection_id: str, t=Depends(admin)):
     """Removes BackupWrap's own copy only. Nothing is ever sent to the backup server."""
     org = t["org_id"]
     row = own(org, connection_id)
-    with db.transaction() as conn:
+    resource = access.resource_for(org, row["data_agent_id"], row["vendor"])
+    approvals.authorize(t, "connections.delete", resource, "disconnect",
+                        {"server": f"{row['data_agent_id']}:{row['vendor']}", "connection_id": connection_id,
+                         "revision": row["revision"]}, f"Disconnect {row['name']}")
+    remove_connection(t, row)
+    return {"ok": True}
+
+
+@approvals.handler("disconnect")
+def approved_disconnect(t, payload):
+    row = own(t["org_id"], payload["connection_id"])
+    if row["revision"] != payload["revision"]:
+        raise HTTPException(409, "The connection changed after the request was made. Ask again.")
+    decision = t["principal"].decide("connections.delete",
+                                     access.resource_for(t["org_id"], row["data_agent_id"], row["vendor"]))
+    if not decision["allowed"]:
+        raise HTTPException(403, decision["reason"])
+    remove_connection(t, row)
+    return f"{row['name']} disconnected."
+
+
+def remove_connection(t, row):
+    org, connection_id = t["org_id"], row["id"]
+    with db.unscoped(), db.transaction() as conn:
         if row["adopted"]:
             for table in ("job", "execution", "server", "component", "asset", "discovery"):
                 conn.execute(f"delete from {table} where agent_id = %s and source = %s",
@@ -246,4 +270,3 @@ def disconnect(connection_id: str, t=Depends(admin)):
         conn.execute("update action_request set status = 'expired' where agent_id = %s and source = %s and "
                      "status in ('requested', 'authorized', 'queued')", (row["data_agent_id"], row["vendor"]))
     audit(org, t["user"]["email"], "connection.disconnect", row["name"])
-    return {"ok": True}

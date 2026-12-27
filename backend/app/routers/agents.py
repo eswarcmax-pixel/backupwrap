@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from .. import db
 from ..alerts import send_alerts
 from ..audit import audit
+from ..iam import access
 from ..config import APP_URL, HISTORY_DAYS
 from ..connections import CREDENTIAL_STATES, for_agent, log_sync, store_test
 from ..deps import admin, tenant
@@ -216,6 +217,17 @@ def ingest_connection(agent, allowed, report):
     return ingest(target, {row["vendor"]: status}, jobs, {row["vendor"]: inventory} if inventory else {})
 
 
+def still_allowed(org_id, request):
+    """Permission is checked again at the moment a queued operation is about to leave."""
+    if not request["requester_id"]:  # queued before requester ids were recorded
+        return True
+    principal = access.Principal(org_id, request["requester_type"], request["requester_id"],
+                                 request["requester_context"])
+    resource = access.resource_for(org_id, request["agent_id"], request["source"])
+    decision = principal.decide(f"jobs.{request['action']}", resource)
+    return decision["allowed"] and (not decision["approvals"] or bool(request["approved_by"]))
+
+
 def sync(token, body):
     agent = db.one("select * from agent where token_hash = %s", digest(token))
     if not agent:
@@ -253,6 +265,12 @@ def sync(token, body):
                    "dispatched", "Sent to the site agent.")
     actions = []
     for row in due:
+        if not still_allowed(agent["org_id"], row):
+            with db.transaction() as conn:
+                move(conn, "id = %s", (row["id"],), "failed", "No longer permitted when it was due to be sent.")
+            audit(agent["org_id"], row["requested_by"], "access.denied", row["job_name"], "denied",
+                  f"jobs.{row['action']} at dispatch")
+            continue
         connection = managed.get((row["agent_id"], row["source"]))
         if connection and connection["credential"] != "present":
             connection = None  # an adopted server still read from the agent's file

@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 
-export async function api(path, body, method) {
+/** Set by the UI: asks the person to confirm who they are. Resolves true once the server has accepted it. */
+export const confirmIdentity = { ask: null };
+
+export async function api(path, body, method, retried) {
   const response = await fetch(`/api${path}`, {
     method: method ?? (body === undefined ? "GET" : "POST"),
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response.json().catch(() => ({}));
+  if (response.status === 428 && !retried && await confirmIdentity.ask?.()) return api(path, body, method, true);
   if (!response.ok) {
     const error = new Error(data.error || `Request failed (${response.status})`);
     error.status = response.status;

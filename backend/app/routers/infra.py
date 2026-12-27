@@ -183,6 +183,8 @@ class Window(BaseModel):
 
 @router.post("/maintenance")
 def open_window(body: Window, t=Depends(admin)):
+    if not body.agent_id and not t["principal"].can("incidents.manage"):
+        raise HTTPException(403, "A window for every site needs organization-wide permission.")
     if body.agent_id and not db.one("select 1 from agent where id = %s and org_id = %s", body.agent_id, t["org_id"]):
         raise HTTPException(404, "Agent not found.")
     now = datetime.now(timezone.utc)

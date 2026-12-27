@@ -221,7 +221,7 @@ function JobDrawer({ job, admin, onClose, onAct }) {
           {tab === "operations" && (
             <>
               {data.operations.map((op) => (
-                <Section key={op.id} title={`${op.action} by ${op.requested_by}, ${when(op.created_at)}`}><Timeline operation={op} /></Section>
+                <Section key={op.id} title={`${op.action} by ${op.requested_by}, ${when(op.created_at)}${op.approved_by ? `, approved by ${op.approved_by}` : ""}`}><Timeline operation={op} /></Section>
               ))}
               {!data.operations.length && <p className="muted">No operation has been requested from BackupWrap for this job.</p>}
             </>
@@ -312,7 +312,7 @@ export default function Jobs() {
               selected={selected} onSelect={can_operate ? setSelected : undefined} actions={(job) => <Menu job={job} onAct={act} onOpen={setOpen} />}
               empty={jobs.length ? "No jobs match these filters." : "No jobs yet. Connect a site agent under Site Agents."} />
           </section>
-          {open && <JobDrawer key={keyOf(open)} job={open} admin={me.org.is_admin} onClose={close} onAct={act} />}
+          {open && <JobDrawer key={keyOf(open)} job={open} admin={me.org.can.some((p) => p.startsWith("jobs.") && p !== "jobs.view")} onClose={close} onAct={act} />}
         </div>
       );
     }}</View>

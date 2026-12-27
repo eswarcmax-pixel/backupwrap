@@ -1,6 +1,7 @@
 """A small Postgres layer: one pool, dictionary rows, everything in the `bw` schema."""
 
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from psycopg.rows import dict_row
@@ -85,10 +86,29 @@ def start():
         migrate(conn)
 
 
+# Set for a request by someone who may only see part of the organization (see iam/access.py).
+scope = ContextVar("scope", default=None)
+
+
 @contextmanager
 def transaction():
     with pool.connection() as conn:  # commits on success, rolls back on error
+        limits = scope.get()
+        if limits is not None:  # both last only as long as this transaction
+            conn.execute("set local role bw_scoped")
+            for name, value in limits.items():
+                conn.execute("select set_config(%s, %s, true)", (name, value))
         yield conn
+
+
+@contextmanager
+def unscoped():
+    """For the system's own work (expiring, classifying, authorizing) done while serving a restricted user."""
+    token = scope.set(None)
+    try:
+        yield
+    finally:
+        scope.reset(token)
 
 
 def all_rows(query, *params):

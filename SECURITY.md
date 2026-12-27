@@ -12,6 +12,11 @@ Before anyone but you uses it:
 - Review rate limiting and session settings; no security review has been done.
 - Use a Viewer-level vendor account for agents that only monitor.
 
+## Authorization
+
+Every signed-in route is checked on the server against the permission it needs, and refused if unclassified.
+Policy semantics, approvals and known limits are in IAM.md.
+
 ## Server connections
 
 Vendor credentials are held by the site agent only, bound to one destination. Details: ONBOARDING.md,

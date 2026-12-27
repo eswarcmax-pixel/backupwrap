@@ -32,6 +32,7 @@ def move(conn, where, params, status, detail=""):
     return rows
 
 
+@db.unscoped()
 def expire(org_id=None):
     scope, params = ("and org_id = %s", (org_id,)) if org_id else ("", ())
     with db.transaction() as conn:

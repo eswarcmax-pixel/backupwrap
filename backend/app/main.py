@@ -15,7 +15,7 @@ from .config import APP_URL, STATIC_DIR
 from .incidents import evaluate
 from .operations import expire
 from .protection import evaluate as classify_assets
-from .routers import agents, auth, connections, infra, jobs, org, protection, reporting
+from .routers import agents, auth, connections, iam, infra, jobs, org, protection, reporting
 
 HEADERS = {
     "X-Frame-Options": "DENY",
@@ -60,7 +60,9 @@ app = FastAPI(title="BackupWrap", lifespan=lifespan, docs_url=None, redoc_url=No
 async def protect(request: Request, call_next):
     # Browser requests that change anything must come from our own pages. Agents use a bearer token instead.
     if request.method not in ("GET", "HEAD") and not request.url.path.startswith("/api/agent/"):
-        if request.headers.get("origin") != APP_URL:
+        # A service account sends its own secret; a browser cannot be tricked into adding that.
+        service = request.headers.get("authorization", "").startswith("Bearer bwsa_")
+        if not service and request.headers.get("origin") != APP_URL:
             return JSONResponse({"error": "forbidden"}, 403)
     response = await call_next(request)
     response.headers.update(HEADERS)
@@ -86,7 +88,7 @@ def health():
     return {"ok": True}
 
 
-for module in (auth, org, agents, jobs, infra, protection, reporting, connections):
+for module in (auth, org, agents, jobs, infra, protection, reporting, connections, iam):
     app.include_router(module.router)
 
 static = Path(STATIC_DIR).resolve()

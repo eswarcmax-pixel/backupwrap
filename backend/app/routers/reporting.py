@@ -44,11 +44,11 @@ def report_center(t=Depends(tenant)):
                              "order by name", org, t["user"]["id"]),
         "schedules": db.all_rows("select id, name, template, frequency, hour, day, timezone, format, recipients, "
                                  "enabled, next_run, filters from report_schedule where org_id = %s order by name",
-                                 org) if t["is_admin"] else [],
+                                 org) if t["principal"].can("reports.schedule") else [],
         "deliveries": db.all_rows("select d.id, s.name, d.period, d.status, d.attempts, d.error, d.created_at, "
                                   "d.sent_at from report_delivery d join report_schedule s on s.id = d.schedule_id "
-                                  "where d.org_id = %s order by d.created_at desc limit 100", org) if t["is_admin"] else [],
-        "members": sorted(delivery.members(org)) if t["is_admin"] else [],
+                                  "where d.org_id = %s order by d.created_at desc limit 100", org) if t["principal"].can("reports.schedule") else [],
+        "members": sorted(delivery.members(org)) if t["principal"].can("reports.schedule") else [],
         "email_configured": delivery.configured(),
     }
 

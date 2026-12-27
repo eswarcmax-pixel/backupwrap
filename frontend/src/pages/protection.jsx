@@ -100,7 +100,7 @@ function Inventory({ data, reload }) {
 }
 
 /** Whether the person can change things; the server enforces it either way. */
-const useAdmin = () => !!useOutletContext()?.org?.is_admin;
+const useAdmin = () => !!useOutletContext()?.org?.can.includes("workloads.manage");
 
 function ExcelButton() {
   const { toast } = useUi();

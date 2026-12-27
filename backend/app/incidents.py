@@ -142,6 +142,7 @@ def notify(org_id, incident, prefix):
     return bool(wanted) and post_webhook(setting["webhook_url"], f"{prefix}: {incident['title']}\n{incident['detail']}")
 
 
+@db.unscoped()
 def evaluate(org_id):
     found = conditions(org_id)
     windows = db.all_rows("select * from maintenance_window where org_id = %s and now() between starts_at and ends_at",

@@ -212,6 +212,19 @@ def preflight(connection, credential, allow_actions=False, store=None, key=None)
     return steps
 
 
+def permitted(credential, job_id, actions):
+    """What this machine's owner allows for a connection, whatever the app says. None means no limit set here."""
+    jobs, allowed = credential.get("allowed_jobs"), credential.get("allowed_actions")
+    if jobs is not None and job_id not in jobs:
+        return []
+    return [a for a in actions if allowed is None or a in allowed]
+
+
+def identity(credential):
+    """The vendor account an operation is carried out as. A name, never a secret."""
+    return credential.get("username") or "the holder of the stored access token"
+
+
 class Manager:
     """The signed-in sources for the app's connections, rebuilt when the settings or credential change."""
 
@@ -249,6 +262,9 @@ class Manager:
                     self.next_inventory.pop(key, None)
                 if source and not connection.get("paused"):
                     read = collect([source])
+                    local = self.store.get(key)
+                    for job in read["jobs"]:  # do not offer what would be refused here
+                        job["actions"] = permitted(local, job["id"], job["actions"])
                     report.update(status=read["sources"][source.name], jobs=read["jobs"],
                                   simulator=source.http.simulator)
                     if report["status"]["ok"] and time.monotonic() >= self.next_inventory.get(key, 0):
@@ -268,4 +284,11 @@ class Manager:
         job = next((j for j in source.jobs() if j.id == job_id), None)
         if not job or action not in job.actions:
             raise SourceError(f"'{action}' is not available for this job right now")
-        return source.act(job, action)
+        credential = self.store.get(key)
+        if not permitted(credential, job_id, [action]):
+            raise SourceError(f"'{action}' on this job is not allowed by this agent's local settings")
+        try:
+            detail, run_id = source.act(job, action)
+        except SourceError as err:
+            raise SourceError(f"{err} (as {identity(credential)})", kind=err.kind) from None
+        return f"{detail} (as {identity(credential)})", run_id

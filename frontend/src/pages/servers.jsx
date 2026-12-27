@@ -4,7 +4,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import { api, useResource } from "../api";
 import { ago, Panel, PRODUCTS } from "../components/blocks";
 import { Drawer, Facts, Figures, Heading, Section, Tabs, View } from "../components/kit";
-import { useSite } from "../components/shell";
+import { can, useSite } from "../components/shell";
 import { Notice, Pill, useUi, when } from "../components/ui";
 
 const HEALTH = {
@@ -196,7 +196,7 @@ function Details({ id, data, admin, onClose, onChanged }) {
 
 export default function Servers() {
   const me = useOutletContext();
-  const admin = me.org.is_admin;
+  const admin = can(me, "connections.manage");
   const resource = useResource("/connections", 10);
   const { site } = useSite();
   const [open, setOpen] = useState();

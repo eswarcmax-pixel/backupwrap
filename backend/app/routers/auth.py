@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from .. import db
 from ..audit import audit
+from ..iam import access
 from ..deps import COOKIE, current_user, membership, memberships, session_user, start_session, switch_org
 from ..security import (DUMMY_HASH, check_password, digest, hash_password, limit, new_id,
                         new_totp_secret, secrets, totp_counter, totp_uri)
@@ -32,6 +33,10 @@ class Switch(BaseModel):
     org_id: str = Field(max_length=64)
 
 
+class StepUp(BaseModel):
+    value: str = Field(max_length=200)  # the authenticator code when two-factor is on, else the password
+
+
 class Code(BaseModel):
     code: str = Field(max_length=40)
 
@@ -49,7 +54,7 @@ def sign_up(body: SignUp, request: Request, response: Response):
                user_id, body.email.lower(), body.name.strip(), hash_password(body.password))
     except UniqueViolation:
         raise HTTPException(409, "That email address is already registered.") from None
-    start_session(response, user_id)
+    start_session(response, user_id, request=request)
     return {"ok": True}
 
 
@@ -64,7 +69,7 @@ def sign_in(body: SignIn, request: Request, response: Response):
             audit(member["org_id"], email, "auth.sign_in", email, "denied")
         raise HTTPException(401, "Invalid email or password.")
     two_factor = bool(user["totp_secret"])
-    start_session(response, user["id"], mfa_pending=two_factor)
+    start_session(response, user["id"], mfa_pending=two_factor, request=request)
     if not two_factor:
         for member in memberships(user["id"]):
             audit(member["org_id"], email, "auth.sign_in", email)
@@ -83,8 +88,11 @@ def sign_out(request: Request, response: Response):
 @router.get("/me")
 def me(user=Depends(current_user)):
     member = membership(user)
-    org = member and {"id": member["org_id"], "name": member["org_name"], "role": member["role"],
-                      "is_admin": member["role"] in ("owner", "admin")}
+    org = member and {"id": member["org_id"], "name": member["org_name"], "role": member["role"]}
+    if org:
+        principal = access.Principal(member["org_id"], "user", user["id"])
+        org["can"] = principal.held()
+        org["is_admin"] = bool(principal.org_wide() & {"users.manage", "agents.manage"})
     orgs = [{"id": m["org_id"], "name": m["org_name"], "role": m["role"]} for m in memberships(user["id"])]
     orgs.sort(key=lambda o: o["name"].lower())
     return {"name": user["name"], "email": user["email"], "two_factor": bool(user["totp_secret"]),
@@ -115,7 +123,9 @@ def verify_second_factor(body: Code, request: Request, response: Response):
     if not used:
         raise HTTPException(401, "That code did not work.")
     db.run("delete from session where token_hash = %s", digest(request.cookies[COOKIE]))
-    start_session(response, user["id"])
+    start_session(response, user["id"], request=request, mfa=True)
+    for member in memberships(user["id"]):
+        audit(member["org_id"], user["email"], "auth.sign_in", user["email"], detail="two-factor")
     return {"ok": True}
 
 
@@ -142,4 +152,23 @@ def enable_second_factor(body: Code, user=Depends(current_user)):
         raise HTTPException(401, "That code did not work.")
     db.run("update users set totp_secret = totp_pending, totp_pending = null, totp_counter = %s where id = %s",
            step, user["id"])
+    for member in memberships(user["id"]):
+        audit(member["org_id"], user["email"], "auth.two_factor_on", user["email"])
+    return {"ok": True}
+
+
+@router.post("/step-up")
+def step_up(body: StepUp, request: Request, user=Depends(current_user)):
+    """Prove it is still you before a sensitive change."""
+    limit(f"stepup:{user['id']}", 8, 300)
+    if user["totp_secret"]:
+        step = totp_counter(user["totp_secret"], body.value.strip(), user["totp_counter"])
+        ok = bool(step) and db.run("update users set totp_counter = %s where id = %s and totp_counter < %s",
+                                   step, user["id"], step)
+    else:
+        ok = check_password(body.value, user["password_hash"])
+    if not ok:
+        raise HTTPException(403, "That did not work.")
+    db.run("update session set auth_at = now(), mfa = mfa or %s where token_hash = %s",
+           bool(user["totp_secret"]), digest(request.cookies[COOKIE]))
     return {"ok": True}

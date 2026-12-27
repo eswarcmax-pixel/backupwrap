@@ -12,6 +12,7 @@ from .. import db
 from ..audit import audit
 from ..config import HISTORY_DAYS
 from ..deps import admin, tenant
+from ..iam import access, approvals
 from ..security import new_id
 from ..operations import OPEN, expire, record
 from .agents import STATES, agents
@@ -22,6 +23,7 @@ SINCE = "at > now() - make_interval(days => %s)"
 
 
 ActionName = Literal["start", "stop", "retry", "enable", "disable"]
+OPERATE = {"jobs.start", "jobs.stop", "jobs.retry", "jobs.enable", "jobs.disable"}
 
 
 class Target(BaseModel):
@@ -50,9 +52,18 @@ JOBS = ("select j.agent_id, a.name as agent, a.actions_allowed, site.name as sit
         "where j.org_id = %s")
 
 
+def may_operate(t, action, resource, cache):
+    key = (action, resource and resource["resource.server"])
+    if key not in cache:
+        cache[key] = bool(resource) and t["principal"].can(f"jobs.{action}", resource)
+    return cache[key]
+
+
 def job_rows(t):
     org = t["org_id"]
     jobs = db.all_rows(JOBS, org)
+    with db.unscoped():
+        known, checked = access.servers(org), {}
     jobs.sort(key=lambda j: (STATES.index(j["state"]), j["name"].lower()))
     recent = {}
     for row in db.all_rows(
@@ -71,9 +82,10 @@ def job_rows(t):
         operation = current.get(key)
         job["operation"] = operation and {"action": operation["action"], "status": operation["status"]}
         # No operations on stale data: what the job offers may no longer be true.
-        if not (t["is_admin"] and job.pop("actions_allowed") and not job["stale"]):
+        if not job.pop("actions_allowed") or job["stale"]:
             job["actions"] = []
-        job.pop("actions_allowed", None)
+        resource = known.get(f"{job['agent_id']}:{job['source']}")
+        job["actions"] = [x for x in job["actions"] if may_operate(t, x, resource, checked)]
     return jobs
 
 
@@ -111,7 +123,7 @@ def jobs(t=Depends(tenant)):
     expire(t["org_id"])
     servers = db.all_rows("select agent_id, source, capabilities from server where org_id = %s", t["org_id"])
     return {"jobs": job_rows(t), "broken": broken_sources(t["org_id"]), "servers": servers,
-            "can_operate": t["is_admin"]}
+            "can_operate": bool(set(t["principal"].held()) & OPERATE)}
 
 
 @router.get("/jobs/detail")
@@ -124,7 +136,7 @@ def job_detail(agent_id: str, source: str, job_id: str, t=Depends(tenant)):
     where = "where org_id = %s and agent_id = %s and source = %s and job_id = %s"
     runs = db.all_rows(f"select run_id, state, raw_status, started, ended, progress, message, logs, items "
                        f"from execution {where} order by started desc nulls last limit 50", *key)
-    operations = db.all_rows(f"select id, action, status, detail, requested_by, created_at, run_id "
+    operations = db.all_rows(f"select id, action, status, detail, requested_by, approved_by, created_at, run_id "
                              f"from action_request {where} order by created_at desc limit 20", *key)
     events = db.all_rows("select request_id, status, detail, at from operation_event where request_id = any(%s) "
                          "order by id", [op["id"] for op in operations])
@@ -138,6 +150,21 @@ def job_detail(agent_id: str, source: str, job_id: str, t=Depends(tenant)):
 def request_action(t, target, action):
     """Authorize and queue one operation. Refusals are audited too."""
     org, email = t["org_id"], t["user"]["email"]
+    if not db.one("select 1 from job where org_id = %s and agent_id = %s and source = %s and job_id = %s",
+                  org, target.agent_id, target.source, target.job_id):
+        raise HTTPException(404, "Job not found.")
+    # Role, policies and approval, before anything is written. An approved request has passed the last.
+    server = f"{target.agent_id}:{target.source}"
+    resource = access.resource_for(org, target.agent_id, target.source)
+    if t.get("approved_by"):
+        decision = t["principal"].decide(f"jobs.{action}", resource)
+        if not decision["allowed"]:
+            raise HTTPException(403, decision["reason"])
+    else:
+        approvals.authorize(t, f"jobs.{action}", resource, "job_action",
+                            {"server": server, "agent_id": target.agent_id, "source": target.source,
+                             "job_id": target.job_id, "action": action},
+                            f"{action.title()} job {target.job_id} on {resource and resource['resource.vendor']}")
     expire(org)
     name, refusal = target.job_id, None
     with db.transaction() as conn:
@@ -167,8 +194,11 @@ def request_action(t, target, action):
         else:
             request_id = new_id()
             conn.execute("insert into action_request (id, org_id, agent_id, source, job_id, job_name, action, "
-                         "requested_by, status, expires_at) values (%s, %s, %s, %s, %s, %s, %s, %s, 'queued', "
-                         "now() + interval '5 minutes')", (request_id, org, *key, name, action, email))
+                         "requested_by, status, expires_at, requester_type, requester_id, approved_by, requester_context) "
+                         "values (%s, %s, %s, %s, %s, %s, %s, %s, 'queued', now() + interval '5 minutes', %s, %s, %s, %s)",
+                         (request_id, org, *key, name, action, email, t["kind"], t["user"]["id"],
+                          t.get("approved_by", ""), Jsonb({k: v for k, v in t["context"].items()
+                                                            if k in ("context.network", "context.mfa")})))
             record(conn, request_id, "requested", f"Requested by {email}.")
             record(conn, request_id, "authorized", "Role, agent permission and job capability checked.")
             record(conn, request_id, "queued", "Waiting for the site agent.")
@@ -178,17 +208,20 @@ def request_action(t, target, action):
     return name
 
 
+@approvals.handler("job_action")
+def approved_action(t, payload):
+    name = request_action(t, Target(**{k: payload[k] for k in ("agent_id", "source", "job_id")}), payload["action"])
+    return f"{payload['action'].title()} queued for “{name}”."
+
+
 @router.post("/actions")
 def queue_action(body: Action, t=Depends(tenant)):
-    if not t["is_admin"]:
-        audit(t["org_id"], t["user"]["email"], f"operation.{body.action}", body.job_id, "denied", "role")
-        raise HTTPException(403, "Only owners and admins can do this.")
     name = request_action(t, body, body.action)
     return {"message": f"{body.action.title()} queued for “{name}”."}
 
 
 @router.post("/actions/bulk")
-def bulk_action(body: Bulk, t=Depends(admin)):
+def bulk_action(body: Bulk, t=Depends(tenant)):
     results = []
     for target in body.jobs:
         try:

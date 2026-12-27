@@ -94,6 +94,7 @@ def store(conn, agent, source, data):
                      (agent["id"], source, seen))
 
 
+@db.unscoped()
 def evaluate(org_id, now=None):
     """Classify every workload, record today's result and open or close RPO violations."""
     now = now or datetime.now(timezone.utc)

@@ -30,7 +30,15 @@ const Servers = page(() => import("./pages/servers"));
 const Agents = page(manage, "Agents");
 const Reports = page(() => import("./pages/reports"));
 const History = page(manage, "History");
-const Team = page(manage, "Team");
+const access = () => import("./pages/access");
+const Team = page(access, "Users");
+const Roles = page(access, "Roles");
+const Policies = page(access, "Policies");
+const Approvals = page(access, "Approvals");
+const Services = page(access, "Services");
+const Sessions = page(access, "Sessions");
+const Reviews = page(access, "Reviews");
+const Authentication = page(access, "SecuritySettings");
 const Integrations = page(manage, "Integrations");
 const Audit = page(manage, "Audit");
 const Settings = page(manage, "Settings");
@@ -45,7 +53,8 @@ const Recovery = page(() => import("./pages/recovery"));
 const Compliance = page(() => import("./pages/compliance"));
 
 const SCREENS = { protection: Protection, recovery: Recovery, compliance: Compliance, jobs: Jobs, live: Live, incidents: Incidents, infrastructure: Infrastructure, storage: Storage, servers: Servers, agents: Agents,
-  reports: Reports, history: History, team: Team, integrations: Integrations, audit: Audit, settings: Settings };
+  reports: Reports, history: History, team: Team, roles: Roles, policies: Policies, approvals: Approvals, services: Services,
+  sessions: Sessions, reviews: Reviews, authentication: Authentication, integrations: Integrations, audit: Audit, settings: Settings };
 
 function AppLayout() {
   const { data: me, error } = useResource("/auth/me");

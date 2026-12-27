@@ -28,7 +28,10 @@ The agent runs next to the backup servers. Their passwords stay there; only job 
 - **Infrastructure and storage (Veeam):** inventory, health, topology, capacity history and forecasts.
   Commvault shows client computers only.
 - **Incidents:** acknowledge, resolve, maintenance windows, Slack / Teams.
-- **Accounts:** organizations, sites, roles, two-factor sign-in, audit log.
+- **Protection:** protection status, recovery points (read only), compliance, reports.
+- **Onboarding:** add backup servers in the app; credentials stay on the site agent ([ONBOARDING.md](ONBOARDING.md)).
+- **Access control:** scoped roles, groups, policies, approvals, service accounts, access reviews, audit
+  ([IAM.md](IAM.md)). No single sign-on yet.
 
 Details and limits: [API-CAPABILITIES.md](API-CAPABILITIES.md).
 
@@ -58,7 +61,8 @@ A started job runs for about a minute, then succeeds. Stopping it leaves it fail
 
 ## Tested
 
-24 unit tests, the end-to-end script and the migration check pass, all against the simulators.
+30 unit tests and the end-to-end, access-control, protection, connection and migration checks pass, all against
+the simulators.
 Capacity forecasts need seven days of real readings and say so until then.
 
 ## Not done or not proven

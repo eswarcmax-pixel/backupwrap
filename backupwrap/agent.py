@@ -107,6 +107,9 @@ def credential(args, state, store, ask=getpass.getpass, say=input):
         raise SourceError("this connection does not check certificates; add --allow-insecure-tls only in a test laboratory")
     entry = {"origin": origin(found), "method": method, "ca_file": args.ca_file,
              "allow_insecure_tls": args.allow_insecure_tls, "stored_at": int(time.time())}
+    for field, given in (("allowed_actions", getattr(args, "only_actions", None)), ("allowed_jobs", getattr(args, "only_jobs", None))):
+        if given is not None:
+            entry[field] = [v.strip() for v in given.split(",") if v.strip()]
     if method == "token":
         entry["secrets"] = {"secret": ask("Access token: ").strip(), "refresh": ask("Refresh token (empty if none): ").strip()}
     else:
@@ -128,6 +131,8 @@ def main(argv=None):
     parser.add_argument("--ca-file", help="certificate authority that signed the server's certificate")
     parser.add_argument("--allow-insecure-tls", action="store_true", help="test laboratories only")
     parser.add_argument("--username", help="user name, or client id for a registered application")
+    parser.add_argument("--only-actions", help="for credential set: the only operations to carry out, e.g. start,retry")
+    parser.add_argument("--only-jobs", help="for credential set: the only job ids to operate on")
     parser.add_argument("--url")
     parser.add_argument("--code")
     parser.add_argument("--name", default=os.environ.get("COMPUTERNAME", "site agent"))

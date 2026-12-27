@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-27 — Identity and access management
+
+- Central server-side authorization: roles scoped to organization, site, server or workload; groups; custom
+  roles; temporary access; restrict-only access policies with versions and a simulator. See IAM.md.
+- Approval requests, service accounts, session management, access reviews, two-factor requirement, identity
+  confirmation for sensitive changes, append-only audit history.
+- Site agent limits on operations and jobs; results name the vendor account used.
+- Existing Owner, Admin and Member accounts keep what they could do (Member is now shown as Viewer).
+
 ## 2026-12-27 — Server onboarding
 
 - Connected Servers: add, test, edit, pause, reconnect and disconnect Veeam and Commvault servers, several

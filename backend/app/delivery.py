@@ -5,6 +5,7 @@ import ssl
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
+from .iam.access import org_members_with
 from . import db, export
 from .audit import audit
 from .config import SMTP_FROM, SMTP_HOST, SMTP_PASSWORD, SMTP_PORT, SMTP_SECURITY, SMTP_USER
@@ -37,8 +38,8 @@ def send_mail(recipients, subject, body, filename, content, kind):
 
 
 def members(org_id):
-    return {r["email"].lower() for r in db.all_rows(
-        "select u.email from member m join users u on u.id = m.user_id where m.org_id = %s", org_id)}
+    """Who may receive a report now: active members who can see reports for the whole organization."""
+    return org_members_with(org_id, "reports.view")
 
 
 def queue(now):

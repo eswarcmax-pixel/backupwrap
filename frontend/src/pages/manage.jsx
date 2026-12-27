@@ -4,7 +4,8 @@ import { useOutletContext } from "react-router-dom";
 import { api, useResource } from "../api";
 import { ago, DataCard, Panel, Person, PRODUCTS, ProductCell, stateTabs } from "../components/blocks";
 import { Figures, Heading, View } from "../components/kit";
-import { THEMES } from "../components/shell";
+import { can, THEMES } from "../components/shell";
+import { MyAccess } from "./access";
 import { Form, Notice, Pill, useUi, when } from "../components/ui";
 import { setPref, usePrefs } from "../prefs";
 
@@ -50,7 +51,7 @@ export function History() {
 
 export function Audit() {
   const me = useOutletContext();
-  if (!me.org.is_admin) return <Notice>Only owners and admins can read the audit log.</Notice>;
+  if (!can(me, "audit.view")) return <Notice>You do not have permission to read the audit log.</Notice>;
   return <AuditEvents />;
 }
 
@@ -84,7 +85,7 @@ export function Agents() {
       return (
         <div className="space-y-5">
           <Heading title="Site Agents" note="The programs at your sites that read your backup servers. They connect outwards only.">
-            {me.org.is_admin && <button className="btn btn-primary" onClick={() => api("/agents/pairing-code", {}).then(setPairing).catch((e) => toast(e.message, false))}><Plus className="size-4" />Add an agent</button>}
+            {can(me, "agents.manage") && <button className="btn btn-primary" onClick={() => api("/agents/pairing-code", {}).then(setPairing).catch((e) => toast(e.message, false))}><Plus className="size-4" />Add an agent</button>}
           </Heading>
           {pairing && (
             <Panel title="Connect the new agent" hint="Run these on a computer that can reach your backup servers. The code works once and expires in 15 minutes.">
@@ -111,14 +112,14 @@ export function Agents() {
                     </span>
                   </p>
                 ))}</td>
-                <td>{me.org.is_admin ? (
+                <td>{can(me, "agents.manage") ? (
                   <input className="input !h-7 !w-32 !text-xs" list="sites" aria-label={`Site of ${a.name}`} placeholder="No site" defaultValue={a.site ?? ""} key={a.site ?? ""} maxLength={80}
                     onBlur={(e) => e.target.value.trim() !== (a.site ?? "") && api(`/agents/${a.id}/site`, { site: e.target.value }, "PUT").then(resource.reload).catch((x) => toast(x.message, false))}
                     onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
                 ) : a.site ?? "—"}</td>
                 <td>{a.actions_allowed ? "Allowed by the site" : "Off"}</td>
                 <td><Time value={a.last_seen} /></td>
-                <td className="text-right">{me.org.is_admin && (
+                <td className="text-right">{can(me, "agents.manage") && (
                   <button className="btn btn-sm" onClick={async () => {
                     if (!await confirm({ title: "Remove this agent?", body: `${a.name} and its jobs will be removed.`, action: "Remove", danger: true })) return;
                     await api(`/agents/${a.id}`, {}, "DELETE").then(resource.reload).catch((e) => toast(e.message, false));
@@ -137,7 +138,7 @@ export function Integrations() {
   return (
     <div className="space-y-4">
       <Heading title="Integrations" note="A Slack or Microsoft Teams message when a job newly fails or an incident opens." />
-      {me.org.is_admin ? <AlertForm /> : <Notice>Only owners and admins can change integrations.</Notice>}
+      {can(me, "integrations.manage") ? <AlertForm /> : <Notice>You do not have permission to change integrations.</Notice>}
     </div>
   );
 }
@@ -168,48 +169,6 @@ function AlertForm() {
           <Pill state={setting.webhook_url ? "success" : "idle"} label={setting.webhook_url ? "Alerts on" : "Alerts off"} />
           <p className="muted mt-3">Only https Slack and Microsoft Teams webhook addresses are accepted.</p>
         </Panel>
-      </div>
-    )}</View>
-  );
-}
-
-export function Team() {
-  const me = useOutletContext();
-  const resource = useResource("/team");
-  const { toast, confirm } = useUi();
-  const [link, setLink] = useState("");
-  const [query, setQuery] = useState("");
-  return (
-    <View resource={resource}>{({ members }) => (
-      <div className="space-y-5">
-        <Heading title="Users & Roles" note={`${me.org.name}. Members can view. Admins can also run operations and change settings.`} />
-        <Figures items={[{ label: "People", value: members.length }, { label: "Owners and admins", value: members.filter((m) => m.role !== "member").length },
-          { label: "With two-factor", value: members.filter((m) => m.two_factor).length }, { label: "Without two-factor", value: members.filter((m) => !m.two_factor).length, tone: "warn" }]} />
-        <div className={`grid items-start gap-5 ${me.org.is_admin ? "xl:grid-cols-3" : ""}`}>
-          <div className="min-w-0 xl:col-span-2">
-            <DataCard title="Members" search={query} onSearch={setQuery} columns={["Person", "Role", "Two-factor", ""]} empty="No members."
-              rows={members.filter((m) => matches(query, m.name, m.email, m.role)).map((m) => (
-                <tr key={m.id}><td><Person name={m.name} detail={m.email} /></td><td className="capitalize">{m.role}</td>
-                  <td><Pill state={m.two_factor ? "success" : "idle"} label={m.two_factor ? "On" : "Off"} /></td>
-                  <td className="text-right">{m.removable && (
-                    <button className="btn btn-sm" onClick={async () => {
-                      if (!await confirm({ title: "Remove this member?", body: m.email, action: "Remove", danger: true })) return;
-                      await api(`/team/members/${m.id}`, {}, "DELETE").then(resource.reload).catch((e) => toast(e.message, false));
-                    }}><Trash2 className="size-3" />Remove</button>
-                  )}</td></tr>
-              ))} />
-          </div>
-          {me.org.is_admin && (
-            <Panel title="Invite a teammate" hint="Creates a one-time link you send them">
-              <Form submit="Create invitation link" fields={[{ name: "email", label: "Email", type: "email" }]}
-                onSubmit={async (values) => setLink((await api("/team/invitations", values)).link)}>
-                <label className="block"><span className="mb-1.5 block font-medium">Role</span>
-                  <select name="role" className="input"><option value="member">Member (view only)</option><option value="admin">Admin (actions and settings)</option></select></label>
-              </Form>
-              {link && <div className="mt-4 space-y-2"><p className="muted text-xs">Send them this link. It expires in 7 days.</p><Command text={link} /></div>}
-            </Panel>
-          )}
-        </div>
       </div>
     )}</View>
   );
@@ -253,9 +212,10 @@ export function Settings() {
         </Panel>
         <Panel title="Your account" hint="Veeam and Commvault are trademarks of their owners. BackupWrap is not affiliated with either.">
           <Person name={me.name} detail={me.email} />
-          <p className="muted mt-4 capitalize">Role: {me.org.role}</p>
+          <p className="muted mt-4">Your roles are listed below.</p>
         </Panel>
       </div>
+      <MyAccess />
     </div>
   );
 }

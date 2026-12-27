@@ -41,6 +41,10 @@ for when missing. They never leave that computer. If a server uses a private
 certificate, set `"ca_file"` to its CA certificate (PEM). `"verify_tls": false`
 also works but lets anyone on the network impersonate the server.
 
+## Users and access
+
+Roles can be limited to a site, server or workload, and sensitive operations can require approval. See IAM.md.
+
 ## Job actions
 
 Off by default. Set `"allow_actions": true` per product in `config.json` and run

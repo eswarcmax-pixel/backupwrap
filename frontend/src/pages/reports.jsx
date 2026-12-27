@@ -4,7 +4,7 @@ import { useOutletContext } from "react-router-dom";
 import { api, useResource } from "../api";
 import { Panel, PRODUCTS } from "../components/blocks";
 import { Heading, Tabs, View } from "../components/kit";
-import { useSite } from "../components/shell";
+import { can, useSite } from "../components/shell";
 import { Notice, Pill, useUi, when } from "../components/ui";
 import { downloadReport } from "./protection";
 
@@ -122,7 +122,7 @@ function Schedules({ data, reload }) {
   const { toast, confirm } = useUi();
   const me = useOutletContext();
   const [form, setForm] = useState({ name: "", template: "executive", frequency: "weekly", hour: 7, day: 0, format: "pdf", recipients: [] });
-  if (!me.org.is_admin) return <Notice>Only owners and admins can schedule reports.</Notice>;
+  if (!can(me, "reports.schedule")) return <Notice>You do not have permission to schedule reports.</Notice>;
   const run = (action, message) => action.then(() => { reload(); message && toast(message); }).catch((e) => toast(e.message, false));
   const set = (key, cast = String) => (e) => setForm({ ...form, [key]: cast(e.target.value) });
   const often = (s) => ({ daily: "Daily", weekly: `Weekly on ${DAYS[s.day]}`, monthly: `Monthly on day ${Math.max(1, s.day)}`, custom: `Every ${s.day} days` })[s.frequency];

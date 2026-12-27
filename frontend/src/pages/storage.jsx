@@ -6,7 +6,7 @@ import { api, useResource } from "../api";
 import { ago, PRODUCTS } from "../components/blocks";
 import { ColumnMenu, Grid, useGridSettings } from "../components/grid";
 import { bytes, Figures, Heading, SavedViews, SearchBox, Select, unique, View } from "../components/kit";
-import { useSite } from "../components/shell";
+import { can, useSite } from "../components/shell";
 import { Notice, STATE, useUi, when } from "../components/ui";
 import { ComponentDrawer, Health, HEALTH } from "./infrastructure";
 
@@ -176,7 +176,7 @@ export default function Storage() {
             <Grid columns={columns} rows={shown} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={setOpen}
               empty={resources.length ? "No storage matches these filters." : "No storage has been reported. Capacity is collected from Veeam repositories."} />
           </section>
-          {me.org.is_admin && <Thresholds settings={limits} onSaved={resource.reload} />}
+          {can(me, "storage.manage") && <Thresholds settings={limits} onSaved={resource.reload} />}
           {open && <ComponentDrawer key={keyOf(open)} component={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
         </>
       );

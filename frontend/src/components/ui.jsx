@@ -1,5 +1,6 @@
 import { AlertTriangle, Ban, CheckCircle2, CircleAlert, CircleDashed, CircleHelp, CircleMinus, CirclePause, Clock, HourglassIcon, Loader, OctagonAlert, PlugZap, Wrench, X, XCircle } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { api, confirmIdentity } from "../api";
 
 const status = (label, tone, icon) => ({ label, tone, icon, color: `var(--${tone})` });
 /** Every status in the product. Colour is never the only signal. */
@@ -73,6 +74,11 @@ export function UiProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const [dialog, setDialog] = useState(null);
   const ref = useRef(null);
+  const [identity, setIdentity] = useState(null);
+  const identityRef = useRef(null);
+  useEffect(() => { confirmIdentity.ask = () => new Promise((resolve) => setIdentity({ resolve, error: "" })); }, []);
+  useEffect(() => { if (identity && !identityRef.current.open) identityRef.current.showModal(); }, [identity]);
+  const identified = (ok) => { identity.resolve(ok); setIdentity(null); };
   const dismiss = (id) => setToasts((list) => list.filter((t) => t.id !== id));
   const toast = useCallback((message, ok = true) => {
     const id = crypto.randomUUID?.() ?? String(Math.random());
@@ -95,6 +101,26 @@ export function UiProvider({ children }) {
             <button className="btn" onClick={() => answer(false)} autoFocus>Cancel</button>
             <button className={`btn ${dialog.danger ? "btn-danger" : "btn-primary"}`} onClick={() => answer(true)}>{dialog.action}</button>
           </div>
+        </dialog>
+      )}
+      {identity && (
+        <dialog ref={identityRef} onCancel={(e) => { e.preventDefault(); identified(false); }}
+          className="popover m-auto w-[min(24rem,calc(100%-2rem))] !rounded-xl p-5 text-ink backdrop:bg-black/60">
+          <h2 className="text-base font-semibold">Confirm it is you</h2>
+          <p className="muted mt-2 text-[13px]">Enter your authenticator code, or your password if two-factor sign-in is off.</p>
+          <form className="mt-3 space-y-3" onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              await api("/auth/step-up", { value: e.currentTarget.elements.value.value });
+              identified(true);
+            } catch (x) {
+              setIdentity((i) => ({ ...i, error: x.message }));
+            }
+          }}>
+            {identity.error && <p className="text-[13px] text-bad" role="alert">{identity.error}</p>}
+            <input name="value" type="password" className="input" required autoFocus aria-label="Code or password" autoComplete="current-password" />
+            <div className="flex justify-end gap-2"><button type="button" className="btn" onClick={() => identified(false)}>Cancel</button><button className="btn btn-primary">Continue</button></div>
+          </form>
         </dialog>
       )}
       <div className="fixed right-4 bottom-4 z-50 flex w-[min(24rem,calc(100%-2rem))] flex-col gap-2" aria-live="polite">

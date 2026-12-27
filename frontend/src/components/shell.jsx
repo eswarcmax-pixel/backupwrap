@@ -1,4 +1,4 @@
-import { Activity, ArchiveRestore, BadgeCheck, Bell, Building2, Check, ChevronsUpDown, Database, FileBarChart, History, LayoutDashboard, ListChecks, LogOut, MapPin, Monitor, Moon, Network, PanelLeft, Plug, Plus, ScrollText, Search, Server, Settings, ShieldCheck, Siren, Sun, Users, Zap } from "lucide-react";
+import { Activity, ArchiveRestore, BadgeCheck, Bell, Bot, Building2, Check, ClipboardCheck, KeyRound, ListTodo, Lock, MonitorSmartphone, Scale, ChevronsUpDown, Database, FileBarChart, History, LayoutDashboard, ListChecks, LogOut, MapPin, Monitor, Moon, Network, PanelLeft, Plug, Plus, ScrollText, Search, Server, Settings, ShieldCheck, Siren, Sun, Users, Zap } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { api, useResource } from "../api";
@@ -8,14 +8,20 @@ import { Mark, Pill } from "./ui";
 
 /** Only screens that work are listed. */
 export const GROUPS = [
-  ["Operations", [["", "Command Center", LayoutDashboard], ["jobs", "Job Center", ListChecks], ["live", "Live Activity", Activity], ["incidents", "Alerts & Incidents", Siren]]],
-  ["Protection", [["protection", "Protection Center", ShieldCheck], ["recovery", "Recovery Points", ArchiveRestore], ["compliance", "Compliance", BadgeCheck]]],
-  ["Infrastructure", [["infrastructure", "Infrastructure Center", Network], ["storage", "Storage Intelligence", Database], ["servers", "Connected Servers", Server], ["agents", "Site Agents", Zap]]],
-  ["Intelligence", [["reports", "Reports", FileBarChart], ["history", "Run History", History]]],
-  ["Administration", [["team", "Users & Roles", Users], ["integrations", "Integrations", Plug], ["audit", "Audit Log", ScrollText, "admin"], ["settings", "Settings", Settings]]],
+  ["Operations", [["", "Command Center", LayoutDashboard, "dashboard.view"], ["jobs", "Job Center", ListChecks, "jobs.view"], ["live", "Live Activity", Activity, "jobs.view"], ["incidents", "Alerts & Incidents", Siren, "incidents.view"]]],
+  ["Protection", [["protection", "Protection Center", ShieldCheck, "workloads.view"], ["recovery", "Recovery Points", ArchiveRestore, "recovery.view"], ["compliance", "Compliance", BadgeCheck, "workloads.view"]]],
+  ["Infrastructure", [["infrastructure", "Infrastructure Center", Network, "infrastructure.view"], ["storage", "Storage Intelligence", Database, "storage.view"], ["servers", "Connected Servers", Server, "connections.view"], ["agents", "Site Agents", Zap, "agents.view"]]],
+  ["Intelligence", [["reports", "Reports", FileBarChart, "reports.view"], ["history", "Run History", History, "jobs.view"]]],
+  ["Access", [["team", "Users & Groups", Users, "users.manage access.view"], ["roles", "Roles & Permissions", KeyRound, "users.manage access.view"], ["policies", "Access Policies", Scale, "access.view"],
+    ["approvals", "Approval Requests", ClipboardCheck], ["services", "Service Accounts", Bot, "service_accounts.manage"], ["sessions", "Active Sessions", MonitorSmartphone, "sessions.manage"],
+    ["reviews", "Access Reviews", ListTodo, "access.view"], ["authentication", "Authentication", Lock, "settings.manage"]]],
+  ["Administration", [["integrations", "Integrations", Plug, "integrations.manage"], ["audit", "Audit Log", ScrollText, "audit.view"], ["settings", "Settings", Settings]]],
 ];
 
-export const allowed = (me) => GROUPS.map(([title, links]) => [title, links.filter((l) => l[3] !== "admin" || me.org.is_admin)]);
+/** Whether the person holds a permission somewhere. What they may actually touch is decided by the server. */
+export const can = (me, permission) => me.org.can.includes(permission);
+export const allowed = (me) => GROUPS.map(([title, links]) => [title, links.filter((l) => !l[3] || l[3].split(" ").some((p) => can(me, p)))])
+  .filter(([, links]) => links.length);
 
 /** The site the person is looking at, shared by every screen. */
 const SiteContext = createContext({ site: "", setSite: () => {}, agents: [], sites: [] });
@@ -104,7 +110,7 @@ function SiteSwitcher() {
 function Freshness() {
   const { agents: all, loaded, error } = useSite();
   const agents = all.filter((a) => !a.parent_id);
-  if (!loaded && !error) return null;
+  if ((!loaded && !error) || error === "You do not have permission for this.") return null;
   const bad = agents.filter((a) => a.health !== "online");
   const [state, label] = error ? ["offline", "App unreachable"] : !agents.length ? ["idle", "No agents"]
     : bad.length === agents.length ? ["offline", "Data is stale"] : bad.length ? ["degraded", `${bad.length} agent${bad.length > 1 ? "s" : ""} need attention`]
