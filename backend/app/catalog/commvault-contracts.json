@@ -1,0 +1,222 @@
+{
+ "POST /JobDetails": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_post_job_details.html",
+  "evidence": "API page, JSON sample",
+  "reply": "job.jobDetail.{generalInfo.storagePolicy.storagePolicyName, generalInfo.mediaAgent.mediaAgentName (XML sample only), detailInfo.{failures, skippedItems, numOfStreams, numOfObjects, throughPut}, progressInfo.reasonForJobDelay}; body {jobId, showAttempt}"
+ },
+ "GET /JobStreamInfo": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_job_streams_and_high_watermark_details.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "jobStreamInfo.{activeStreams, highWatermark}"
+ },
+ "GET /Events": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_events.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "commservEvents[].{id, severity, eventCode, subsystem, description, jobId, clientEntity.clientId}; query fromTime"
+ },
+ "GET /Alert": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_console_alert.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "feedsList[].{liveFeedId, alertName, severity, jobId, client.clientId, detectedTime.timeValue}; query pageNo, pageCount"
+ },
+ "GET /AlertRule": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_alert.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "alertList[].{alert.{id, name}, alertType.name, alertCategory.name}"
+ },
+ "GET /AlertRule/{alertId}": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_alert_details.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "alertDetail.{alertSeverity, alert.description}"
+ },
+ "GET /instance": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_instance.html",
+  "evidence": "API page, JSON sample",
+  "reply": "instanceProperties[].instance.{instanceId, instanceName, appName}; query clientId"
+ },
+ "GET /Client/VMPseudoClient": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_virtualization_clients.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "VSPseudoClientsList[].{VSInstanceType, client.{clientId, clientName, hostName}}"
+ },
+ "GET /VSAclientlist": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_virtual_server_agent_clients.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "clients[].{clientId, clientName, hostName}"
+ },
+ "GET /IndexServers": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_index_servers.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "indexServers[].{osInfo.Type, clients[].{clientId, clientName}}"
+ },
+ "GET /DDBInformation/{ddbStoreId}": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_deduplication_database_details.html",
+  "evidence": "API page, JSON sample",
+  "reply": "dedupDBInfo.{dedupDBDetails.{storeName, status, noOfPartitions, deDupSavingPercent, sizeOnMedia, totalAppSize, numberOfJobs, ddbVersion}, subStoreList[].{subStoreId, Path, status, offlineReason, totalCapacityMB, freeDiskSpaceMB, MediaAgent.id}}"
+ },
+ "GET /V2/StoragePolicy/{STORAGEPOLICYID}": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_storage_policy_details.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "policies.copies[].{StoragePolicyCopy.{copyId, copyName}, copyPrecedence, isDefault, isSnapCopy, library.libraryId, mediaAgent.mediaAgentId, storagePool.storagePoolId, retentionRules}; query propertyLevel=10"
+ },
+ "GET /V2/StoragePolicy/{STORAGEPOLICYID}/Copy/{COPYID}": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_storage_policy_copy_details.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "copy.{active, sourceCopy.copyName, retentionRules.retainArchiverDataForDays}"
+ },
+ "GET /V2/StoragePolicy/{STORAGEPOLICYID}/Copy/{COPYID}/Size": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_storage_policy_copy_size.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "copyInfo.{dataSizeInGB, dataWrittenInGB, oldestJobStartTime}"
+ },
+ "GET /Backupset": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_backup_set.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "backupsetProperties[].backupSetEntity.{backupsetId, backupsetName, appName}; query clientId"
+ },
+ "GET /Subclient": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_subclient.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "subClientProperties[].subClientEntity.{subclientId, subclientName, appName, backupsetId}; query clientId"
+ },
+ "GET /Subclient/{subclientId}": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_subclient_properties.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "subClientProperties.{content[].{path, excludePath}, commonProperties.{enableBackup, numberOfBackupStreams, storageDevice.dataBackupStoragePolicy.storagePolicyId}}"
+ },
+ "GET /SubclientPolicies": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_subclient_policies.html",
+  "evidence": "API page, JSON sample",
+  "reply": "subClientPolicies[].{idaType, subclientPolicyEntity.{subclientPolicyId, subclientPolicyName}}"
+ },
+ "GET /Plan/{planId}/AssociatedEntities": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_details_of_entities_that_are_associated_with_plan.html",
+  "evidence": "API page, JSON sample",
+  "reply": "entities[].subclientId; sent as /v2/Plan/{planId}/AssociatedEntities, as the page writes it"
+ },
+ "GET /SchedulePolicy": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_schedule_policy.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "taskDetail[].{task.{taskId, taskName}, taskFlags.disabled}"
+ },
+ "GET /SchedulePolicy/{taskId}": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_schedule_policy_properties.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "taskInfo.subTasks[].{subTask.subTaskName, pattern.{description, timeZone.TimeZoneID}}"
+ },
+ "GET /Schedules": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_schedules.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "taskDetail[].{task.{taskId, taskName}, taskFlags.disabled}; query clientId"
+ },
+ "GET /Schedules/{taskId}": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_schedule_properties.html",
+  "evidence": "API page, XML sample (JSON key names assumed)",
+  "reply": "taskInfo.subTasks[].{subTask.subTaskName, pattern.{description, timeZone.TimeZoneID}}"
+ },
+ "GET /CommServ": {
+  "source": "https://github.com/Commvault/cvpysdk",
+  "evidence": "Commvault Python SDK source",
+  "reply": "commcell.{commCellName, commCellId}, hostName, csVersionInfo, currentSPVersion, releaseName, csTimeZone.TimeZoneName"
+ },
+ "GET /Client": {
+  "source": "https://github.com/Commvault/cvpysdk",
+  "evidence": "Commvault Python SDK source",
+  "reply": "clientProperties[].client.clientEntity.{clientId, clientName, hostName, displayName}"
+ },
+ "GET /Client/{clientID}": {
+  "source": "https://github.com/Commvault/cvpysdk",
+  "evidence": "Commvault Python SDK source",
+  "reply": "clientProperties[0].{client.osInfo, client.versionInfo, clientProps.networkReadiness.status}"
+ },
+ "GET /ClientGroup": {
+  "source": "https://github.com/Commvault/cvpysdk",
+  "evidence": "Commvault Python SDK source",
+  "reply": "groups[].{Id, name}"
+ },
+ "GET /ClientGroup/{clientGroupId}": {
+  "source": "https://github.com/Commvault/cvpysdk",
+  "evidence": "Commvault Python SDK source",
+  "reply": "clientGroupDetail.associatedClients[].clientName"
+ },
+ "GET /Agent": {
+  "source": "https://github.com/Commvault/cvpysdk",
+  "evidence": "Commvault Python SDK source",
+  "reply": "agentProperties[].idaEntity.{applicationId, appName}; query clientId"
+ },
+ "GET /V2/MediaAgents": {
+  "source": "https://github.com/Commvault/cvpysdk",
+  "evidence": "Commvault Python SDK source",
+  "reply": "mediaAgentList[].{mediaAgent.{mediaAgentId, mediaAgentName}, status, osInfo.OsDisplayInfo.OSName}"
+ },
+ "GET /Library": {
+  "source": "https://github.com/Commvault/cvpysdk",
+  "evidence": "Commvault Python SDK source",
+  "reply": "response[].entityInfo.{id, name}"
+ },
+ "GET /StoragePool": {
+  "source": "https://github.com/Commvault/cvpysdk",
+  "evidence": "Commvault Python SDK source",
+  "reply": "storagePoolList[].{storagePoolEntity.{storagePoolId, storagePoolName}, storageType}; Accept application/json"
+ },
+ "GET /StoragePool/{storagePoolId}": {
+  "source": "https://github.com/Commvault/cvpysdk",
+  "evidence": "Commvault Python SDK source",
+  "reply": "storagePoolDetails.{libraryList[].library.libraryId, mediaAgents[].mediaAgent.mediaAgentId, dedupDBDetailsList[].storeId}"
+ },
+ "GET /StoragePolicy": {
+  "source": "https://github.com/Commvault/cvpysdk",
+  "evidence": "Commvault Python SDK source",
+  "reply": "policies[].{storagePolicyId, storagePolicyName}; query getAll=TRUE"
+ },
+ "GET /V2/Plan": {
+  "source": "https://github.com/Commvault/cvpysdk",
+  "evidence": "Commvault Python SDK source",
+  "reply": "plans[].plan.{planId, planName}"
+ },
+ "GET /Job/{jobId}/AdvancedDetails": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_job_details.html",
+  "evidence": "API page read",
+  "not_built": "the meaning of the infoType values is not stated"
+ },
+ "GET /Client/{clientID}/Hierarchy": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_client_hierarchy.html",
+  "evidence": "API page read",
+  "not_built": "the same entities are already read from the subclient list"
+ },
+ "GET /Client/{clientId}/AdditionalSettings": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_client_additional_settings.html",
+  "evidence": "API page read",
+  "not_built": "the reply carries registry values including password fields"
+ },
+ "GET /instance/{instanceId}": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_instance_properties.html",
+  "evidence": "API page read",
+  "not_built": "the same fields come with the instance list"
+ },
+ "GET /StoragePolicyListAssociatedToMediaAgent": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_storage_policy_list_for_mediaagent.html",
+  "evidence": "API page read",
+  "not_built": "copies already name their MediaAgent"
+ },
+ "GET /V2/StoragePolicy": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_storage_policy.html",
+  "evidence": "API page read",
+  "not_built": "the SDK's policy list is used instead"
+ },
+ "GET /Backupset/{backupsetId}": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_backup_set_properties.html",
+  "evidence": "API page read",
+  "not_built": "the same fields come with the backup set list"
+ },
+ "GET /SubclientPolicies/{subClientPolicyId}": {
+  "source": "https://docs.commvault.com/11.40/software/rest_api_get_subclient_policy_properties.html",
+  "evidence": "API page read",
+  "not_built": "not yet mapped"
+ },
+ "GET /Plan": {
+  "source": "https://docs.commvault.com/11.40/software/view_plans_rest_api_get.html",
+  "evidence": "API page read",
+  "not_built": "/V2/Plan returns the same list and is used instead"
+ }
+}

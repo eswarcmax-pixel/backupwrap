@@ -7,7 +7,7 @@ from pathlib import Path
 
 from backupwrap import veeam
 from backupwrap.commvault import Commvault
-from backupwrap.commvault_infra import LISTS
+from backupwrap.commvault_infra import TYPES
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("terms", ROOT / "backend" / "app" / "terms.py")
@@ -66,7 +66,7 @@ class Registry(unittest.TestCase):
 
     def test_component_types_and_vendor_fields_are_registered(self):
         collected = (ROOT / "backupwrap" / "veeam_infra.py").read_text(encoding="utf-8")
-        types = set(re.findall(r'\("[\w -]+", "(\w+)", \w+\)', collected)) | {kind for _, kind, *_ in LISTS} | {"commserve", "ida"}
+        types = set(re.findall(r'\("[\w -]+", "(\w+)", \w+\)', collected)) | set(TYPES)
         self.assertEqual(types, set(REGISTRY["components"]))
         for key in list(REGISTRY["components"].values()) + ["client", "cv_agent", "backup_set", "subclient"]:
             self.assertIn(key, REGISTRY["entities"])

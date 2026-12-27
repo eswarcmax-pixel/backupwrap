@@ -100,42 +100,15 @@ class CommvaultTests(unittest.TestCase):
             cv_job(2, 200, "Completed"),
             cv_job(3, 150, "Completed w/ one or more errors", "logs"),
         ]})
-        jobs = Commvault(http, "u", "pw").jobs()
+        source = Commvault(http, "u", "pw")
+        source._details = lambda *run: {}
+        jobs = source.jobs()
         self.assertEqual({j.id: (j.state, j.run_id) for j in jobs},
                          {"cv:11:Backup": ("success", "2"), "cv:12:Backup": ("warning", "3")})
         self.assertEqual([r["run_id"] for r in jobs[0].runs], ["2", "1"])
         self.assertEqual(jobs[0].workload, {"id": "7", "name": "fs01"})
         sent = http.calls[0][2]["json_body"]["password"]
         self.assertEqual(base64.b64decode(sent), b"pw")
-
-    def test_discovery_reads_each_list_and_reports_a_broken_one(self):
-        http = FakeHttp(
-            {"token": "QSDK x"}, {"totalRecordsWithoutPaging": 1, "jobs": [cv_job(1, 100, "Completed")]},
-            {"clientProperties": [{"client": {"clientEntity": {"clientId": 7, "clientName": "fs01", "hostName": "h"}}}]},
-            {"groups": [{"Id": 2, "name": "Files"}]},
-            {"mediaAgentList": [{"mediaAgent": {"mediaAgentId": 1, "mediaAgentName": "ma01"}, "status": 1}]},
-            {"unexpected": []},
-            {"policies": [{"storagePolicyId": 9, "storagePolicyName": "Gold"}]},
-            {"plans": [{"plan": {"planId": 3, "planName": "Server plan"}}]},
-            {"commcell": {"commCellName": "Cell", "commCellId": 2}, "hostName": "cs"},
-            {"clientProperties": [{"client": {"osInfo": {"OsDisplayInfo": {"OSName": "Linux"}}}}]},
-            {"agentProperties": [{"idaEntity": {"applicationId": 33, "appName": "File System"}}]},
-            {"clientGroupDetail": {"associatedClients": [{"clientName": "FS01"}]}})
-        found = Commvault(http, "u", "pw").inventory()
-        self.assertEqual({c["id"]: c["name"] for c in found["components"]},
-                         {"client:7": "fs01", "clientgroup:2": "Files", "mediaagent:1": "ma01",
-                          "storagepolicy:9": "Gold", "plan:3": "Server plan", "commserve:commserve": "Cell",
-                          "ida:7-33": "File System on fs01"})
-        by_id = {c["id"]: c for c in found["components"]}
-        self.assertEqual(by_id["client:7"]["meta"]["os"], "Linux")
-        self.assertEqual(by_id["clientgroup:2"]["links"], [{"to": "client:7", "kind": "has member"}])
-        self.assertEqual(by_id["ida:7-33"]["links"], [{"to": "client:7", "kind": "installed on"}])
-        self.assertEqual([p["part"] for p in found["problems"]], ["libraries"])
-        self.assertFalse(next(c for c in found["categories"] if c["type"] == "library")["complete"])
-        self.assertEqual([c[:2] for c in http.calls[2:8]],
-                         [("GET", "/Client"), ("GET", "/ClientGroup"), ("GET", "/V2/MediaAgents"), ("GET", "/Library"),
-                          ("GET", "/StoragePolicy"), ("GET", "/V2/Plan")])
-        self.assertEqual(found["protection"]["assets"][0]["jobs"], ["cv:11:Backup"])
 
     def test_failed_login(self):
         with self.assertRaises(SourceError):

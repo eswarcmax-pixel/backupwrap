@@ -5,10 +5,11 @@ from datetime import datetime, timezone
 from psycopg.types.json import Jsonb
 
 STATUSES = ("online", "offline", "degraded", "maintenance", "unknown")
-TYPES = ("server", "proxy", "repository", "scaleout", "protectiongroup", "client", "mountserver",
-         "wanaccelerator", "replica", "license", "malwareevent",
-         "clientgroup", "mediaagent", "library", "storagepolicy", "plan",
-         "commserve", "ida")
+TYPES = ("server", "proxy", "repository", "scaleout", "protectiongroup", "mountserver", "wanaccelerator",
+         "replica", "license", "malwareevent", "commserve", "client", "clientgroup", "mediaagent", "library",
+         "storagepool", "storagepolicy", "storagecopy", "ddb", "ddbpartition", "plan", "ida", "instance",
+         "backupset", "subclient", "subclientpolicy", "hypervisor", "accessnode", "indexserver",
+         "schedulepolicy", "schedule", "alertrule", "consolealert", "cvevent")
 
 
 def _text(value, size=300):

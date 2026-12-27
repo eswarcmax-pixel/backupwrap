@@ -1,175 +1,434 @@
-"""Read-only discovery of a CommServe: clients, client groups, MediaAgents, libraries, storage policies and plans.
+"""Read-only discovery of a CommServe.
 
-Paths and reply fields are those Commvault's own Python SDK uses (github.com/Commvault/cvpysdk, Apache-2.0).
-None has been tried against a real CommServe, so every reply is checked and a list that does not look as
-expected is reported as unreadable instead of being treated as empty.
+Paths and reply fields come from Commvault's REST API pages (docs.commvault.com/11.40) and its Python SDK
+(github.com/Commvault/cvpysdk); catalog/commvault-contracts.json says which for each operation. Where a page shows
+only XML, the JSON key names are taken to be the same, which is unconfirmed. Nothing has been tried against a real
+CommServe, so every reply is checked: a list that does not look as expected is reported, never taken as empty.
 """
 
+import time
 import urllib.parse
 
 from .common import SourceError
 
-DETAIL_LIMIT = 500  # clients, and groups, read one by one in a single sync
+DETAIL_LIMIT = 200   # objects of one kind that are read one request each in a sync
+EVENT_HOURS = 24
 
-# (category, component type, path, query, where the list is, where the entry is, id field, name field)
-LISTS = (
-    ("clients", "client", "/Client", None, "clientProperties", ("client", "clientEntity"), "clientId", "clientName"),
-    ("client groups", "clientgroup", "/ClientGroup", None, "groups", (), "Id", "name"),
-    ("MediaAgents", "mediaagent", "/V2/MediaAgents", None, "mediaAgentList", ("mediaAgent",),
-     "mediaAgentId", "mediaAgentName"),
-    ("libraries", "library", "/Library", None, "response", ("entityInfo",), "id", "name"),
-    ("storage policies", "storagepolicy", "/StoragePolicy", {"getAll": "TRUE"}, "policies", (),
-     "storagePolicyId", "storagePolicyName"),
-    ("plans", "plan", "/V2/Plan", None, "plans", ("plan",), "planId", "planName"),
-)
+TYPES = ("commserve", "client", "clientgroup", "mediaagent", "library", "storagepool", "storagepolicy",
+         "storagecopy", "ddb", "ddbpartition", "plan", "ida", "instance", "backupset", "subclient", "subclientpolicy",
+         "hypervisor", "accessnode", "indexserver", "schedulepolicy", "schedule", "alertrule", "consolealert", "cvevent")
 
 
-def _component(kind, key, name, raw_status="", meta=None):
-    return {"id": f"{kind}:{key}", "type": kind, "name": str(name or "(unnamed)"), "status": "unknown",
-            "raw_status": raw_status, "meta": {k: v for k, v in (meta or {}).items() if v}, "links": []}
-
-
-def _list(source, kind, path, query, container, inside, id_field, name_field):
-    body = source._call("GET", path, **({"query": query} if query else {}))
-    rows = body.get(container) if isinstance(body, dict) else None
-    if not isinstance(rows, list):
-        raise SourceError(f"unexpected response from {path}: no '{container}' list")
-    found = []
-    for row in rows:
-        entry = row
-        for step in inside:
-            entry = entry.get(step) if isinstance(entry, dict) else None
-        if not isinstance(entry, dict) or entry.get(id_field) is None:
-            raise SourceError(f"unexpected response from {path}: an entry has no '{id_field}'")
-        meta, raw = {}, ""
-        if kind == "client":
-            meta = {"host": entry.get("hostName"), "displayName": entry.get("displayName")}
-        elif kind == "mediaagent":
-            meta = {"os": ((row.get("osInfo") or {}).get("OsDisplayInfo") or {}).get("OSName")}
-            raw = "" if row.get("status") is None else f"Reported status {row['status']}"
-        found.append(_component(kind, entry[id_field], entry.get(name_field), raw, meta))
-    return found
-
-
-def _dig(value, *keys):
+def walk(value, *keys):
+    """Every object found along `keys`. A list at any step is gone through, so one object and many read alike."""
+    values = value if isinstance(value, list) else [value]
     for key in keys:
-        value = value.get(key) if isinstance(value, dict) else (
-            value[key] if isinstance(value, list) and isinstance(key, int) and len(value) > key else None)
+        found = []
+        for item in values:
+            child = item.get(key) if isinstance(item, dict) else None
+            found += child if isinstance(child, list) else [] if child is None else [child]
+        values = found
+    return [v for v in values if isinstance(v, dict)]
+
+
+def first(value, *keys):
+    for key in keys:
+        if isinstance(value, list):
+            value = value[0] if value else None
+        value = value.get(key) if isinstance(value, dict) else None
+    if isinstance(value, list) and value and isinstance(value[0], dict):
+        return value[0]
     return value
 
 
-def _commserve(source):
-    body = source._call("GET", "/CommServ")
-    name = _dig(body, "commcell", "commCellName")
-    if name is None:
-        raise SourceError("unexpected response from /CommServ: no CommCell name")
-    meta = {"host": body.get("hostName"), "commcellId": _dig(body, "commcell", "commCellId"),
-            "version": body.get("csVersionInfo"), "servicePack": body.get("currentSPVersion"),
-            "release": body.get("releaseName"), "timeZone": _dig(body, "csTimeZone", "TimeZoneName")}
-    return _component("commserve", "commserve", name, meta=meta)
+def get(source, path, top, query=None, **more):
+    """A GET whose reply must hold `top`; an entirely empty reply means there is nothing."""
+    body = source._call("GET", path, **({"query": query} if query else {}), **more)
+    if body == {}:
+        return body
+    if not isinstance(body, dict) or top not in body:
+        raise SourceError(f"unexpected response from {path}: no '{top}'")
+    return body
 
 
-def _client_facts(source, key):
-    body = source._call("GET", f"/Client/{urllib.parse.quote(key, safe='')}")
-    found = _dig(body, "clientProperties", 0)
-    if not isinstance(found, dict):
-        raise SourceError("unexpected response from /Client/{clientID}: no client properties")
-    return {"os": _dig(found, "client", "osInfo", "OsDisplayInfo", "OSName"),
-            "release": _dig(found, "client", "versionInfo", "GalaxyRelease", "ReleaseString"),
-            "version": _dig(found, "client", "versionInfo", "version"),
-            "networkReadiness": _dig(found, "clientProps", "networkReadiness", "status")}
+def quote(value):
+    return urllib.parse.quote(str(value), safe="")
 
 
-def _agents(source, client):
-    key = client["id"].split(":", 1)[1]
-    body = source._call("GET", "/Agent", query={"clientId": key})
-    # an empty reply means no agents; any other reply without the list is not understood
-    rows = [] if body == {} else body.get("agentProperties") if isinstance(body, dict) else None
-    if not isinstance(rows, list):
-        raise SourceError("unexpected response from /Agent")
-    for row in rows:
-        ida, name = _dig(row, "idaEntity", "applicationId"), _dig(row, "idaEntity", "appName")
-        if ida is None:
-            raise SourceError("unexpected response from /Agent: an entry has no 'applicationId'")
-        agent = _component("ida", f"{key}-{ida}", f"{name} on {client['name']}", meta={"agentType": name})
-        agent["links"] = [{"to": client["id"], "kind": "installed on"}]
-        yield agent
+def component(kind, key, name, raw_status="", meta=None, links=(), capacity=None):
+    return {"id": f"{kind}:{key}", "type": kind, "name": str(name or "(unnamed)"), "status": "unknown",
+            "raw_status": str(raw_status), "capacity": capacity,
+            "meta": {k: str(v) for k, v in (meta or {}).items() if v not in (None, "", [])},
+            "links": [{"to": to, "kind": why} for to, why in links]}
 
 
-def _members(source, group, by_name):
-    key = urllib.parse.quote(group["id"].split(":", 1)[1], safe="")
-    detail = _dig(source._call("GET", f"/ClientGroup/{key}"), "clientGroupDetail")
-    if not isinstance(detail, dict):
-        raise SourceError("unexpected response from /ClientGroup/{clientGroupId}")
-    names = [c.get("clientName") for c in detail.get("associatedClients") or []]
-    group["meta"]["members"] = str(len(names))
-    group["links"] = [{"to": by_name[n.lower()], "kind": "has member"} for n in names if n and n.lower() in by_name]
+class Discovery:
+    def __init__(self, source):
+        self.source, self.components, self.problems, self.kinds = source, {}, [], {}
 
+    def add(self, item):
+        self.components[item["id"]] = item
+        return item
 
-def _details(source, components, problems, categories):
-    """What needs one request per client or group. A failure stops that pass and is reported."""
-    clients = [c for c in components.values() if c["type"] == "client"]
-    groups = [c for c in components.values() if c["type"] == "clientgroup"]
-    by_name = {c["name"].lower(): c["id"] for c in clients}
+    def of(self, kind):
+        return [c for c in self.components.values() if c["type"] == kind]
 
-    def run(part, work):
+    def part(self, name, kind, work, complete=True):
+        """One category, read on its own so that a failure hides nothing else. `kind` None only adds detail."""
+        record = self.kinds.setdefault(kind, {"category": name, "type": kind, "ok": True, "complete": complete}) if kind else None
         try:
             work()
-            return None
         except SourceError as err:
-            problems.append({"part": part, "error": str(err), "kind": err.kind})
-            return err
+            self.problems.append({"part": name, "error": str(err), "kind": err.kind})
+            if record:
+                record.update(ok=False, complete=False, error=str(err), error_kind=err.kind)
 
-    def client_details():
-        for client in clients[:DETAIL_LIMIT]:
-            facts = _client_facts(source, client["id"].split(":", 1)[1])
-            client["meta"].update({k: str(v) for k, v in facts.items() if v})
+    def each(self, name, kind, parents, work, complete=True):
+        """One request per parent, up to DETAIL_LIMIT."""
+        items = self.of(parents)
 
-    def agents():
-        for client in clients[:DETAIL_LIMIT]:
-            for agent in _agents(source, client):
-                components[agent["id"]] = agent
+        def run():
+            for item in items[:DETAIL_LIMIT]:
+                work(item, item["id"].split(":", 1)[1])
 
-    def members():
-        for group in groups[:DETAIL_LIMIT]:
-            _members(source, group, by_name)
+        self.part(name, kind, run, complete)
+        unread = self.kinds.get(parents, {}).get("ok") is False or len(items) > DETAIL_LIMIT
+        if kind and unread:  # children of parents never asked about must not be marked as gone
+            self.kinds[kind]["complete"] = False
 
-    run("client details", client_details)
-    record = {"category": "installed agents", "type": "ida", "ok": True, "complete": len(clients) <= DETAIL_LIMIT}
-    err = run("installed agents", agents)
-    if err:
-        record.update(ok=False, complete=False, error=str(err), error_kind=err.kind)
-    # without a readable client list, agents of unlisted clients were never asked for
-    if any(c["type"] == "client" and not c["ok"] for c in categories):
-        record["complete"] = False
-    categories.append(record)
-    run("client group members", members)
+    def listing(self, name, kind, path, top, keys, entity, id_field, name_field, query=None, meta=None, **more):
+        def run():
+            for row in walk(get(self.source, path, top, query, **more), top, *keys):
+                found = walk(row, *entity)[:1] if entity else [row]
+                if not found or found[0].get(id_field) is None:
+                    raise SourceError(f"unexpected response from {path}: an entry has no '{id_field}'")
+                entry = found[0]
+                self.add(component(kind, entry[id_field], entry.get(name_field), meta=meta(row, entry) if meta else None))
+
+        self.part(name, kind, run, **({"complete": False} if kind in ("cvevent", "consolealert") else {}))
+
+
+def _commserve(found):
+    body = get(found.source, "/CommServ", "commcell")
+    name = first(body, "commcell", "commCellName")
+    if name is None:
+        raise SourceError("unexpected response from /CommServ: no CommCell name")
+    found.add(component("commserve", "commserve", name, meta={
+        "host": body.get("hostName"), "commcellId": first(body, "commcell", "commCellId"),
+        "version": body.get("csVersionInfo"), "servicePack": body.get("currentSPVersion"),
+        "release": body.get("releaseName"), "timeZone": first(body, "csTimeZone", "TimeZoneName")}))
+
+
+def _streams(found):
+    info = first(get(found.source, "/JobStreamInfo", "jobStreamInfo"), "jobStreamInfo")
+    server = found.components.get("commserve:commserve")
+    if info and server:
+        server["meta"].update({k: str(info[k]) for k in ("activeStreams", "highWatermark") if k in info})
+
+
+def _clients(found):
+    found.listing("clients", "client", "/Client", "clientProperties", (), ("client", "clientEntity"), "clientId",
+                  "clientName", meta=lambda row, e: {"host": e.get("hostName"), "displayName": e.get("displayName")})
+
+    def facts(client, key):
+        body = first(get(found.source, f"/Client/{quote(key)}", "clientProperties"), "clientProperties")
+        if not isinstance(body, dict):
+            raise SourceError("unexpected response from /Client/{clientID}: no client properties")
+        client["meta"].update({k: str(v) for k, v in (
+            ("os", first(body, "client", "osInfo", "OsDisplayInfo", "OSName")),
+            ("release", first(body, "client", "versionInfo", "GalaxyRelease", "ReleaseString")),
+            ("version", first(body, "client", "versionInfo", "version")),
+            ("networkReadiness", first(body, "clientProps", "networkReadiness", "status"))) if v})
+
+    found.each("client details", None, "client", facts)
+
+    def agents(client, key):
+        for row in walk(get(found.source, "/Agent", "agentProperties", {"clientId": key}), "agentProperties", "idaEntity"):
+            found.add(component("ida", f"{key}-{row.get('applicationId')}", f"{row.get('appName')} on {client['name']}",
+                                meta={"agentType": row.get("appName")}, links=[(client["id"], "installed on")]))
+
+    found.each("installed agents", "ida", "client", agents)
+
+    def instances(client, key):
+        for row in walk(get(found.source, "/instance", "instanceProperties", {"clientId": key}),
+                        "instanceProperties", "instance"):
+            found.add(component("instance", row.get("instanceId"), f"{row.get('instanceName')} on {client['name']}",
+                                meta={"agentType": row.get("appName")}, links=[(client["id"], "installed on")]))
+
+    found.each("application instances", "instance", "client", instances)
+
+
+def _groups(found):
+    found.listing("client groups", "clientgroup", "/ClientGroup", "groups", (), (), "Id", "name")
+    by_name = {c["name"].lower(): c["id"] for c in found.of("client")}
+
+    def members(group, key):
+        detail = first(get(found.source, f"/ClientGroup/{quote(key)}", "clientGroupDetail"), "clientGroupDetail")
+        if not isinstance(detail, dict):
+            raise SourceError("unexpected response from /ClientGroup/{clientGroupId}")
+        names = [c.get("clientName") or "" for c in walk(detail, "associatedClients")]
+        group["meta"]["members"] = str(len(names))
+        group["links"] = [{"to": by_name[n.lower()], "kind": "has member"} for n in names if n.lower() in by_name]
+
+    found.each("client group members", None, "clientgroup", members)
+
+
+def _roles(found):
+    found.listing("virtualization clients", "hypervisor", "/Client/VMPseudoClient", "VSPseudoClientsList", (),
+                  ("client",), "clientId", "clientName",
+                  meta=lambda row, e: {"host": e.get("hostName"), "hypervisorType": row.get("VSInstanceType")})
+    found.listing("virtual server access nodes", "accessnode", "/VSAclientlist", "clients", (), (), "clientId",
+                  "clientName", meta=lambda row, e: {"host": e.get("hostName")})
+
+    def index_servers():
+        for row in walk(get(found.source, "/IndexServers", "indexServers"), "indexServers"):
+            for client in walk(row, "clients"):
+                found.add(component("indexserver", client.get("clientId"), client.get("clientName"),
+                                    meta={"os": first(row, "osInfo", "Type")}))
+
+    found.part("index servers", "indexserver", index_servers)
+    for kind in ("accessnode", "indexserver"):
+        for item in found.of(kind):
+            client = f"client:{item['id'].split(':', 1)[1]}"
+            if client in found.components:
+                item["links"] = [{"to": client, "kind": "runs on"}]
+
+
+def _storage(found):
+    found.listing("MediaAgents", "mediaagent", "/V2/MediaAgents", "mediaAgentList", (), ("mediaAgent",),
+                  "mediaAgentId", "mediaAgentName",
+                  meta=lambda row, e: {"os": first(row, "osInfo", "OsDisplayInfo", "OSName"),
+                                       "reportedStatus": row.get("status")})
+    found.listing("libraries", "library", "/Library", "response", (), ("entityInfo",), "id", "name")
+    found.listing("storage pools", "storagepool", "/StoragePool", "storagePoolList", (), ("storagePoolEntity",),
+                  "storagePoolId", "storagePoolName", meta=lambda row, e: {"poolType": row.get("storageType")},
+                  headers={"Accept": "application/json"})
+    found.listing("storage policies", "storagepolicy", "/StoragePolicy", "policies", (), (), "storagePolicyId",
+                  "storagePolicyName", query={"getAll": "TRUE"})
+    stores = []
+
+    def pool(item, key):
+        detail = first(get(found.source, f"/StoragePool/{quote(key)}", "storagePoolDetails"), "storagePoolDetails") or {}
+        for library in walk(detail, "libraryList", "library"):
+            item["links"].append({"to": f"library:{library.get('libraryId')}", "kind": "stored in"})
+        for agent in walk(detail, "mediaAgents", "mediaAgent"):
+            item["links"].append({"to": f"mediaagent:{agent.get('mediaAgentId')}", "kind": "served by"})
+        stores.extend((s.get("storeId"), item["id"]) for s in walk(detail, "dedupDBDetailsList") if s.get("storeId"))
+
+    found.each("storage pool details", None, "storagepool", pool)
+
+    def copies(policy, key):
+        body = get(found.source, f"/V2/StoragePolicy/{quote(key)}", "policies", {"propertyLevel": "10"})
+        for row in walk(body, "policies", "copies"):
+            entity = first(row, "StoragePolicyCopy") or {}
+            if entity.get("copyId") is None:
+                raise SourceError("unexpected response from /V2/StoragePolicy/{id}: a copy has no 'copyId'")
+            links = [(policy["id"], "copy of")]
+            for field, id_field, kind, why in (("library", "libraryId", "library", "stored in"),
+                                               ("mediaAgent", "mediaAgentId", "mediaagent", "written by"),
+                                               ("storagePool", "storagePoolId", "storagepool", "in pool")):
+                if first(row, field, id_field) is not None:
+                    links.append((f"{kind}:{first(row, field, id_field)}", why))
+            found.add(component("storagecopy", f"{key}-{entity['copyId']}",
+                                f"{entity.get('copyName')} ({policy['name']})", links=links, meta={
+                                    "precedence": row.get("copyPrecedence"), "primary": row.get("isDefault"),
+                                    "snapCopy": row.get("isSnapCopy"),
+                                    "retentionDays": first(row, "retentionRules", "retainBackupDataForDays"),
+                                    "retentionCycles": first(row, "retentionRules", "retainBackupDataForCycles")}))
+
+    found.each("storage policy copies", "storagecopy", "storagepolicy", copies)
+
+    def copy_facts(copy, key):
+        policy, number = (quote(p) for p in key.split("-", 1))
+        body = get(found.source, f"/V2/StoragePolicy/{policy}/Copy/{number}", "copy")
+        extra = first(body, "copy", "extendedRetentionRules") or first(body, "copy", "retentionRules") or {}
+        source = first(body, "copy", "sourceCopy", "copyName")
+        copy["meta"].update({k: str(v) for k, v in (
+            ("sourceCopy", source), ("active", first(body, "copy", "active")),
+            ("archiverDays", extra.get("retainArchiverDataForDays") if isinstance(extra, dict) else None)) if v is not None})
+        size = first(get(found.source, f"/V2/StoragePolicy/{policy}/Copy/{number}/Size", "copyInfo"), "copyInfo") or {}
+        copy["meta"].update({k: str(size[v]) for k, v in (("dataSizeGB", "dataSizeInGB"),
+                             ("dataWrittenGB", "dataWrittenInGB"), ("oldestJob", "oldestJobStartTime")) if v in size})
+
+    found.each("storage policy copy details", None, "storagecopy", copy_facts)
+
+    def databases():
+        for store, pool_id in stores[:DETAIL_LIMIT]:
+            info = first(get(found.source, f"/DDBInformation/{quote(store)}", "dedupDBInfo"), "dedupDBInfo") or {}
+            details = first(info, "dedupDBDetails")
+            if not isinstance(details, dict):
+                raise SourceError("unexpected response from /DDBInformation/{ddbStoreId}")
+            ddb = found.add(component("ddb", store, details.get("storeName"), f"Status {details.get('status')}",
+                                      meta={"partitions": details.get("noOfPartitions"),
+                                            "savingPercent": details.get("deDupSavingPercent"),
+                                            "sizeOnMedia": details.get("sizeOnMedia"),
+                                            "applicationSize": details.get("totalAppSize"),
+                                            "jobs": details.get("numberOfJobs"),
+                                            "version": details.get("ddbVersion")},
+                                      links=[(pool_id, "used by")]))
+            for partition in walk(info, "subStoreList"):
+                agent = first(partition, "MediaAgent") or {}
+                total, free = partition.get("totalCapacityMB"), partition.get("freeDiskSpaceMB")
+                capacity = {"total_bytes": int(total * 1048576), "free_bytes": int(free * 1048576)} if isinstance(total, (int, float)) and \
+                    isinstance(free, (int, float)) and total else None
+                found.add(component(
+                    "ddbpartition", f"{store}-{partition.get('subStoreId')}",
+                    f"{details.get('storeName')} partition {partition.get('subStoreId')}",
+                    f"Status {partition.get('status')}", capacity=capacity,
+                    meta={"path": partition.get("Path"), "offlineReason": partition.get("offlineReason")},
+                    links=[(ddb["id"], "partition of")] +
+                          ([(f"mediaagent:{agent['id']}", "hosted on")] if agent.get("id") is not None else [])))
+
+    # stores are only known through pools, so these lists can never show that one is gone
+    found.part("deduplication databases", "ddb", databases, complete=False)
+    found.kinds.setdefault("ddbpartition", {"category": "deduplication partitions", "type": "ddbpartition",
+                                            "ok": found.kinds["ddb"]["ok"], "complete": False})
+
+
+def _protection(found):
+    def backup_sets(client, key):
+        for row in walk(get(found.source, "/Backupset", "backupsetProperties", {"clientId": key}),
+                        "backupsetProperties", "backupSetEntity"):
+            found.add(component("backupset", row.get("backupsetId"),
+                                f"{row.get('backupsetName')} ({row.get('appName')}, {client['name']})",
+                                meta={"agentType": row.get("appName")}, links=[(client["id"], "belongs to")]))
+
+    found.each("backup sets", "backupset", "client", backup_sets)
+
+    def subclients(client, key):
+        for row in walk(get(found.source, "/Subclient", "subClientProperties", {"clientId": key}),
+                        "subClientProperties", "subClientEntity"):
+            parent = f"backupset:{row.get('backupsetId')}"
+            found.add(component("subclient", row.get("subclientId"),
+                                f"{row.get('subclientName')} ({row.get('appName')}, {client['name']})",
+                                meta={"agentType": row.get("appName")},
+                                links=[(client["id"], "protects data of")] +
+                                      ([(parent, "in backup set")] if parent in found.components else [])))
+
+    found.each("subclients", "subclient", "client", subclients)
+
+    def content(subclient, key):
+        body = get(found.source, f"/Subclient/{quote(key)}", "subClientProperties")
+        entry = first(body, "subClientProperties") or {}
+        items = walk(entry, "content")
+        common = first(entry, "commonProperties") or {}
+        policy = first(common, "storageDevice", "dataBackupStoragePolicy", "storagePolicyId")
+        subclient["meta"].update({k: str(v)[:1000] for k, v in (
+            ("content", ", ".join(c["path"] for c in items if c.get("path"))),
+            ("exclusions", ", ".join(c["excludePath"] for c in items if c.get("excludePath"))),
+            ("backupEnabled", common.get("enableBackup")), ("streams", common.get("numberOfBackupStreams"))) if v not in (None, "")})
+        if policy is not None:
+            subclient["links"].append({"to": f"storagepolicy:{policy}", "kind": "backs up to"})
+
+    found.each("subclient content", None, "subclient", content)
+
+    def policies():
+        for row in walk(get(found.source, "/SubclientPolicies", "subClientPolicies"), "subClientPolicies"):
+            entity = first(row, "subclientPolicyEntity") or {}
+            found.add(component("subclientpolicy", entity.get("subclientPolicyId"), entity.get("subclientPolicyName"),
+                                meta={"agentType": row.get("idaType")}))
+
+    found.part("subclient policies", "subclientpolicy", policies)
+    found.listing("plans", "plan", "/V2/Plan", "plans", (), ("plan",), "planId", "planName")
+
+    def associations(plan, key):
+        body = get(found.source, f"/v2/Plan/{quote(key)}/AssociatedEntities", "entities")
+        for row in walk(body, "entities"):
+            target = f"subclient:{row.get('subclientId')}"
+            if target in found.components:
+                plan["links"].append({"to": target, "kind": "protects"})
+
+    found.each("plan associations", None, "plan", associations)
+
+
+def _schedules(found):
+    def tasks(kind, body, links):
+        for row in walk(body, "taskDetail"):
+            task = first(row, "task") or {}
+            if task.get("taskId") is None:
+                raise SourceError("unexpected response: a schedule has no 'taskId'")
+            key = f"{kind}:{task['taskId']}"
+            existing = found.components.get(key)
+            if existing:
+                existing["links"] += [{"to": to, "kind": why} for to, why in links]
+            else:
+                found.add(component(kind, task["taskId"], task.get("taskName") or f"Schedule {task['taskId']}",
+                                    meta={"disabled": first(task, "taskFlags", "disabled")}, links=links))
+
+    found.part("schedule policies", "schedulepolicy", lambda: tasks(
+        "schedulepolicy", get(found.source, "/SchedulePolicy", "taskDetail"), []))
+    found.each("schedules", "schedule", "client", lambda client, key: tasks(
+        "schedule", get(found.source, "/Schedules", "taskDetail", {"clientId": key}), [(client["id"], "scheduled for")]))
+
+    def patterns(path):
+        def work(item, key):
+            info = first(get(found.source, f"{path}/{quote(key)}", "taskInfo"), "taskInfo") or {}
+            steps = walk(info, "subTasks")
+            text = [first(s, "pattern", "description") or first(s, "subTask", "subTaskName") for s in steps]
+            zone = next((first(s, "pattern", "timeZone", "TimeZoneID") for s in steps), None)
+            item["meta"].update({k: str(v)[:1000] for k, v in (("pattern", "; ".join(t for t in text if t)),
+                                                               ("timeZone", zone)) if v not in (None, "")})
+        return work
+
+    found.each("schedule policy details", None, "schedulepolicy", patterns("/SchedulePolicy"))
+    found.each("schedule details", None, "schedule", patterns("/Schedules"))
+
+
+def _alerts(found):
+    def rules():
+        for row in walk(get(found.source, "/AlertRule", "alertList"), "alertList"):
+            alert = first(row, "alert") or {}
+            found.add(component("alertrule", alert.get("id"), alert.get("name"), meta={
+                "alertType": first(row, "alertType", "name"), "category": first(row, "alertCategory", "name")}))
+
+    found.part("alert definitions", "alertrule", rules)
+
+    def rule(item, key):
+        # the reply also carries notification and file-share settings, which are not kept
+        detail = first(get(found.source, f"/AlertRule/{quote(key)}", "alertDetail"), "alertDetail") or {}
+        item["meta"].update({k: str(v) for k, v in (("severity", detail.get("alertSeverity")),
+                             ("description", first(detail, "alert", "description"))) if v not in (None, "")})
+
+    found.each("alert definition details", None, "alertrule", rule)
+
+    def console():
+        for row in walk(get(found.source, "/Alert", "feedsList", {"pageNo": "1", "pageCount": "1"}), "feedsList"):
+            client = first(row, "client", "clientId")
+            found.add(component("consolealert", row.get("liveFeedId"), row.get("alertName"), f"Severity {row.get('severity')}",
+                                meta={"job": row.get("jobId"), "detected": first(row, "detectedTime", "timeValue")},
+                                links=[(f"client:{client}", "about")] if client else []))
+
+    found.part("console alerts", "consolealert", console, complete=False)
+
+    def events():
+        since = str(int(time.time()) - EVENT_HOURS * 3600)
+        rows = walk(get(found.source, "/Events", "commservEvents", {"fromTime": since}), "commservEvents")
+        for row in rows[-DETAIL_LIMIT:]:
+            client = first(row, "clientEntity", "clientId")
+            found.add(component("cvevent", row.get("id"), f"{row.get('subsystem')}: {row.get('eventCode')}",
+                                f"Severity {row.get('severity')}",
+                                meta={"description": str(row.get("description") or "")[:1000], "job": row.get("jobId")},
+                                links=[(f"client:{client}", "about")] if client else []))
+
+    found.part("events", "cvevent", events, complete=False)
 
 
 def discover(source, seen_clients):
-    """Every list is read on its own, so one that fails does not hide the others.
+    """Everything BackupWrap reads of a CommServe's configuration and infrastructure.
 
     `seen_clients` ({id: name}) are the clients named by recent jobs; they are kept even if /Client cannot be read.
     """
-    components, problems, categories = {}, [], []
-    for category, kind, *where in LISTS:
-        record = {"category": category, "type": kind, "ok": True, "complete": True}
-        try:
-            for component in _list(source, kind, *where):
-                components[component["id"]] = component
-        except SourceError as err:
-            problems.append({"part": category, "error": str(err), "kind": err.kind})
-            record.update(ok=False, complete=False, error=str(err), error_kind=err.kind)
-        categories.append(record)
-    record = {"category": "CommServe", "type": "commserve", "ok": True, "complete": True}
-    try:
-        server = _commserve(source)
-        components[server["id"]] = server
-    except SourceError as err:
-        problems.append({"part": "CommServe", "error": str(err), "kind": err.kind})
-        record.update(ok=False, complete=False, error=str(err), error_kind=err.kind)
-    categories.append(record)
+    found = Discovery(source)
+    found.part("CommServe", "commserve", lambda: _commserve(found))
+    found.part("job streams", None, lambda: _streams(found))
+    _clients(found)
     for key, name in seen_clients.items():
-        components.setdefault(f"client:{key}", _component("client", key, name, "Seen in recent jobs"))
-    _details(source, components, problems, categories)
-    return {"components": list(components.values()), "problems": problems, "categories": categories}
+        found.components.setdefault(f"client:{key}", component("client", key, name, "Seen in recent jobs"))
+    _groups(found)
+    _roles(found)
+    _storage(found)
+    _protection(found)
+    _schedules(found)
+    _alerts(found)
+    return {"components": list(found.components.values()), "problems": found.problems,
+            "categories": list(found.kinds.values())}

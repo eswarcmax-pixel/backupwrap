@@ -149,7 +149,8 @@ check("read-only shows operations as needing configuration",
       detail["capabilities"]["start"]["status"] == "configuration")
 jobs = owner.call("/api/dashboard")[1]["jobs"]
 check("read-only offers no job operations", jobs and not any(j["actions"] for j in jobs))
-kinds = {"commserve", "ida", "client", "clientgroup", "mediaagent", "library", "storagepolicy", "plan"}
+kinds = {"commserve", "ida", "client", "clientgroup", "mediaagent", "library", "storagepool", "storagepolicy",
+         "storagecopy", "ddb", "ddbpartition", "plan", "backupset", "subclient", "instance", "schedule", "alertrule", "cvevent"}
 listed_cv = wait(lambda: kinds <= {c["type"] for c in owner.call("/api/infrastructure")[1]["components"]
                                    if c["source"] == "commvault"})
 check("Commvault CommServe, agents, clients, groups, MediaAgents, libraries, policies and plans are listed", listed_cv)

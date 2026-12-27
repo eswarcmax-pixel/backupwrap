@@ -406,20 +406,109 @@ def start_run(subclient):
     return add_run(subclient, "Running", time.time(), time.time() + RUN_SECONDS)["id"]
 
 
-# Reply shapes as Commvault's Python SDK reads them.
-COMMVAULT_LISTS = {
-    "/Client": lambda: {"clientProperties": [
-        {"client": {"clientEntity": {"clientId": key, "clientName": name, "hostName": f"{name}.sim.local",
-                                     "displayName": name}}}
-        for key, name in sorted((int(sub) - 90, v[0]) for sub, v in SUBCLIENTS.items())]},
-    "/ClientGroup": lambda: {"groups": [{"Id": 1, "name": "File servers"}, {"Id": 2, "name": "Databases"}]},
-    "/V2/MediaAgents": lambda: {"mediaAgentList": [
-        {"mediaAgent": {"mediaAgentId": 1, "mediaAgentName": "ma01"}, "status": 1,
-         "osInfo": {"OsDisplayInfo": {"OSName": "Windows Server 2022"}}}]},
-    "/Library": lambda: {"response": [{"entityInfo": {"id": 4, "name": "Disk library 1"}}]},
-    "/StoragePolicy": lambda: {"policies": [{"storagePolicyId": 9, "storagePolicyName": "Gold"}]},
-    "/V2/Plan": lambda: {"plans": [{"plan": {"planId": 3, "planName": "Server plan"}}]},
-}
+CV_CLIENTS = {int(sub) - 90: (name, app) for sub, (name, app, _) in SUBCLIENTS.items()}
+CV_SUBCLIENTS = {int(sub): (int(sub) - 90, name, app) for sub, (name, app, _) in SUBCLIENTS.items()}
+
+
+def commvault_read(method, path, query):
+    """Made-up answers to BackupWrap's reads, shaped as Commvault's API pages and SDK show them."""
+    if method == "POST" and path == "/JobDetails":
+        return {"job": {"jobDetail": {
+            "generalInfo": {"storagePolicy": {"storagePolicyName": "Gold", "storagePolicyId": 9},
+                            "mediaAgent": {"mediaAgentName": "ma01"}},
+            "detailInfo": {"failures": 2, "numOfStreams": 4, "numOfObjects": 1200},
+            "progressInfo": {"reasonForJobDelay": "Sample delay reason"}}}}
+    if method != "GET":
+        return None
+    client = int(query.get("clientId") or 0)
+    name, app = CV_CLIENTS.get(client, ("", ""))
+    mine = [(sub, v) for sub, v in CV_SUBCLIENTS.items() if v[0] == client]
+    parts = path.strip("/").split("/")
+    task = {"task": {"taskId": 21, "taskName": "Nightly"}, "taskFlags": {"disabled": False}}
+    detail = {"taskInfo": {"subTasks": [{"subTask": {"subTaskName": "Incremental"}, "pattern": {
+        "description": "Every day at 9:00 PM", "timeZone": {"TimeZoneID": 1}}}]}}
+    fixed = {
+        "/CommServ": {"csVersionInfo": "11 SP40 (simulator)", "hostName": "cs01.sim.local", "currentSPVersion": 40,
+                      "releaseName": "2024E", "commcell": {"commCellName": "SimCell", "commCellId": 2},
+                      "csTimeZone": {"TimeZoneName": "UTC"}},
+        "/JobStreamInfo": {"jobStreamInfo": {"highWatermark": 12, "activeStreams": 3}},
+        "/Client": {"clientProperties": [{"client": {"clientEntity": {
+            "clientId": key, "clientName": n, "hostName": f"{n}.sim.local", "displayName": n}}}
+            for key, (n, _) in sorted(CV_CLIENTS.items())]},
+        "/ClientGroup": {"groups": [{"Id": 1, "name": "File servers"}, {"Id": 2, "name": "Databases"}]},
+        "/Client/VMPseudoClient": {"VSPseudoClientsList": [
+            {"VSInstanceType": 101, "client": {"clientId": 40, "clientName": "vcenter01", "hostName": "vc.sim.local"}}]},
+        "/VSAclientlist": {"clients": [{"clientId": 12, "clientName": "fs01", "hostName": "fs01.sim.local"}]},
+        "/IndexServers": {"indexServers": [{"cloudId": 1, "clients": [{"clientId": 13, "clientName": "exch01"}]}]},
+        "/V2/MediaAgents": {"mediaAgentList": [{"mediaAgent": {"mediaAgentId": 1, "mediaAgentName": "ma01"}, "status": 1,
+                                                "osInfo": {"OsDisplayInfo": {"OSName": "Windows Server 2022"}}}]},
+        "/Library": {"response": [{"entityInfo": {"id": 4, "name": "Disk library 1"}}]},
+        "/StoragePool": {"storagePoolList": [{"storagePoolEntity": {"storagePoolId": 5, "storagePoolName": "Pool 1"}}]},
+        "/StoragePolicy": {"policies": [{"storagePolicyId": 9, "storagePolicyName": "Gold"}]},
+        "/SubclientPolicies": {"subClientPolicies": [{"idaType": "File System", "subclientPolicyEntity": {
+            "subclientPolicyId": 6, "subclientPolicyName": "Default file policy"}}]},
+        "/V2/Plan": {"plans": [{"plan": {"planId": 3, "planName": "Server plan"}}]},
+        "/SchedulePolicy": {"taskDetail": [task]},
+        "/AlertRule": {"alertList": [{"alert": {"id": 8, "name": "Job failures"}, "alertType": {"name": "Job"}}]},
+        "/Alert": {"feedsList": [{"liveFeedId": 91, "alertName": "Job failures", "severity": 6,
+                                  "client": {"clientId": 11}, "detectedTime": {"timeValue": "today"}}]},
+        "/Events": {"commservEvents": [{"id": 501, "severity": 3, "eventCode": "19:857", "subsystem": "Sample",
+                                        "description": "Sample event", "clientEntity": {"clientId": 11}}]},
+    }
+    if path in fixed:
+        return fixed[path]
+    if path == "/Agent":
+        return {"agentProperties": [{"idaEntity": {"applicationId": 33, "appName": app}}]} if name else {}
+    if path == "/instance":
+        return {"instanceProperties": [{"instance": {"instanceId": client * 10, "instanceName": "default",
+                                                     "appName": app}}]} if name else {}
+    if path == "/Backupset":
+        return {"backupsetProperties": [{"backupSetEntity": {"backupsetId": client * 100, "appName": app,
+                                                             "backupsetName": "defaultBackupSet"}}]} if name else {}
+    if path == "/Subclient":
+        return {"subClientProperties": [{"subClientEntity": {
+            "subclientId": sub, "subclientName": v[1], "appName": v[2], "backupsetId": client * 100}}
+            for sub, v in mine]} if mine else {}
+    if path == "/Schedules":
+        return {"taskDetail": [task]} if name else {}
+    if len(parts) == 2 and parts[0] in ("SchedulePolicy", "Schedules"):
+        return detail
+    if len(parts) == 2 and parts[0] == "Subclient":
+        return {"subClientProperties": [{
+            "commonProperties": {"enableBackup": True, "numberOfBackupStreams": 2,
+                                 "storageDevice": {"dataBackupStoragePolicy": {"storagePolicyId": 9}}},
+            "content": [{"path": "/data"}, {"excludePath": "/data/tmp"}]}]}
+    if len(parts) == 2 and parts[0] == "AlertRule":
+        return {"alertDetail": {"alertSeverity": 3, "alert": {"description": "Sample alert definition"}}}
+    if len(parts) == 2 and parts[0] == "Client":
+        return {"clientProperties": [{"client": {
+            "osInfo": {"OsDisplayInfo": {"OSName": "Windows Server 2022"}},
+            "versionInfo": {"version": "11.40", "GalaxyRelease": {"ReleaseString": "11.40"}}},
+            "clientProps": {"networkReadiness": {"status": "Ready"}}}]}
+    if len(parts) == 2 and parts[0] == "ClientGroup":
+        names = ["fs01"] if parts[1] == "1" else ["ora-db01", "exch01"]
+        return {"clientGroupDetail": {"associatedClients": [{"clientName": n} for n in names]}}
+    if len(parts) == 2 and parts[0] == "StoragePool":
+        return {"storagePoolDetails": {"libraryList": [{"library": {"libraryId": 4}}],
+                                       "mediaAgents": [{"mediaAgent": {"mediaAgentId": 1}}],
+                                       "dedupDBDetailsList": [{"storeId": 77}]}}
+    if len(parts) == 2 and parts[0] == "DDBInformation":
+        return {"dedupDBInfo": {
+            "dedupDBDetails": {"storeName": "DDB 77", "status": 0, "noOfPartitions": 1, "deDupSavingPercent": 81},
+            "subStoreList": [{"subStoreId": 1, "Path": "E:\\DDB", "status": 0, "totalCapacityMB": 512000,
+                              "freeDiskSpaceMB": 300000, "MediaAgent": {"id": 1, "name": "ma01"}}]}}
+    if parts[:2] == ["V2", "StoragePolicy"] and len(parts) == 3:
+        return {"policies": [{"copies": [{
+            "isDefault": 1, "copyPrecedence": 1, "StoragePolicyCopy": {"copyId": 14, "copyName": "Primary"},
+            "library": {"libraryId": 4}, "mediaAgent": {"mediaAgentId": 1}, "storagePool": {"storagePoolId": 5},
+            "retentionRules": {"retainBackupDataForDays": 30, "retainBackupDataForCycles": 2}}]}]}
+    if parts[:2] == ["V2", "StoragePolicy"] and len(parts) == 5:
+        return {"copy": {"active": 1, "retentionRules": {"retainArchiverDataForDays": 365}}}
+    if parts[:2] == ["V2", "StoragePolicy"] and len(parts) == 6:
+        return {"copyInfo": {"dataSizeInGB": 820, "dataWrittenInGB": 140}}
+    if parts[:2] == ["v2", "Plan"]:
+        return {"entities": [{"subclientId": 102}]}
+    return None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -563,26 +652,9 @@ class Handler(BaseHTTPRequestHandler):
         if (tokens.get(self.headers.get("Authtoken", "").removeprefix("QSDK "), 0) < time.time()
                 and not (bearer and bearer == access_pair[0])):
             return self.reply(401)
-        if method == "GET" and path.startswith("/Client/"):
-            return self.reply(200, {"clientProperties": [{"client": {
-                "osInfo": {"OsDisplayInfo": {"OSName": "Windows Server 2022"}},
-                "versionInfo": {"version": "11.40", "GalaxyRelease": {"ReleaseString": "11.40"}}},
-                "clientProps": {"networkReadiness": {"status": "Ready"}}}]})
-        if (method, path) == ("GET", "/Agent"):
-            owner = dict(urllib.parse.parse_qsl(url.query)).get("clientId", "")
-            return self.reply(200, {"agentProperties": [
-                {"idaEntity": {"applicationId": 33, "appName": app}}
-                for sub, (_, app, _) in SUBCLIENTS.items() if str(int(sub) - 90) == owner]})
-        if method == "GET" and path.startswith("/ClientGroup/"):
-            names = ["fs01"] if path.endswith("/1") else ["ora-db01", "exch01"]
-            return self.reply(200, {"clientGroupDetail": {"associatedClients": [{"clientName": n} for n in names]}})
-        if method == "GET" and path in COMMVAULT_LISTS:
-            return self.reply(200, COMMVAULT_LISTS[path]())
-        if (method, path) == ("GET", "/CommServ"):
-            return self.reply(200, {"csVersionInfo": "11 SP40 (simulator)", "hostName": "cs01.sim.local",
-                                    "currentSPVersion": 40, "releaseName": "2024E",
-                                    "commcell": {"commCellName": "SimCell", "commCellId": 2},
-                                    "csTimeZone": {"TimeZoneName": "UTC"}})
+        found = commvault_read(method, path, dict(urllib.parse.parse_qsl(url.query)))
+        if found is not None:
+            return self.reply(200, found)
         if (method, path) == ("GET", "/Job"):
             rows = commvault_jobs()
             offset, limit = int(self.headers.get("offset", 0)), int(self.headers.get("limit", 100))

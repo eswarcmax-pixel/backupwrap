@@ -19,10 +19,11 @@ import urllib.parse
 from datetime import datetime, timezone
 
 from .common import Job, SourceError, UNVALIDATED
-from .commvault_infra import discover
+from .commvault_infra import discover, first
 
 PAGE_SIZE = 100
 RUNS_PER_JOB = 20
+DETAILS_PER_SYNC = 50
 TOKEN_SECONDS = 600  # the documented default lifetime is 30 minutes
 
 
@@ -82,6 +83,26 @@ class Commvault:
         self.password = password
         self.lookback_hours = lookback_hours
         self.token, self.expires = None, 0
+        self.job_details = {}  # (job id, status) -> facts, so a finished job is asked about once
+
+    def _details(self, run_id, status):
+        """POST /JobDetails only reads. A job it cannot be read for simply shows fewer facts."""
+        if (run_id, status) not in self.job_details:
+            if not run_id.isdigit() or len(self.job_details) >= 5000:
+                return {}
+            body = self._call("POST", "/JobDetails", json_body={"jobId": int(run_id), "showAttempt": True})
+            detail = first(body, "job", "jobDetail")
+            if not isinstance(detail, dict):
+                return {}
+            general, figures = first(detail, "generalInfo") or {}, first(detail, "detailInfo") or {}
+            self.job_details[(run_id, status)] = {k: str(v)[:200] for k, v in (
+                ("storage_policy", first(general, "storagePolicy", "storagePolicyName")),
+                ("media_agent", first(general, "mediaAgent", "mediaAgentName")),
+                ("delay_reason", first(detail, "progressInfo", "reasonForJobDelay")),
+                ("failed_items", figures.get("failures")), ("skipped_items", figures.get("skippedItems")),
+                ("streams", figures.get("numOfStreams")), ("objects", figures.get("numOfObjects")),
+                ("throughput", figures.get("throughPut"))) if v not in (None, "")}
+        return self.job_details[(run_id, status)]
 
     def capabilities(self):
         yes = {"status": "available"}
@@ -301,4 +322,13 @@ class Commvault:
                 workload={"id": str(subclient["clientId"]), "name": client or "client"}
                 if subclient.get("clientId") else None,
             ))
+        # only runs that need explaining, newest first, so one sync stays a bounded number of requests
+        wanted = sorted((j for j in jobs if j.state in ("failed", "warning", "running")),
+                        key=lambda j: j.last_run or "", reverse=True)
+        for job in wanted[:DETAILS_PER_SYNC]:
+            try:
+                job.native.update(self._details(job.run_id, job.raw_status))
+            except SourceError as err:
+                if err.status in (401, 403, 404):
+                    break  # this account or release does not give job details
         return jobs

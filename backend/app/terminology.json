@@ -260,6 +260,125 @@
      "context": "Jobs and infrastructure",
      "description": "Size written to storage."
   },
+  "storage_policy_copy": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Storage Policy Copy",
+     "context": "Infrastructure",
+     "description": "A Commvault storage policy copy, as the CommServe reports it."
+  },
+  "deduplication_database": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Deduplication Database",
+     "context": "Infrastructure",
+     "description": "A Commvault deduplication database, as the CommServe reports it."
+  },
+  "ddb_partition": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "DDB Partition",
+     "context": "Infrastructure",
+     "description": "A Commvault ddb partition, as the CommServe reports it."
+  },
+  "cv_instance": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Instance",
+     "context": "Infrastructure",
+     "description": "A Commvault instance, as the CommServe reports it."
+  },
+  "subclient_policy": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Subclient Policy",
+     "context": "Infrastructure",
+     "description": "A Commvault subclient policy, as the CommServe reports it."
+  },
+  "virtualization_client": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Virtualization Client",
+     "context": "Infrastructure",
+     "description": "A Commvault virtualization client, as the CommServe reports it."
+  },
+  "index_server": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Index Server",
+     "context": "Infrastructure",
+     "description": "A Commvault index server, as the CommServe reports it."
+  },
+  "cv_schedule": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Schedule",
+     "context": "Infrastructure",
+     "description": "A Commvault schedule, as the CommServe reports it."
+  },
+  "alert_definition": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Alert Definition",
+     "context": "Infrastructure",
+     "description": "A Commvault alert definition, as the CommServe reports it."
+  },
+  "console_alert": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Console Alert",
+     "context": "Infrastructure",
+     "description": "A Commvault console alert, as the CommServe reports it."
+  },
+  "commserve_event": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Event",
+     "context": "Infrastructure",
+     "description": "A Commvault event, as the CommServe reports it."
+  },
+  "delay_reason": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Delay Reason",
+     "context": "Infrastructure",
+     "description": "As Commvault reports it for the job."
+  },
+  "failed_items": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Failures",
+     "context": "Infrastructure",
+     "description": "As Commvault reports it for the job."
+  },
+  "skipped_items": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Skipped Items",
+     "context": "Infrastructure",
+     "description": "As Commvault reports it for the job."
+  },
+  "streams": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Streams",
+     "context": "Infrastructure",
+     "description": "As Commvault reports it for the job."
+  },
+  "objects": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Objects",
+     "context": "Infrastructure",
+     "description": "As Commvault reports it for the job."
+  },
+  "throughput": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Throughput",
+     "context": "Infrastructure",
+     "description": "As Commvault reports it for the job."
+  },
   "cv_agent": {
    "unified": null,
    "veeam": null,
@@ -769,12 +888,28 @@
   "license": "license",
   "malwareevent": "malware_event",
   "client": "client",
+  "commserve": "backup_server",
   "clientgroup": "client_group",
   "mediaagent": "media_agent",
   "library": "library",
+  "storagepool": "storage_pool",
   "storagepolicy": "storage_policy",
+  "storagecopy": "storage_policy_copy",
+  "ddb": "deduplication_database",
+  "ddbpartition": "ddb_partition",
   "plan": "backup_plan",
-  "commserve": "backup_server",
-  "ida": "cv_agent"
+  "ida": "cv_agent",
+  "instance": "cv_instance",
+  "backupset": "backup_set",
+  "subclient": "subclient",
+  "subclientpolicy": "subclient_policy",
+  "hypervisor": "virtualization_client",
+  "accessnode": "access_node",
+  "indexserver": "index_server",
+  "schedulepolicy": "schedule_policy",
+  "schedule": "cv_schedule",
+  "alertrule": "alert_definition",
+  "consolealert": "console_alert",
+  "cvevent": "commserve_event"
  }
 }

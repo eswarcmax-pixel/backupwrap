@@ -19,14 +19,14 @@ export const HEALTH = {
   maintenance: ["idle", "Maintenance"], unknown: ["unknown", "Unknown"],
 };
 export const Health = ({ status }) => <Pill state={status} />;
-const TYPES_BY_VENDOR = { veeam: ["server", "proxy", "repository", "scaleout", "protectiongroup", "mountserver", "wanaccelerator", "replica", "license", "malwareevent"], commvault: ["commserve", "client", "ida", "clientgroup", "mediaagent", "library", "storagepolicy", "plan"] };
+const TYPES_BY_VENDOR = { veeam: ["server", "proxy", "repository", "scaleout", "protectiongroup", "mountserver", "wanaccelerator", "replica", "license", "malwareevent"], commvault: ["commserve", "client", "clientgroup", "mediaagent", "library", "storagepool", "storagepolicy", "storagecopy", "ddb", "ddbpartition", "plan", "ida", "instance", "backupset", "subclient", "subclientpolicy", "hypervisor", "accessnode", "indexserver", "schedulepolicy", "schedule", "alertrule", "consolealert", "cvevent"] };
 const typeOptions = (vendor) => (vendor ? TYPES_BY_VENDOR[vendor] : Object.values(TYPES_BY_VENDOR).flat()).map((t) => [t, componentName(t, vendor || TYPE_VENDOR[t])]);
 const TYPE_VENDOR = Object.fromEntries(Object.entries(TYPES_BY_VENDOR).flatMap(([vendor, types]) => types.map((t) => [t, vendor])));
 const TYPE_FACTS = {
   platform: "Platform", restorePoints: "Restore points", sizeBytes: "Size in bytes", created: "Created", streams: "Streams",
   trafficPort: "Traffic port", cacheSize: "Cache size", default: "Default", licensedInstances: "Licensed instances",
   usedInstances: "Used instances", expires: "Expires", supportExpires: "Support expires", detected: "Detected",
-  machine: "Machine", detectedBy: "Detected by", os: "Operating system", displayName: "Display name", commcellId: "CommCell ID", version: "Version", servicePack: "Service pack", release: "Release", timeZone: "Time zone", networkReadiness: "Network readiness", agentType: "Agent type", members: "Members", host: "Host",
+  machine: "Machine", detectedBy: "Detected by", os: "Operating system", displayName: "Display name", commcellId: "CommCell ID", version: "Version", servicePack: "Service pack", release: "Release", timeZone: "Time zone", networkReadiness: "Network readiness", agentType: "Agent type", members: "Members", activeStreams: "Active streams", highWatermark: "Stream high watermark", hypervisorType: "Hypervisor type", reportedStatus: "Reported status", poolType: "Pool type", precedence: "Copy precedence", primary: "Primary copy", snapCopy: "Snapshot copy", retentionDays: "Retention (days)", retentionCycles: "Retention (cycles)", sourceCopy: "Source copy", active: "Active", archiverDays: "Archive retention (days)", dataSizeGB: "Data size (GB)", dataWrittenGB: "Data written (GB)", oldestJob: "Oldest job", partitions: "Partitions", savingPercent: "Deduplication saving (%)", sizeOnMedia: "Size on media", applicationSize: "Application size", jobs: "Jobs", path: "Path", offlineReason: "Offline reason", content: "Content", exclusions: "Exclusions", backupEnabled: "Backup enabled", streams: "Streams", disabled: "Disabled", pattern: "Pattern", alertType: "Alert type", category: "Category", severity: "Severity", description: "Description", job: "Job", host: "Host",
 };
 const RANK = ["offline", "degraded", "unknown", "maintenance", "online"];
 const keyOf = (c) => `${c.agent_id}|${c.source}|${c.component_id}`;
@@ -219,7 +219,7 @@ export default function Infrastructure() {
           </Heading>
           {servers.filter((s) => s.stale || !s.ok).map((s) => <Notice key={s.agent_id + s.source} tone={s.ok ? "warning" : "error"}>{PRODUCTS[s.source].label} at {s.agent}: {s.ok ? "data is stale" : s.error}. Last successful read: {ago(s.last_success)}.</Notice>)}
           {problems.map((p, i) => <Notice key={i}>{PRODUCTS[p.source].label} at {p.agent}: {p.part} could not be read, so earlier results are kept. {p.error}</Notice>)}
-          {servers.some((s) => s.source === "commvault") && <Notice>Commvault lists are read as Commvault's Python SDK reads them and have not been tried on a real CommServe. Capacity, status, storage pools and mount paths are not collected.</Notice>}
+          {servers.some((s) => s.source === "commvault") && <Notice>Commvault is read as its API pages and Python SDK describe, and has not been tried on a real CommServe. Health is not judged, and mount paths, data paths and virtual machines are not collected.</Notice>}
           <Figures items={[figure("online", "Online"), figure("offline", "Offline", "bad"), figure("degraded", "Degraded", "warn"), figure("maintenance", "Maintenance"), figure("unknown", "Unknown")]} />
           <div className="grid gap-4 md:grid-cols-2">
             {[["By vendor", groups((c) => PRODUCTS[c.source].label)], ["By site", groups((c) => c.site || "No site")]].map(([title, list]) => (

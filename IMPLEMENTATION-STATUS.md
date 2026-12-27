@@ -38,8 +38,12 @@ Real-server validation is blocked: it needs your authorization and an independen
 
 ## Commvault discovery (read-only)
 
-Clients, client groups, MediaAgents, libraries, storage policies and plans are listed, using the paths and reply fields
-of Commvault's Python SDK (github.com/Commvault/cvpysdk). Five of those paths are not in the documentation library and
-are marked `"via": "cvpysdk"` in the operation list, which raises its total from 202 to 207. Unit and simulator tested;
-**not tried on a real CommServe**. Not collected: storage pools, mount paths, DDBs, capacity, status, subclients,
-schedules.
+39 of 206 listed operations are built (see COMMVAULT-FEATURE-CATALOG.md): job details, events, console alerts and alert
+definitions; clients, groups, agents, instances, virtualization clients, access nodes and index servers; MediaAgents,
+libraries, storage pools, policies, copies and deduplication databases; backup sets, subclients with content, plans and
+what they protect; schedule policies and schedules. Unit and simulator tested; **not tried on a real CommServe**. Where an
+API page shows only an XML sample, the JSON key names are assumed to match.
+
+Not built: job advanced details, client hierarchy and additional settings, mount paths, data paths, virtual machines,
+datacenters, clusters, VM groups, operation windows and a schedule calendar. Health is not judged for any of them. A
+sync asks at most 200 objects of each kind one by one; a larger CommServe shows those lists as incomplete.
