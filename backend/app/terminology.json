@@ -24,7 +24,9 @@
   "recovery_center": "Recovery Center",
   "cyber": "Cyber Resilience",
   "automation": "Automation",
-  "administration": "Licenses & Versions"
+  "administration": "Licenses & Versions",
+  "dr": "Disaster Recovery",
+  "system": "System Health"
  },
  "entities": {
   "backup_server": {

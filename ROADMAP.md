@@ -21,6 +21,8 @@ system); phase 4 is partly done. Before phase 3 an independent security review i
 **Depends on things outside BackupWrap:** a licensed lab or pilot environment for both vendors; a Commvault
 API specification; an SMTP server for emailed reports; an identity provider for single sign-on.
 
+Parts of phases 7 to 11 are built against simulators only; see [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md) for what is missing.
+
 ## Resource discovery: still open
 
 1. Commvault API definitions (blocks MediaAgents, plans, policies, libraries, DDB).

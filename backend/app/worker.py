@@ -58,6 +58,9 @@ def main():
             with db.system():
                 collector.due()
             ALIVE.write_text(str(time.time()))
+            with db.system():
+                db.run("insert into heartbeat (name, at) values ('worker', now()) "
+                       "on conflict (name) do update set at = now()")
         except Exception:
             log.exception("collector failed")
         stop.wait(3)

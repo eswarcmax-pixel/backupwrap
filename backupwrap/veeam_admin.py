@@ -129,7 +129,7 @@ def operate(source, component_id, operation, request=None):
     extents = [e["id"] for e in ((scale or {}).get("performanceTier") or {}).get("performanceExtents") or [] if e.get("id")]
     if not extents:
         raise SourceError("the scale-out repository has no performance extents to act on")
-    mode = "enable" if operation == "maintenance_on" else "disable"
-    started = source._call("POST", f"{BASE}/scaleOutRepositories/{quoted}/{mode}MaintenanceMode",
+    mode = "enableMaintenanceMode" if operation == "maintenance_on" else "disableMaintenanceMode"
+    started = source._call("POST", f"{BASE}/scaleOutRepositories/{quoted}/{mode}",
                            json_body={"repositoryIds": extents})
     return _session(source, started, "maintenance mode change")

@@ -49,7 +49,7 @@ except psycopg.errors.InsufficientPrivilege:
 # every table that belongs to an organization is covered, and the rules are forced even on the owner
 loose = db.all_rows(
     "select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'bw' "
-    "and c.relkind = 'r' and c.relname not in ('users', 'session', 'migration', 'rate_limit') and not (c.relrowsecurity "
+    "and c.relkind = 'r' and c.relname not in ('users', 'session', 'migration', 'rate_limit', 'heartbeat') and not (c.relrowsecurity "
     "and c.relforcerowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname = 'one_org') "
     "and exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname = 'only_org'))")
 check(f"every organization table is covered {[r['relname'] for r in loose]}", not loose)

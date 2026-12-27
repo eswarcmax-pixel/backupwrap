@@ -1,34 +1,15 @@
-# Runs on GitHub once the repository has a remote there. Not yet run anywhere.
-name: ci
+# Never run: the repository has no remote yet.
+name: tests
 on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  checks:
+  suites:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-        with: {fetch-depth: 0}
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
-      - uses: actions/setup-node@v4
-        with: {node-version: "24"}
-      - run: pip install -r backend/requirements.lock pip-audit bandit
-      - run: python -m unittest
-      - run: node --test frontend/tests/technologyResolver.test.mjs
-      - run: python scripts/secret_scan.py
-      - run: python scripts/secret_scan.py --history
-      - run: pip-audit -r backend/requirements.lock
-      - run: bandit -q -r backend/app backupwrap scripts -ll
-      - run: npm ci && npm audit --audit-level=high && npm run build
-        working-directory: frontend
-  integration:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
-      - run: python scripts/init_env.py
-      # the suites connect to the simulators on the compose network
-      - run: echo "BACKUPWRAP_ALLOWED_NETWORKS=172.16.0.0/12" >> .env
+      - run: python3 scripts/init_env.py
+      - run: python3 scripts/secret_scan.py
+      - run: docker compose --profile agent build
       - run: bash scripts/run_tests.sh

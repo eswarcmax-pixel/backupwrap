@@ -64,6 +64,15 @@ ROUTES = _table([[
     ("PUT", "/automation/rules/{rule_id}", ("settings.manage", ORG)),
     ("DELETE", "/automation/rules/{rule_id}", ("settings.manage", ORG)), ("POST", "/automation/stop", ("settings.manage", ORG)),
     ("GET", "/administration", ("infrastructure.view", PART)),
+    ("GET", "/dr/plans", ("dr.view", ORG)), ("POST", "/dr/plans", ("dr.manage", ORG)),
+    ("PUT", "/dr/plans/{plan_id}", ("dr.manage", ORG)), ("DELETE", "/dr/plans/{plan_id}", ("dr.manage", ORG)),
+    ("POST", "/dr/plans/{plan_id}/dry-run", ("dr.manage", ORG)), ("POST", "/dr/plans/{plan_id}/drills", ("dr.manage", ORG)),
+    ("GET", "/system", ("settings.manage", ORG)),
+    # the versioned API: the same permissions as the screens
+    ("GET", "/v1/jobs", ("jobs.view", PART)), ("GET", "/v1/workloads", ("workloads.view", PART)),
+    ("GET", "/v1/incidents", ("incidents.view", PART)), ("GET", "/v1/infrastructure", ("infrastructure.view", PART)),
+    ("POST", "/v1/jobs/actions", ("jobs.view", PART)), ("GET", "/v1/operations/{operation_id}", ("jobs.view", PART)),
+    ("GET", "/v1/openapi.json", ("dashboard.view", PART)),
     ("GET", "/onboarding", ("jobs.view", PART)),
     # authorized again for the server concerned inside
     ("POST", "/onboarding/requests", ("jobs.create", PART)), ("DELETE", "/onboarding/requests/{request_id}", ("jobs.create", PART)),

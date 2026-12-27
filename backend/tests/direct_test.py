@@ -297,6 +297,52 @@ if settings["operations"]:
             print("SKIPPED no job in a state a rule could act on")
         owner.call("/api/automation/stop", {})
         check("all rules can be turned off at once", not any(r["enabled"] for r in owner.call("/api/automation")[1]["rules"]))
+        replica = pick("replica")
+        plan = {"name": "e2e plan", "rpo_hours": 48, "rto_hours": 4, "steps": [
+            {"type": "failover", "title": "Fail over", "agent_id": replica["agent_id"],
+             "component_id": replica["component_id"]}, {"type": "manual", "title": "Tell the team"}]}
+        check("a plan cannot name a replica that is not there", owner.call("/api/dr/plans", {
+            **plan, "steps": [{"type": "failover", "title": "x", "component_id": "replica:none"}]})[0] == 400)
+        made = owner.call("/api/dr/plans", plan)[1]["id"]
+        found = owner.call(f"/api/dr/plans/{made}/dry-run", {})[1]
+        check("a dry run checks each step and never calls a manual one ready",
+              len(found["findings"]) == 2 and found["findings"][1]["state"] == "unknown" and found["result"] != "ready")
+        check("a new version replaces only the one that was read",
+              owner.call(f"/api/dr/plans/{made}", {**plan, "version": 1}, "PUT")[0] == 200
+              and owner.call(f"/api/dr/plans/{made}", {**plan, "version": 1}, "PUT")[0] == 409)
+        owner.call(f"/api/dr/plans/{made}/drills", {"result": "passed", "minutes": 30, "note": "tabletop"})
+        shown = owner.call("/api/dr/plans")[1]["plans"][0]
+        check("an exercise is recorded against the version run",
+              shown["exercised"]["current"] and shown["exercised"]["within_rto"] and len(shown["versions"]) == 2)
+        health = wait(lambda: (lambda h: h if h["checks"][1]["state"] == "ok" else None)(
+            owner.call("/api/system")[1]), 90)
+        check("system health reports the worker and each source", health and health["servers"])
+        check("another organization sees neither", stranger.call("/api/dr/plans")[1].get("plans") in ([], None)
+              and not stranger.call("/api/system")[1].get("servers"))
+
+        account = owner.call("/api/iam/service-accounts", {"name": "e2e api", "days": 1})[1]
+        owner.call("/api/iam/assignments", {"principal_type": "service", "principal_id": account["id"],
+                                            "role": "auditor", "scope_type": "org"})
+        from urllib.request import Request, urlopen
+        from urllib.error import HTTPError
+
+        def api(path, token, body=None):
+            request = Request(f"{BASE}{path}", json.dumps(body).encode() if body else None,
+                              {"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+            try:
+                with urlopen(request) as reply:
+                    return reply.status, json.load(reply)
+            except HTTPError as err:
+                return err.code, {}
+
+        status, page = api("/api/v1/jobs?limit=2", account["token"])
+        check("the public API lists jobs a page at a time", status == 200 and len(page["data"]) == 2 and page["total"] > 2)
+        check("and describes itself", "/api/v1/jobs" in api("/api/v1/openapi.json", account["token"])[1]["paths"])
+        check("a read-only token cannot start anything", api("/api/v1/jobs/actions", account["token"], {
+            **{k: page["data"][0][k] for k in ("agent_id", "source", "job_id")}, "action": "start"})[0] == 403)
+        check("and a wrong token is refused", api("/api/v1/jobs", "bwsa_nope")[0] == 401)
+        owner.call(f"/api/iam/service-accounts/{account['id']}", method="DELETE")
+        check("a revoked token stops working", api("/api/v1/jobs", account["token"])[0] == 401)
         owner.call("/api/onboarding/templates", {"name": "nightly", "settings": job})
         kept = offered()["templates"][0]
         check("a template keeps no server, repository or workload",

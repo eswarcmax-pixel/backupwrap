@@ -19,9 +19,13 @@ a time (stop excepted). Everything is audited.
 | Clone | Veeam | `POST /api/v1/jobs/{id}/clone` | changes configuration | `jobs.clone` | operations **and** "allow configuration changes" | **refused** |
 | Create backup job | Veeam | `POST /api/v1/jobs`, then `GET /api/v1/jobs/{id}` to compare | changes configuration | `jobs.create` | operations **and** "allow configuration changes" | **refused** |
 | Edit job (description, retention, daily time and days, retries, run automatically, workloads) | Veeam | `GET` then `PUT /api/v1/jobs/{id}`, then read back | changes configuration | `jobs.edit`; a second person for anything that removes protection | operations **and** "allow configuration changes" | **refused** |
+| Proxy enable, disable | Veeam | `…/proxies/{id}/enable`, `disable` | disable affects backups; second person | `infrastructure.operate` | operations **and** "allow infrastructure operations" | **refused** |
+| Repository and server rescan, scale-out maintenance | Veeam | `…/rescan`, `…MaintenanceMode` | maintenance on: second person | `infrastructure.operate` | same | **refused** |
+| Instant Recovery (new copy, no network), stop publishing | Veeam | `…/instantRecovery/vSphere/vm` | publish: second person | `recovery.execute` | operations **and** "allow Instant Recovery" | **refused** |
+| Failover now, undo failover | Veeam | `…/failover/…/vSphere/snapshot` | changes production; second person | `dr.failover` | operations **and** "allow failover" | **refused** |
 
 "Refused": the connector neither offers nor sends it unless the server is one of BackupWrap's simulators.
 
-Not implemented: delete, change priority, export of configuration, synthetic full, and any
-restore or deletion of backup data. Verified job schemas for edit and create exist in the Veeam specification;
-none is available for Commvault.
+Not implemented: delete, change priority, export of configuration, synthetic full, file and application restores,
+restore to original location, failback, and any deletion of backup data. Verified job schemas for edit and create
+exist in the Veeam specification; none is available for Commvault.

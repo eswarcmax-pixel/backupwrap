@@ -15,15 +15,23 @@ Updated 27 December 2026. **Nothing has been validated against a real Veeam or C
 | Connection diagnostics, certificate expiry, server pages | yes | simulators | |
 | 50 environments | partly | screens with 5,000 synthetic jobs; 50 connections to simulators | paged job list, incremental collection |
 
-## Resource discovery phase
+## Phases 4 to 12
 
-| Item | Documented | Built | Simulator | Real server |
-|---|---|---|---|---|
-| Five further Veeam resource types | yes | yes | yes | **blocked** |
-| Relationship source and time | n/a | yes | yes | **blocked** |
-| Per-category collection results | n/a | yes | yes | **blocked** |
-| Explorer, search, workload category filter | n/a | yes | yes | **blocked** |
-| Commvault infrastructure beyond clients | **no** | no | no | **blocked** |
-| Comparison with the native consoles | n/a | not started | n/a | **blocked** |
+"Simulator" means it works against BackupWrap's own simulator, which proves nothing about the vendor.
+
+| Phase | Built (simulator) | Not built |
+|---|---|---|
+| 4 Jobs and onboarding | Job Center; Veeam VM job creation and clone; templates | Commvault configuration; other job types |
+| 5 Plans and policies | Veeam job settings, edit with read-back, drift, risk warnings | Commvault plans; impact simulation |
+| 6 Infrastructure | Proxy, rescan and maintenance operations | tape; component installation or upgrade; Commvault operations |
+| 7 Recovery | Instant Recovery as a new copy; Recovery Center; recorded verification | file, database, application restores; SureBackup |
+| 8 Replication and DR | snapshot replica failover and undo; DR plans with versions, dry run and recorded exercises | running a plan, failback, planned failover |
+| 9 Cyber resilience | malware events, investigation notes, marked points, immutability, 3-2-1-1-0 | threat scanning, cleanroom, incident integration, evidence export |
+| 10 Automation | retry/start rules with dry run and limits; public API v1 | workflow designer, ITSM and chat integrations, delegation, webhooks |
+| 11 Administration | licenses and API versions as reported | SSO (OIDC/SAML), access reviews, certificate lifecycle for vendors, maintenance, diagnostics |
+| 12 Production readiness | CI workflow file (never run), earlier load measurements; System Health page | penetration test, image and dependency scans, UI audit, command palette additions, UAT |
+
+**BackupWrap is not production ready.** Open gates: no real-server validation, no independent security review, no
+deployment on a real Linux or Windows server, CI never run.
 
 Real-server validation is blocked: it needs your authorization and an independent security review first.
