@@ -13,7 +13,7 @@ from . import db, security_log, vault
 from .config import APP_URL, STATIC_DIR, SECURE_COOKIES
 from .iam.routes import PUBLIC_PREFIXES
 from .routers import agents, auth, automation, cyber, connections, coverage, iam, infra, jobs, onboarding, org, plans, protection, reporting
-from .routers import dr, public, sso, system
+from .routers import dr, files, public, sso, system
 
 HEADERS = {
     "X-Frame-Options": "DENY",
@@ -84,7 +84,7 @@ def health():
     return {"ok": True}
 
 
-for module in (auth, org, agents, jobs, infra, protection, reporting, connections, coverage, iam, onboarding, plans, cyber, automation, dr, system, public, sso):
+for module in (auth, org, agents, jobs, infra, protection, reporting, connections, coverage, iam, onboarding, plans, cyber, automation, dr, system, public, sso, files):
     app.include_router(module.router)
 
 static = Path(STATIC_DIR).resolve()

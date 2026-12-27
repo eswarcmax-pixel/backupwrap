@@ -73,6 +73,9 @@ ROUTES = _table([[
     ("GET", "/v1/incidents", ("incidents.view", PART)), ("GET", "/v1/infrastructure", ("infrastructure.view", PART)),
     ("POST", "/v1/jobs/actions", ("jobs.view", PART)), ("GET", "/v1/operations/{operation_id}", ("jobs.view", PART)),
     ("GET", "/v1/openapi.json", ("dashboard.view", PART)),
+    ("POST", "/files", ("recovery.execute", PART)), ("POST", "/files/{session_id}/browse", ("recovery.execute", PART)),
+    ("POST", "/files/{session_id}/restore", ("recovery.execute", PART)),
+    ("DELETE", "/files/{session_id}", ("recovery.execute", PART)),
     ("GET", "/onboarding", ("jobs.view", PART)),
     # authorized again for the server concerned inside
     ("POST", "/onboarding/requests", ("jobs.create", PART)), ("DELETE", "/onboarding/requests/{request_id}", ("jobs.create", PART)),

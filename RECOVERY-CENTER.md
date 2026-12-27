@@ -22,6 +22,20 @@ unrecorded recovery counts as **not tested**.
 
 ## Not built
 
-File, volume, disk, database and application restores; restore to original location; restore to another platform;
+Volume and disk restores; database and application-item restores (the API has no operation that starts one); restore to original location; restore to another platform;
 CDP replicas; SureBackup, virtual labs and application groups (no endpoints in the
 specification); tape.
+
+## File restore
+
+On a restore point's page, for Windows machines on a **direct** Veeam connection with "allow Instant Recovery"
+(`recovery.execute`). Simulators only until validated.
+
+1. Opening mounts the point (`POST /api/v1/restore/flr`), with a reason; it unmounts itself after 30 idle minutes.
+2. Folders are listed through `/api/v1/backupBrowser/flr/{sessionId}/browse`. Every folder opened is audited.
+3. Restore puts chosen items back in place with `restoreType: Keep`, never overwriting, after a second person
+   approves, and reports success only when the task ends in Success. A point with a malware mark cannot be restored from.
+
+Only the person who opened a session can use it. Nothing is downloaded through BackupWrap. How item paths are formed
+(`location`) is **our reading of the specification**, to be checked on a real server. Not built: Linux, restore to
+another machine, overwrite, download, search and compare.

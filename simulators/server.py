@@ -246,6 +246,36 @@ REPLICA_STATE = {"rep-dr-web01": "Ready"}
 REPLICA_AFTER = {"failoverNow": "Failover", "plannedFailover": "Failover", "undoFailover": "Ready",
                  "permanentFailover": "PermanentFailover", "failbackToProduction": "ReadyToSwitch",
                  "switchToProduction": "Failback", "commitFailback": "Ready", "undoFailback": "Failover"}
+FILES = {"": [("C:", "Drive", 0)], "C:": [("C:\\Data", "Folder", 0), ("C:\\Windows", "Folder", 0)],
+         "C:\\Data": [("C:\\Data\\ledger.xlsx", "File", 48213), ("C:\\Data\\notes.txt", "File", 912)]}
+FLR = set()
+
+
+def veeam_files(method, path, raw):
+    """Guest file restore: mount, browse, restore, unmount."""
+    parts = path.strip("/").split("/")
+    if method == "POST" and path == "/api/v1/restore/flr":
+        key = f"flr-{len(FLR) + 1}"
+        FLR.add(key)
+        return 201, {"sessionId": key, "type": "Windows", "restorePointId": json.loads(raw)["restorePointId"]}
+    if method == "GET" and parts[:3] == ["api", "v1", "tasks"] and len(parts) == 4:
+        return 200, {"id": parts[3], "state": "Stopped", "result": "Success"}
+    session = parts[-2] if len(parts) > 3 else ""
+    if method != "POST" or session not in FLR:
+        return None
+    if parts[-1] == "unmount":
+        FLR.discard(session)
+        return 201, operation_session()
+    if parts[-1] == "browse":
+        folder = json.loads(raw)["path"]
+        items = [{"location": full, "name": full.rsplit("\\", 1)[-1], "type": kind, "size": size,
+                  "modifiedDate": iso(hours_ago(30))} for full, kind, size in FILES.get(folder, [])]
+        return 200, {"path": folder, "items": items, "pagination": {"total": len(items)}}
+    if parts[-1] == "restore":
+        return 201, {"id": "task-1", "state": "Working", "result": "None"}
+    return None
+
+
 VEEAM_RECOVERY = "/api/v1/restore/instantRecovery/vSphere/vm"
 
 
@@ -445,7 +475,7 @@ class Handler(BaseHTTPRequestHandler):
         skip, limit = int(query.get("skip", 0)), int(query.get("limit", 200))
         items = veeam_infrastructure(url.path, query) if method == "GET" else None
         parts = url.path.strip("/").split("/")  # api v1 jobs <id> <action>
-        found = veeam_recovery(method, url.path, raw)
+        found = veeam_recovery(method, url.path, raw) or veeam_files(method, url.path, raw)
         if found:
             return self.reply(*found)
         if method == "POST" and parts[:3] == ["api", "v1", "backupInfrastructure"]:

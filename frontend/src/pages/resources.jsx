@@ -17,6 +17,7 @@ function Page({ back, to, children }) {
 }
 
 import { RecoveryActions } from "./recovery_center";
+import { FileRestore } from "./files";
 export function ComponentPage() {
   const { agent_id, source, component_id } = useParams();
   const navigate = useNavigate();
@@ -106,6 +107,7 @@ export function RestorePointPage() {
           <header><h1 className="text-lg font-semibold">{term("restore_point", asset.source)} of {asset.name}</h1><p className="muted text-xs">{when(point.created)}</p></header>
           <section className="panel space-y-5 p-5">
             <RecoveryActions asset={asset} point={point} />
+            <FileRestore asset={asset} point={point} />
             <Section title="Restore point">
               <Facts items={[["Workload", <Link className="link" to={workloadPath(asset_id)}>{asset.name}</Link>], ["Created", when(point.created)], ["Type", point.type || "Not reported"],
                 ["Backup", point.backup_name], ["Job", job ? <Link className="link" to={jobPath({ ...asset, job_id: job.job_id })}>{job.name}</Link> : "Not reported"],

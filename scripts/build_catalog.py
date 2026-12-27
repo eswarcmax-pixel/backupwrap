@@ -40,6 +40,9 @@ IMPLEMENTED = {
         "POST /api/v1/failback/switchToProduction/vSphere/snapshot",
         "POST /api/v1/failback/commitFailback/vSphere/snapshot",
         "POST /api/v1/failback/undoFailback/vSphere/snapshot",
+        "POST /api/v1/restore/flr", "POST /api/v1/restore/flr/{sessionId}/unmount",
+        "POST /api/v1/backupBrowser/flr/{sessionId}/browse", "POST /api/v1/backupBrowser/flr/{sessionId}/restore",
+        "GET /api/v1/tasks/{id}",
         "GET /api/v1/malwareDetection/events", "GET /api/v1/license",
     ],
     "commvault": [

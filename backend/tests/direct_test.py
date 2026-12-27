@@ -343,6 +343,27 @@ if settings["operations"]:
         check("and a wrong token is refused", api("/api/v1/jobs", "bwsa_nope")[0] == 401)
         owner.call(f"/api/iam/service-accounts/{account['id']}", method="DELETE")
         check("a revoked token stops working", api("/api/v1/jobs", account["token"])[0] == 401)
+        owner.call(f"/api/connections/{veeam}", {**unchanged, "access_mode": "operations", "allow_recovery": True}, "PUT")
+        held = next((p for p in points() if p["source"] == "veeam" and owner.call(
+            f"/api/protection/assets/{p['asset_id']}")[1]["asset"]["agent_id"] == server["data_agent_id"]), None)
+        check("there is a restore point on the direct connection", held)
+        if held:
+            want = {"agent_id": server["data_agent_id"], "point_id": held["point_id"], "reason": "e2e file check"}
+            check("opening files needs a reason", owner.call("/api/files", {**want, "reason": ""})[0] == 422)
+            status, opened = owner.call("/api/files", want)
+            check("a restore point is mounted for browsing", status == 200 and opened["id"])
+            if status == 200:
+                at = f"/api/files/{opened['id']}"
+                listing = owner.call(f"{at}/browse", {"path": "C:\\Data"})[1]
+                check("its folders can be read", [i["name"] for i in listing.get("items", [])] == ["ledger.xlsx", "notes.txt"])
+                check("putting files back needs a second person",
+                      owner.call(f"{at}/restore", {"paths": ["C:\\Data\\notes.txt"]})[0] == 409)
+                check("another organization cannot use the session",
+                      stranger.call(f"{at}/browse", {"path": ""})[0] == 404)
+                check("closing unmounts it", owner.call(at, method="DELETE")[0] == 200
+                      and owner.call(f"{at}/browse", {"path": ""})[0] == 404)
+                log_ = [e["action"] for e in owner.call("/api/audit")[1]["events"]]
+                check("opening and reading files is audited", "files.open" in log_ and "files.browse" in log_)
         owner.call("/api/onboarding/templates", {"name": "nightly", "settings": job})
         kept = offered()["templates"][0]
         check("a template keeps no server, repository or workload",

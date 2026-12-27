@@ -24,7 +24,7 @@ Updated 27 December 2026. **Nothing has been validated against a real Veeam or C
 | 4 Jobs and onboarding | Job Center; Veeam VM job creation and clone; templates | Commvault configuration; other job types |
 | 5 Plans and policies | Veeam job settings, edit with read-back, drift, risk warnings | Commvault plans; impact simulation |
 | 6 Infrastructure | Proxy, rescan and maintenance operations | tape; component installation or upgrade; Commvault operations |
-| 7 Recovery | Instant Recovery as a new copy; Recovery Center; recorded verification | file, database, application restores; SureBackup |
+| 7 Recovery | Instant Recovery as a new copy; Windows file restore; Recovery Center; recorded verification | database and application restores (no API to start them); Linux file restore; SureBackup |
 | 8 Replication and DR | snapshot replica failover, planned and permanent, failback; DR plans with versions, dry run and recorded exercises | running a plan; CDP replicas |
 | 9 Cyber resilience | malware events, investigation notes, marked points, immutability, 3-2-1-1-0 | threat scanning, cleanroom, incident integration, evidence export |
 | 10 Automation | retry/start rules with dry run and limits; public API v1 | workflow designer, ITSM and chat integrations, delegation, webhooks |
