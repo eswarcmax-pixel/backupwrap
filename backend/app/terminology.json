@@ -232,6 +232,34 @@
    "context": "Infrastructure",
    "description": "Reads and writes storage and holds deduplication databases. Not the same as a Veeam backup proxy."
   },
+  "backup_level": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Backup Level",
+     "context": "Jobs and infrastructure",
+     "description": "Full, incremental, differential or synthetic full, as Commvault reports it."
+  },
+  "job_phase": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Phase",
+     "context": "Jobs and infrastructure",
+     "description": "The phase of a running job."
+  },
+  "application_size": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Application Size",
+     "context": "Jobs and infrastructure",
+     "description": "Size of the data protected by the job."
+  },
+  "media_size": {
+     "unified": null,
+     "veeam": null,
+     "commvault": "Size on Media",
+     "context": "Jobs and infrastructure",
+     "description": "Size written to storage."
+  },
   "cv_agent": {
    "unified": null,
    "veeam": null,
@@ -745,6 +773,8 @@
   "mediaagent": "media_agent",
   "library": "library",
   "storagepolicy": "storage_policy",
-  "plan": "backup_plan"
+  "plan": "backup_plan",
+  "commserve": "backup_server",
+  "ida": "cv_agent"
  }
 }

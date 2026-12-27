@@ -395,6 +395,7 @@ def commvault_jobs():
         rows.append({"jobSummary": {
             "jobId": run["id"], "status": run["status"], "jobType": "Backup", "jobStartTime": int(run["start"]),
             "destClientName": client,
+            "backupLevelName": "Incremental", "sizeOfApplication": 5368709120, "sizeOfMediaOnDisk": 734003200,
             "subclient": {"clientName": client, "appName": app, "backupsetName": "defaultBackupSet",
                           "subclientName": name, "subclientId": int(run["subclient"]),
                           "clientId": int(run["subclient"]) - 90}}})
@@ -562,10 +563,26 @@ class Handler(BaseHTTPRequestHandler):
         if (tokens.get(self.headers.get("Authtoken", "").removeprefix("QSDK "), 0) < time.time()
                 and not (bearer and bearer == access_pair[0])):
             return self.reply(401)
+        if method == "GET" and path.startswith("/Client/"):
+            return self.reply(200, {"clientProperties": [{"client": {
+                "osInfo": {"OsDisplayInfo": {"OSName": "Windows Server 2022"}},
+                "versionInfo": {"version": "11.40", "GalaxyRelease": {"ReleaseString": "11.40"}}},
+                "clientProps": {"networkReadiness": {"status": "Ready"}}}]})
+        if (method, path) == ("GET", "/Agent"):
+            owner = dict(urllib.parse.parse_qsl(url.query)).get("clientId", "")
+            return self.reply(200, {"agentProperties": [
+                {"idaEntity": {"applicationId": 33, "appName": app}}
+                for sub, (_, app, _) in SUBCLIENTS.items() if str(int(sub) - 90) == owner]})
+        if method == "GET" and path.startswith("/ClientGroup/"):
+            names = ["fs01"] if path.endswith("/1") else ["ora-db01", "exch01"]
+            return self.reply(200, {"clientGroupDetail": {"associatedClients": [{"clientName": n} for n in names]}})
         if method == "GET" and path in COMMVAULT_LISTS:
             return self.reply(200, COMMVAULT_LISTS[path]())
         if (method, path) == ("GET", "/CommServ"):
-            return self.reply(200, {"csVersionInfo": "11 SP40 (simulator)"})
+            return self.reply(200, {"csVersionInfo": "11 SP40 (simulator)", "hostName": "cs01.sim.local",
+                                    "currentSPVersion": 40, "releaseName": "2024E",
+                                    "commcell": {"commCellName": "SimCell", "commCellId": 2},
+                                    "csTimeZone": {"TimeZoneName": "UTC"}})
         if (method, path) == ("GET", "/Job"):
             rows = commvault_jobs()
             offset, limit = int(self.headers.get("offset", 0)), int(self.headers.get("limit", 100))

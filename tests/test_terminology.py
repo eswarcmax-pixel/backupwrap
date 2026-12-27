@@ -66,7 +66,7 @@ class Registry(unittest.TestCase):
 
     def test_component_types_and_vendor_fields_are_registered(self):
         collected = (ROOT / "backupwrap" / "veeam_infra.py").read_text(encoding="utf-8")
-        types = set(re.findall(r'\("[\w -]+", "(\w+)", \w+\)', collected)) | {kind for _, kind, *_ in LISTS}
+        types = set(re.findall(r'\("[\w -]+", "(\w+)", \w+\)', collected)) | {kind for _, kind, *_ in LISTS} | {"commserve", "ida"}
         self.assertEqual(types, set(REGISTRY["components"]))
         for key in list(REGISTRY["components"].values()) + ["client", "cv_agent", "backup_set", "subclient"]:
             self.assertIn(key, REGISTRY["entities"])

@@ -45,6 +45,15 @@ def _iso(epoch):
     return datetime.fromtimestamp(int(epoch), timezone.utc).isoformat()
 
 
+def _size(value):
+    if not isinstance(value, (int, float)) or value <= 0:
+        return None
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if value < 1024 or unit == "TB":
+            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+
+
 def _errors(body):
     """Every object carrying an errorCode, wherever it sits in the reply."""
     if isinstance(body, dict):
@@ -285,7 +294,10 @@ class Commvault:
                 runs=runs,
                 native={key: str(value) for key, value in (
                     ("client", client), ("cv_agent", subclient.get("appName")),
-                    ("backup_set", subclient.get("backupsetName")), ("subclient", subclient.get("subclientName"))) if value},
+                    ("backup_set", subclient.get("backupsetName")), ("subclient", subclient.get("subclientName")),
+                    ("backup_level", summary.get("backupLevelName")), ("job_phase", summary.get("currentPhaseName")),
+                    ("application_size", _size(summary.get("sizeOfApplication"))),
+                    ("media_size", _size(summary.get("sizeOfMediaOnDisk")))) if value},
                 workload={"id": str(subclient["clientId"]), "name": client or "client"}
                 if subclient.get("clientId") else None,
             ))

@@ -19,14 +19,14 @@ export const HEALTH = {
   maintenance: ["idle", "Maintenance"], unknown: ["unknown", "Unknown"],
 };
 export const Health = ({ status }) => <Pill state={status} />;
-const TYPES_BY_VENDOR = { veeam: ["server", "proxy", "repository", "scaleout", "protectiongroup", "mountserver", "wanaccelerator", "replica", "license", "malwareevent"], commvault: ["client", "clientgroup", "mediaagent", "library", "storagepolicy", "plan"] };
+const TYPES_BY_VENDOR = { veeam: ["server", "proxy", "repository", "scaleout", "protectiongroup", "mountserver", "wanaccelerator", "replica", "license", "malwareevent"], commvault: ["commserve", "client", "ida", "clientgroup", "mediaagent", "library", "storagepolicy", "plan"] };
 const typeOptions = (vendor) => (vendor ? TYPES_BY_VENDOR[vendor] : Object.values(TYPES_BY_VENDOR).flat()).map((t) => [t, componentName(t, vendor || TYPE_VENDOR[t])]);
 const TYPE_VENDOR = Object.fromEntries(Object.entries(TYPES_BY_VENDOR).flatMap(([vendor, types]) => types.map((t) => [t, vendor])));
 const TYPE_FACTS = {
   platform: "Platform", restorePoints: "Restore points", sizeBytes: "Size in bytes", created: "Created", streams: "Streams",
   trafficPort: "Traffic port", cacheSize: "Cache size", default: "Default", licensedInstances: "Licensed instances",
   usedInstances: "Used instances", expires: "Expires", supportExpires: "Support expires", detected: "Detected",
-  machine: "Machine", detectedBy: "Detected by", os: "Operating system", displayName: "Display name",
+  machine: "Machine", detectedBy: "Detected by", os: "Operating system", displayName: "Display name", commcellId: "CommCell ID", version: "Version", servicePack: "Service pack", release: "Release", timeZone: "Time zone", networkReadiness: "Network readiness", agentType: "Agent type", members: "Members", host: "Host",
 };
 const RANK = ["offline", "degraded", "unknown", "maintenance", "online"];
 const keyOf = (c) => `${c.agent_id}|${c.source}|${c.component_id}`;

@@ -7,7 +7,8 @@ from psycopg.types.json import Jsonb
 STATUSES = ("online", "offline", "degraded", "maintenance", "unknown")
 TYPES = ("server", "proxy", "repository", "scaleout", "protectiongroup", "client", "mountserver",
          "wanaccelerator", "replica", "license", "malwareevent",
-         "clientgroup", "mediaagent", "library", "storagepolicy", "plan")
+         "clientgroup", "mediaagent", "library", "storagepolicy", "plan",
+         "commserve", "ida")
 
 
 def _text(value, size=300):
