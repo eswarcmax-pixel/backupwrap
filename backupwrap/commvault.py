@@ -59,7 +59,12 @@ def _errors(body):
 class Commvault:
     name = "commvault"
 
-    def __init__(self, http, username, password, lookback_hours=168, allow_actions=False):
+    api_version = None
+
+    def __init__(self, http, username, password, lookback_hours=168, allow_actions=False, access_token=None,
+                 refresh_token=None, on_renewed=None):
+        # With an access token (sent as a bearer token) no password is used.
+        self.access_token, self.refresh_token, self.on_renewed = access_token, refresh_token, on_renewed
         self.allow_actions = allow_actions
         self.http = http
         self.username = username
@@ -121,7 +126,29 @@ class Commvault:
         self.token, self.expires = body["token"], time.monotonic() + TOKEN_SECONDS
         return self.token
 
+    def _renew(self):
+        """POST /V4/AccessToken/Renew. The request is documented; the reply's field names are not, so they are
+        assumed to match the request's. https://documentation.commvault.com/11.42/software/using_refresh_tokens_to_renew_access_tokens.html
+        """
+        body = self.http.request("POST", "/V4/AccessToken/Renew",
+                                 headers={"Authorization": f"Bearer {self.access_token}"},
+                                 json_body={"accessToken": self.access_token, "refreshToken": self.refresh_token})
+        if not body.get("accessToken") or not body.get("refreshToken"):
+            raise SourceError("the token could not be renewed: unexpected reply. Create a new access token.", kind="auth")
+        self.access_token, self.refresh_token = body["accessToken"], body["refreshToken"]
+        if self.on_renewed:
+            self.on_renewed(self.access_token, self.refresh_token)
+
     def _call(self, method, path, headers=None, **kwargs):
+        if self.access_token:
+            for attempt in (1, 2):
+                try:
+                    return self.http.request(method, path, headers={
+                        "Authorization": f"Bearer {self.access_token}", **(headers or {})}, **kwargs)
+                except SourceError as err:
+                    if err.status != 401 or attempt == 2 or not self.refresh_token:
+                        raise
+                    self._renew()
         for attempt in (1, 2):
             try:
                 return self.http.request(method, path, headers={"Authtoken": self._login(), **(headers or {})}, **kwargs)

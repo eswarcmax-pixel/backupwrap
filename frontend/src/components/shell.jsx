@@ -102,7 +102,8 @@ function SiteSwitcher() {
 
 /** Whether what is on screen can be trusted as current. */
 function Freshness() {
-  const { agents, loaded, error } = useSite();
+  const { agents: all, loaded, error } = useSite();
+  const agents = all.filter((a) => !a.parent_id);
   if (!loaded && !error) return null;
   const bad = agents.filter((a) => a.health !== "online");
   const [state, label] = error ? ["offline", "App unreachable"] : !agents.length ? ["idle", "No agents"]

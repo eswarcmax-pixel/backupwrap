@@ -115,7 +115,9 @@ def _read(source):
 
 def _describe(source, error):
     found = {"ok": error is None, "error": error and str(error), "error_kind": error and error.kind,
-             "api_version": getattr(source, "api_version", None)}
+             "api_version": getattr(source, "api_version", None),
+             # Sample data has no server behind it; our simulators say what they are.
+             "simulator": source.http.simulator if hasattr(source, "http") else True}
     if hasattr(source, "capabilities"):
         found["capabilities"] = source.capabilities()
     return found

@@ -76,7 +76,7 @@ export default function Incidents() {
                 const form = e.currentTarget, data = Object.fromEntries(new FormData(form));
                 run(api("/maintenance", { agent_id: data.agent_id || null, hours: Number(data.hours), reason: data.reason }).then(() => form.reset()), "Maintenance started.");
               }}>
-                <select className="input w-auto" name="agent_id" aria-label="What it covers"><option value="">All sites</option>{agents.data?.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+                <select className="input w-auto" name="agent_id" aria-label="What it covers"><option value="">All sites</option>{agents.data?.agents.filter((a) => !a.parent_id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
                 <input className="input w-28" name="hours" type="number" min="1" max="168" defaultValue="2" aria-label="Hours" required />
                 <input className="input w-64" name="reason" placeholder="Reason" aria-label="Reason" maxLength={200} required />
                 <button className="btn">Start maintenance</button>

@@ -23,7 +23,7 @@ class SourceError(Exception):
 
 
 # The only requests other than GET that a read-only connection may send: signing in.
-SIGN_IN_PATHS = ("/api/oauth2/token", "/Login")
+SIGN_IN_PATHS = ("/api/oauth2/token", "/Login", "/V4/AccessToken/Renew")
 
 
 @dataclass
@@ -62,6 +62,7 @@ class Http:
         self.timeout = timeout
         self.read_only = read_only
         self.verify_tls = verify_tls
+        self.simulator = False  # our simulators say so themselves, in a response header
         context = ssl.create_default_context(cafile=ca_file)
         if not verify_tls:
             context.check_hostname = False
@@ -87,6 +88,7 @@ class Http:
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
             with self.opener.open(req, timeout=self.timeout) as response:
+                self.simulator = response.headers.get("X-BackupWrap-Simulator") == "1"
                 return json.loads(response.read() or b"{}")
         except urllib.error.HTTPError as err:
             # The response body is left out: it can echo request details.

@@ -38,3 +38,5 @@ To close that gap, run `python -m backupwrap probe` against a real server. It re
 names and types, never values.
 
 Permissions for every Commvault operation: not verified.
+
+Sign-in methods and what is unconfirmed: ONBOARDING.md. Protection and recovery-point calls: PROTECTION.md.

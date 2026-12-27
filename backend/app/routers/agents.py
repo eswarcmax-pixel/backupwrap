@@ -12,6 +12,7 @@ from .. import db
 from ..alerts import send_alerts
 from ..audit import audit
 from ..config import APP_URL, HISTORY_DAYS
+from ..connections import CREDENTIAL_STATES, for_agent, log_sync, store_test
 from ..deps import admin, tenant
 from ..incidents import evaluate
 from ..inventory import store as store_inventory
@@ -160,15 +161,59 @@ def store_server(agent, source, status, ok):
     capabilities = {text(k, 40): {kk: text(vv, 300) for kk, vv in v.items()}
                     for k, v in list(capabilities.items())[:40] if isinstance(v, dict)}
     db.run("insert into server (agent_id, org_id, source, ok, error, error_kind, api_version, capabilities, "
-           "last_attempt, last_success) values (%s, %s, %s, %s, %s, %s, %s, %s, now(), case when %s then now() end) "
+           "last_attempt, last_success, simulator) "
+           "values (%s, %s, %s, %s, %s, %s, %s, %s, now(), case when %s then now() end, %s) "
            "on conflict (agent_id, source) do update set ok = excluded.ok, error = excluded.error, "
            "error_kind = excluded.error_kind, last_attempt = now(), "
            "api_version = coalesce(excluded.api_version, server.api_version), "
            "capabilities = case when excluded.capabilities = '{}' then server.capabilities else excluded.capabilities end, "
-           "last_success = coalesce(excluded.last_success, server.last_success)",
+           "last_success = coalesce(excluded.last_success, server.last_success), "
+           # A failed read gets no answer to tell from, so the last known value stays.
+           "simulator = case when excluded.ok then excluded.simulator else server.simulator end",
            agent["id"], agent["org_id"], source, ok, None if ok else text(status.get("error")),
            None if ok else text(status.get("error_kind"), 40) or "error", text(status.get("api_version"), 20) or None,
-           Jsonb(capabilities), ok)
+           Jsonb(capabilities), ok, status.get("simulator") is True)
+
+
+def ingest(target, sources, jobs, inventory):
+    """Store what was read from the servers whose data lives under `target`. Returns new job states."""
+    changes = []
+    for source in SOURCES:
+        status = sources.get(source)
+        if not isinstance(status, dict):
+            continue
+        ok = status.get("ok") is True
+        store_server(target, source, status, ok)
+        if ok:  # otherwise keep the last known jobs; they are shown as stale
+            changes += store_source(target, source, jobs)
+    for source in SOURCES:
+        if isinstance(inventory.get(source), dict):
+            with db.transaction() as conn:
+                conn.execute("select 1 from agent where id = %s for update", (target["id"],))
+                store_inventory(conn, target, source, inventory[source])
+                store_protection(conn, target, source, inventory[source].get("protection"))
+    return changes
+
+
+def ingest_connection(agent, allowed, report):
+    """One app-managed connection's report. Only this agent's connections are accepted."""
+    row = db.one("select * from connection where id = %s and agent_id = %s", text(report.get("id"), 64), agent["id"])
+    if not row:
+        return []
+    credential = report.get("credential") if report.get("credential") in CREDENTIAL_STATES else "missing"
+    simulator = report.get("simulator") is True if "simulator" in report else row["simulator"]
+    db.run("update connection set credential = %s, simulator = %s where id = %s", credential, simulator, row["id"])
+    if isinstance(report.get("test"), list):
+        store_test(row["id"], report["test"])
+    status = report.get("status")
+    if row["paused"] or not isinstance(status, dict):
+        return []
+    ok = status.get("ok") is True
+    log_sync(row["id"], ok, "" if ok else text(status.get("error"), 300))
+    inventory = report.get("inventory") if isinstance(report.get("inventory"), dict) else None
+    target = {"id": row["data_agent_id"], "org_id": agent["org_id"]}
+    jobs = as_list(report.get("jobs"), 5000)
+    return ingest(target, {row["vendor"]: status}, jobs, {row["vendor"]: inventory} if inventory else {})
 
 
 def sync(token, body):
@@ -177,42 +222,43 @@ def sync(token, body):
         return None
     allowed = body.get("actions_allowed") is True
     db.run("update agent set last_seen = now(), actions_allowed = %s where id = %s", allowed, agent["id"])
+    db.run("update agent a set last_seen = now(), actions_allowed = %s and c.access_mode = 'operations' "
+           "from connection c where c.data_agent_id = a.id and a.parent_id = %s", allowed, agent["id"])
+    mine = "agent_id in (select id from agent where id = %s or parent_id = %s)"
     for result in as_list(body.get("results"), 100):
         ok, detail = result.get("ok") is True, text(result.get("detail"))
         with db.transaction() as conn:
-            rows = move(conn, "id = %s and agent_id = %s and status in ('dispatched', 'unknown')",
-                        (text(result.get("id"), 64), agent["id"]), "accepted" if ok else "failed", detail)
+            rows = move(conn, f"id = %s and {mine} and status in ('dispatched', 'unknown')",
+                        (text(result.get("id"), 64), agent["id"], agent["id"]), "accepted" if ok else "failed", detail)
             if rows and ok and result.get("run_id"):
                 conn.execute("update action_request set run_id = %s where id = %s",
                              (text(result["run_id"], 100), rows[0]["id"]))
-    changes, incoming = [], as_list(body.get("jobs"), 5000)
     sources = body.get("sources") if isinstance(body.get("sources"), dict) else {}
-    for source in SOURCES:
-        status = sources.get(source)
-        if not isinstance(status, dict):
-            continue
-        ok = status.get("ok") is True
-        store_server(agent, source, status, ok)
-        if ok:  # otherwise keep the last known jobs; they are shown as stale
-            changes += store_source(agent, source, incoming)
     inventory = body.get("inventory") if isinstance(body.get("inventory"), dict) else {}
-    for source in SOURCES:
-        if isinstance(inventory.get(source), dict):
-            with db.transaction() as conn:
-                conn.execute("select 1 from agent where id = %s for update", (agent["id"],))
-                store_inventory(conn, agent, source, inventory[source])
-                store_protection(conn, agent, source, inventory[source].get("protection"))
-    classify_assets(agent["org_id"])
+    changes = ingest(agent, sources, as_list(body.get("jobs"), 5000), inventory)
+    for report in as_list(body.get("connections"), 100):
+        changes += ingest_connection(agent, allowed, report)
     send_alerts(agent["org_id"], agent["name"], changes)
     expire(agent["org_id"])
+    classify_assets(agent["org_id"])
     evaluate(agent["org_id"])
+    connections = for_agent(agent["id"])
     if not allowed:
-        return {"actions": []}
+        return {"actions": [], "connections": connections}
+    managed = {(r["data_agent_id"], r["vendor"]): r for r in db.all_rows(
+        "select id, data_agent_id, vendor, access_mode, paused, credential from connection where agent_id = %s", agent["id"])}
     # One statement marks and returns them, so each request is handed out only once.
     with db.transaction() as conn:
-        due = move(conn, "agent_id = %s and status = 'queued' and expires_at > now()", (agent["id"],),
+        due = move(conn, f"{mine} and status = 'queued' and expires_at > now()", (agent["id"], agent["id"]),
                    "dispatched", "Sent to the site agent.")
-    return {"actions": [{k: row[k] for k in ("id", "source", "job_id", "action")} for row in due]}
+    actions = []
+    for row in due:
+        connection = managed.get((row["agent_id"], row["source"]))
+        if connection and connection["credential"] != "present":
+            connection = None  # an adopted server still read from the agent's file
+        actions.append({**{k: row[k] for k in ("id", "source", "job_id", "action")},
+                        **({"connection": connection["id"]} if connection else {})})
+    return {"actions": actions, "connections": connections}
 
 
 @router.post("/agent/sync")
@@ -239,7 +285,7 @@ async def agent_sync(request: Request):
 
 @router.get("/agents")
 def agents(t=Depends(tenant)):
-    rows = db.all_rows("select a.id, a.name, a.actions_allowed, a.last_seen, a.site_id, s.name as site from agent a "
+    rows = db.all_rows("select a.id, a.name, a.parent_id, a.actions_allowed, a.last_seen, a.site_id, s.name as site from agent a "
                        "left join site s on s.id = a.site_id where a.org_id = %s order by a.created_at", t["org_id"])
     servers = db.all_rows("select agent_id, source, ok, error, error_kind, api_version, last_success, "
                           "last_success is null or last_success < now() - interval '5 minutes' as stale "
@@ -261,7 +307,7 @@ class Site(BaseModel):
 @router.put("/agents/{agent_id}/site")
 def set_site(agent_id: str, body: Site, t=Depends(admin)):
     """Put an agent in a site, creating the site if it is new. An empty name removes it."""
-    agent = db.one("select name from agent where id = %s and org_id = %s", agent_id, t["org_id"])
+    agent = db.one("select name from agent where id = %s and org_id = %s and parent_id is null", agent_id, t["org_id"])
     if not agent:
         raise HTTPException(404, "Agent not found.")
     name, site_id = body.site.strip(), None
@@ -283,7 +329,7 @@ def pairing_code(t=Depends(admin)):
 
 @router.delete("/agents/{agent_id}")
 def remove_agent(agent_id: str, t=Depends(admin)):
-    row = db.one("delete from agent where id = %s and org_id = %s returning name", agent_id, t["org_id"])
+    row = db.one("delete from agent where id = %s and org_id = %s and parent_id is null returning name", agent_id, t["org_id"])
     if not row:
         raise HTTPException(404, "Agent not found.")
     audit(t["org_id"], t["user"]["email"], "agent.remove", row["name"])

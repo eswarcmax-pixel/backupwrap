@@ -84,7 +84,7 @@ export default function Command() {
       const percent = (a, b) => (b ? `${Math.floor((100 * a) / b)}%` : "—");
 
       const attention = [
-        ...agents.filter((a) => !a.online).map((a) => ({ key: a.id, state: "offline", title: `Agent “${a.name}” is offline`, detail: `Last contact ${ago(a.last_seen)}. Its data cannot be trusted.`, to: "/app/agents" })),
+        ...agents.filter((a) => !a.online && !a.parent_id).map((a) => ({ key: a.id, state: "offline", title: `Agent “${a.name}” is offline`, detail: `Last contact ${ago(a.last_seen)}. Its data cannot be trusted.`, to: "/app/agents" })),
         ...broken.map((b) => ({ key: b.agent + b.source, state: "offline", title: `${PRODUCTS[b.source].label} at ${b.agent} cannot be read`, detail: b.error, to: "/app/servers" })),
         ...fresh.filter((j) => ["failed", "warning", "unknown"].includes(j.state)).map((j) => ({ key: j.agent_id + j.source + j.job_id, state: j.state, title: j.name,
           detail: `${PRODUCTS[j.source].label} · ${j.agent} · last run ${ago(j.last_run)}${j.message ? ` · ${j.message}` : ""}`, to: `/app/jobs?open=${encodeURIComponent(`${j.agent_id}|${j.source}|${j.job_id}`)}` })),
@@ -104,7 +104,7 @@ export default function Command() {
             { label: "Backup success", value: percent(good, finished.length), note: `${good} of ${finished.length} jobs' latest finished run` },
             { label: "Infrastructure online", value: percent(online, known), note: known ? `${online} of ${known} with a known state` : "nothing reported" },
             { label: "Storage used", value: percent(used, total), note: total ? `${bytes(used)} of ${bytes(total)}` : "capacity not reported" },
-            { label: "Agents online", value: `${agents.filter((a) => a.online).length}/${agents.length}` },
+            { label: "Agents online", value: `${agents.filter((a) => a.online && !a.parent_id).length}/${agents.filter((a) => !a.parent_id).length}` },
           ]} />
 
           {measured && (

@@ -78,7 +78,8 @@ export function Agents() {
   const { toast, confirm } = useUi();
   const [pairing, setPairing] = useState();
   return (
-    <View resource={resource}>{({ agents, sites }) => {
+    <View resource={resource}>{({ agents: all, sites }) => {
+      const agents = all.filter((a) => !a.parent_id);  // the rest stand for connections, listed under Connected Servers
       const online = agents.filter((a) => a.online).length;
       return (
         <div className="space-y-5">

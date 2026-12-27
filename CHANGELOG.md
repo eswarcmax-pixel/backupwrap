@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-27 — Server onboarding
+
+- Connected Servers: add, test, edit, pause, reconnect and disconnect Veeam and Commvault servers, several
+  per site. See ONBOARDING.md.
+- Credentials are entered on the site agent and bound to one destination; the app never receives them.
+- Seven preflight checks, health states, synchronization history, simulator marking, audit entries.
+- Veeam refresh tokens; Commvault access-token sign-in and renewal.
+
 ## 2026-12-27 — Protection, recovery points, compliance and reporting
 
 - Protection Center, Recovery Points (read only) and Compliance screens; details in PROTECTION.md.

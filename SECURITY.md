@@ -11,3 +11,9 @@ Before anyone but you uses it:
 - `verify_tls: false` must stay out of production.
 - Review rate limiting and session settings; no security review has been done.
 - Use a Viewer-level vendor account for agents that only monitor.
+
+## Server connections
+
+Vendor credentials are held by the site agent only, bound to one destination. Details: ONBOARDING.md,
+"How secrets are protected". An owner or admin of the app can change a connection's address, but the agent
+will not send a stored credential there.

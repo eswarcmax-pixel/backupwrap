@@ -40,15 +40,18 @@ def conditions(org_id):
                       "agent_id": agent_id, "source": source, "component_id": component_id}
 
     offline = set()
-    for agent in db.all_rows("select id, name from agent where org_id = %s and last_seen is not null "
+    paused = {(r["data_agent_id"], r["vendor"]) for r in db.all_rows(
+        "select data_agent_id, vendor from connection where org_id = %s and paused", org_id)}
+    for agent in db.all_rows("select id, name, parent_id from agent where org_id = %s and last_seen is not null "
                              "and last_seen < now() - interval '3 minutes'", org_id):
         offline.add(agent["id"])
-        add(f"agent:{agent['id']}", "agent_offline", "critical", f"Agent “{agent['name']}” is offline",
-            "Everything it reports is stale until it reconnects.", agent["id"])
+        if not agent["parent_id"]:  # its connections would only repeat the same news
+            add(f"agent:{agent['id']}", "agent_offline", "critical", f"Agent “{agent['name']}” is offline",
+                "Everything it reports is stale until it reconnects.", agent["id"])
     for server in db.all_rows("select s.*, a.name as agent, s.last_success < now() - make_interval(mins => %s) "
                               "as stale from server s join agent a on a.id = s.agent_id where s.org_id = %s",
                               STALE_MINUTES, org_id):
-        if server["agent_id"] in offline:
+        if server["agent_id"] in offline or (server["agent_id"], server["source"]) in paused:
             continue
         key = f"{server['agent_id']}:{server['source']}"
         name = f"{server['source'].title()} at {server['agent']}"

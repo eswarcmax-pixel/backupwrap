@@ -84,6 +84,7 @@ class Veeam:
         self.api_version = api_version
         self.versions = (api_version,) if api_version else VERSIONS
         self.token, self.expires = None, 0
+        self.refresh = None  # users get one (24 hours); registered applications do not
         self.details = {}  # run id -> logs and per-workload results of finished runs
         self.history_error = None
 
@@ -104,6 +105,15 @@ class Veeam:
         """A bearer token, reused until shortly before it expires (15 minutes by default)."""
         if self.token and time.monotonic() < self.expires:
             return self.token
+        if self.refresh:
+            try:
+                body = self.http.request("POST", "/api/oauth2/token", headers={"x-api-version": self.api_version},
+                                         form={"grant_type": "refresh_token", "refresh_token": self.refresh})
+                if body.get("access_token"):
+                    return self._keep(body)
+            except SourceError:
+                pass  # expired or revoked: sign in again
+            self.refresh = None
         for version in self.versions:
             headers = {"x-api-version": version}
             if self.client_id:  # a registered application: no user password involved
@@ -121,9 +131,12 @@ class Veeam:
             if not body.get("access_token"):
                 raise SourceError("login did not return an access token")
             self.api_version = version
-            self.token = body["access_token"]
-            self.expires = time.monotonic() + max(int(body.get("expires_in") or 900) - 60, 0)
-            return self.token
+            return self._keep(body)
+
+    def _keep(self, body):
+        self.token, self.refresh = body["access_token"], body.get("refresh_token")
+        self.expires = time.monotonic() + max(int(body.get("expires_in") or 900) - 60, 0)
+        return self.token
 
     def _call(self, method, path, **kwargs):
         for attempt in (1, 2):

@@ -30,6 +30,7 @@ RUN_SECONDS = int(os.environ.get("RUN_SECONDS", "60"))  # how long a started job
 TOKEN_SECONDS = int(os.environ.get("TOKEN_SECONDS", "900"))
 tokens = {}  # token -> when it stops working
 lock = threading.Lock()
+access_pair = ["sim-access-token", "sim-refresh-token"]
 
 
 def hours_ago(hours):
@@ -270,6 +271,7 @@ class Handler(BaseHTTPRequestHandler):
         data = b"" if status == 204 else json.dumps(body or {}).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        self.send_header("X-BackupWrap-Simulator", "1")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -305,10 +307,16 @@ class Handler(BaseHTTPRequestHandler):
                 expected = "Basic " + base64.b64encode(f"{USERNAME}:{PASSWORD}".encode()).decode()
                 if self.headers.get("Authorization") != expected:
                     return self.reply(401)
+            elif form.get("grant_type") == "refresh_token":
+                if tokens.get("refresh:" + form.get("refresh_token", ""), 0) < time.time():
+                    return self.reply(401)
             elif (form.get("username"), form.get("password")) != (USERNAME, PASSWORD):
                 return self.reply(401)
-            return self.reply(200, {"access_token": self.new_token(), "token_type": "bearer",
-                                    "expires_in": TOKEN_SECONDS})
+            reply = {"access_token": self.new_token(), "token_type": "bearer", "expires_in": TOKEN_SECONDS}
+            if form.get("grant_type") != "client_credentials":
+                reply["refresh_token"] = secrets.token_urlsafe(24)
+                tokens["refresh:" + reply["refresh_token"]] = time.time() + 86400
+            return self.reply(200, reply)
         if tokens.get(self.headers.get("Authorization", "").removeprefix("Bearer "), 0) < time.time():
             return self.reply(401)
         if (method, url.path) == ("GET", "/api/v1/jobs/states"):
@@ -349,14 +357,24 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(404)
 
     def commvault(self, method, url, raw):
-        path = url.path.removeprefix("/webconsole/api")
+        path = url.path.removeprefix("/webconsole/api").removeprefix("/commandcenter/api")
         if (method, path) == ("POST", "/Login"):
             body = json.loads(raw or "{}")
             expected = base64.b64encode(PASSWORD.encode()).decode()
             if (body.get("username"), body.get("password")) != (USERNAME, expected):
                 return self.reply(401)
             return self.reply(200, {"token": "QSDK " + self.new_token()})
-        if tokens.get(self.headers.get("Authtoken", "").removeprefix("QSDK "), 0) < time.time():
+        if (method, path) == ("POST", "/V4/AccessToken/Renew"):
+            body = json.loads(raw or "{}")
+            if (body.get("accessToken"), body.get("refreshToken")) != tuple(access_pair):
+                return self.reply(401)
+            access_pair[:] = [secrets.token_urlsafe(24), secrets.token_urlsafe(24)]
+            tokens[access_pair[0]] = time.time() + TOKEN_SECONDS
+            return self.reply(200, {"accessToken": access_pair[0], "refreshToken": access_pair[1]})
+        # A fixed starting pair stands in for one an administrator would create in Command Center.
+        bearer = self.headers.get("Authorization", "").removeprefix("Bearer ")
+        if (tokens.get(self.headers.get("Authtoken", "").removeprefix("QSDK "), 0) < time.time()
+                and not (bearer and bearer == access_pair[0])):
             return self.reply(401)
         if (method, path) == ("GET", "/Job"):
             rows = commvault_jobs()
