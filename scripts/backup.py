@@ -14,12 +14,13 @@ Only the standard library; everything else runs inside the containers. Plain tex
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import secrets
 import subprocess
 import sys
-import tempfile
+import tarfile
 import time
 import urllib.request
 from datetime import datetime, timezone
@@ -77,6 +78,36 @@ def keygen(out):
           "Move the private key off this server. Without it no backup can be restored.")
 
 
+SEAL = ["openssl", "cms", "-encrypt", "-binary", "-stream", "-aes-256-gcm", "-outform", "DER"]
+CONFIGURATION = ("compose*.yaml", ".env", "deploy/*", "certs/*")
+
+
+def configuration():
+    """The settings needed to rebuild the server, as a tar in memory. The credential key is left out: kept
+    with a backup of the database, it would open every stored vendor credential."""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as archive:
+        for pattern in CONFIGURATION:
+            for path in sorted(ROOT.glob(pattern)):
+                if not path.is_file():
+                    continue
+                data = path.read_bytes()
+                if path.name == ".env":
+                    data = b"".join(line for line in data.splitlines(keepends=True)
+                                    if not line.lstrip().startswith(b"BACKUPWRAP_CREDENTIAL_KEY"))
+                entry = tarfile.TarInfo(path.relative_to(ROOT).as_posix())
+                entry.size, entry.mode = len(data), 0o600
+                archive.addfile(entry, io.BytesIO(data))
+    return out.getvalue()
+
+
+def take_configuration(stamp):
+    target = FOLDER / f"config-{stamp}.tar.gz.cms"
+    sealed = in_app_image(RECIPIENT.parent, *SEAL, "-recip", f"/work/{RECIPIENT.name}", input=configuration())
+    target.write_bytes(sealed)
+    return target
+
+
 def take():
     if not RECIPIENT.exists():
         raise Failed("no recipient certificate; run: python scripts/backup.py keygen --out <folder>")
@@ -103,7 +134,9 @@ def take():
     finally:
         partial.unlink(missing_ok=True)
         subprocess.run(COMPOSE + ["exec", "-T", "db", "rm", "-f", inside], cwd=ROOT, capture_output=True)
-    manifest = {"taken_at": datetime.now(timezone.utc).isoformat(), "file": target.name, "bytes": target.stat().st_size,
+    settings = take_configuration(stamp)
+    manifest = {"configuration": settings.name, "configuration_sha256": hashlib.sha256(settings.read_bytes()).hexdigest(),
+                "taken_at": datetime.now(timezone.utc).isoformat(), "file": target.name, "bytes": target.stat().st_size,
                 "sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "rows_before": before, "rows_after": after}
     target.with_suffix(".json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     prune(target)
@@ -118,6 +151,7 @@ def prune(newest):
         if old != newest and old.stat().st_mtime < limit:
             old.unlink()
             old.with_suffix(".json").unlink(missing_ok=True)
+            (FOLDER / f"config-{old.name.split('-')[1].split('.')[0]}.tar.gz.cms").unlink(missing_ok=True)
             print(f"Removed expired backup {old.name}")
 
 
@@ -128,6 +162,10 @@ def newest():
     manifest = json.loads(found[-1].with_suffix(".json").read_text(encoding="utf-8"))
     if hashlib.sha256(found[-1].read_bytes()).hexdigest() != manifest["sha256"]:
         raise Failed(f"{found[-1].name} does not match its checksum")
+    settings = FOLDER / manifest.get("configuration", "")
+    if manifest.get("configuration") and (not settings.is_file() or
+                                          hashlib.sha256(settings.read_bytes()).hexdigest() != manifest["configuration_sha256"]):
+        raise Failed(f"the configuration backup {settings.name} is missing or damaged")
     return found[-1], manifest
 
 
@@ -204,12 +242,22 @@ def drill(key):
             "    assert all(vault.reveal('totp', r['id'], r['totp_secret']) for r in totp)\n"
             "print(len(creds), len(totp))\ndb.pool.close()",
             BACKUPWRAP_CREDENTIAL_KEY=credential_key()).split()
+        names = []
+        if manifest.get("configuration"):
+            opened = run(["docker", "run", "--rm", "--network", "none", "-v", f"{key.parent}:/key:ro",
+                          "-v", f"{FOLDER.resolve()}:/work:ro", IMAGE, "openssl", "cms", "-decrypt", "-binary",
+                          "-inform", "DER", "-in", f"/work/{manifest['configuration']}", "-inkey", f"/key/{key.name}"])
+            with tarfile.open(fileobj=io.BytesIO(opened), mode="r:gz") as archive:
+                names = archive.getnames()
+                if ".env" in names and b"BACKUPWRAP_CREDENTIAL_KEY" in archive.extractfile(".env").read():
+                    raise Failed("the configuration backup contains the credential key")
         seconds = time.monotonic() - started
     finally:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True)
     age = (datetime.now(timezone.utc) - datetime.fromisoformat(manifest["taken_at"])).total_seconds()
     print(f"Restore drill passed: {path.name}\n  rows: {found}\n  isolation rules: {rules}\n"
           f"  opened {readable[0]} vendor credentials and {readable[1]} second factors\n"
+          f"  configuration files: {len(names)}\n"
           f"  restore and checks took {seconds:.0f} s; the backup was {age:.0f} s old")
 
 

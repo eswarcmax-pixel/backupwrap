@@ -129,6 +129,8 @@ class Collector:
         entry["failures"] = 0 if ok else entry["failures"] + 1
         entry["auth"] = entry["auth"] + 1 if kind == "auth" else 0
         delay = POLL if ok else MAX_BACKOFF if kind == "auth" else min(POLL * 2 ** entry["failures"], MAX_BACKOFF)
+        if kind == "rate_limited":
+            delay = max(delay, 300)
         entry["next"] = time.monotonic() + delay
         entry["busy"] = False
 

@@ -16,6 +16,7 @@ from .veeam_infra import infrastructure
 from .veeam_protection import protection
 
 PAGE_SIZE = 200
+JOB_PAGES = 250  # 50,000 jobs: beyond that the server is assumed to be ignoring `skip`
 SESSION_PAGES = 5  # newest first, so this bounds history without missing recent runs
 RUNS_PER_JOB = 20
 # Newest first. Used when no api_version is configured: a server that does not know a
@@ -213,7 +214,7 @@ class Veeam:
 
     def jobs(self):
         items, skip = [], 0
-        while True:
+        for _ in range(JOB_PAGES):
             body = self._call("GET", "/api/v1/jobs/states", query={"skip": skip, "limit": PAGE_SIZE})
             if not isinstance(body.get("data"), list):
                 raise SourceError("unexpected response from /api/v1/jobs/states")
@@ -221,6 +222,8 @@ class Veeam:
             if len(body["data"]) < PAGE_SIZE:
                 break
             skip += PAGE_SIZE
+        else:
+            raise SourceError("the job list did not end; check the API version")
         sessions = self._sessions()
         jobs, fetched = [], 0
         for item in items:

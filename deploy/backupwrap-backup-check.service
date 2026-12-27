@@ -1,0 +1,12 @@
+# Copy to /etc/systemd/system/. See BACKUP-AND-RECOVERY.md.
+[Unit]
+Description=BackupWrap database check
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/backupwrap
+# BACKUP_DIR, BACKUP_KEEP_DAYS and BACKUP_ALERT_WEBHOOK
+EnvironmentFile=-/etc/backupwrap/backup.env
+ExecStart=/usr/bin/python3 scripts/backup.py check

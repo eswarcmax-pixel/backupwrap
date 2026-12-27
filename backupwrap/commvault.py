@@ -221,6 +221,8 @@ class Commvault:
             offset += PAGE_SIZE
             if not page or offset >= total:
                 return
+            if offset >= PAGE_SIZE * 500:
+                raise SourceError("the job list did not end; check the lookback period")
 
     def jobs(self):
         groups = {}

@@ -36,13 +36,21 @@ python scripts/backup.py check
 backups older than `BACKUP_KEEP_DAYS` (14), never the newest. Set `BACKUP_ALERT_WEBHOOK` to a Teams or Slack
 address to be told when either command fails. Both exit non-zero on failure, so the scheduler sees it too.
 
-**Nothing is scheduled for you.** On Windows, create a Task Scheduler task running `run` daily and `check` a few
-hours later. On Linux:
+`run` also writes `config-<time>.tar.gz.cms`: the compose files, `deploy/`, `certs/` and `.env` **without the
+credential key**, encrypted the same way.
+
+## Schedule it
+
+On the Linux server, the units in `deploy/` run `run` at 01:15 and `check` at 07:15:
 
 ```
-15 1 * * *  cd /opt/backupwrap && python3 scripts/backup.py run
-15 7 * * *  cd /opt/backupwrap && python3 scripts/backup.py check
+sudo cp deploy/backupwrap-backup*.service deploy/backupwrap-backup*.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now backupwrap-backup.timer backupwrap-backup-check.timer
 ```
+
+Put `BACKUP_ALERT_WEBHOOK=...` in `/etc/backupwrap/backup.env` (readable by root only). Until you install the
+timers **nothing is scheduled**. The units have not been run on a Linux server yet.
 
 Copy `backups/` to another machine or storage; the script does not.
 
