@@ -8,14 +8,21 @@ Postgres, and a site agent (`backupwrap/`).
 
 ## Run with Docker Desktop
 
-Needs a `.env` file next to `compose.yaml` with `POSTGRES_PASSWORD` set to
-long random letters and digits.
+First create the secrets in `.env` (database passwords and the encryption key; existing values are kept):
+
+```powershell
+python scripts/init_env.py
+```
+
+Then start it:
 
 ```powershell
 docker compose up -d --build
 ```
 
-Open http://localhost:3100. To create a local account with simulated Veeam and Commvault
+Open http://localhost:3100. The first account registered becomes the platform administrator; after that,
+accounts are by invitation. Direct vendor connections stay off until `BACKUPWRAP_ALLOWED_NETWORKS` in `.env`
+lists the networks your backup servers are on. To create a local account with simulated Veeam and Commvault
 servers (see [PROJECT.md](PROJECT.md)):
 
 ```powershell

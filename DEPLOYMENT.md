@@ -23,11 +23,52 @@ credential again; having it together with a backup exposes them all.
 
 ## This computer (Docker Desktop)
 
-Put `POSTGRES_PASSWORD` and `BACKUPWRAP_CREDENTIAL_KEY` in `.env`, then:
+Create the secrets once (existing values are kept, none is printed), then start the stack:
+
+```powershell
+python scripts/init_env.py
+```
 
 ```powershell
 docker compose --profile agent up -d --build
 ```
+
+### Database accounts
+
+| Account | Used by | Can |
+| --- | --- | --- |
+| `backupwrap` (owner) | the one-shot `setup` service only | create roles and migrate |
+| `bw_migrator` | `setup` | own the tables and change the schema |
+| `bw_app` | web | read and write one organization at a time |
+| `bw_worker` | worker | the same, plus named work across organizations; no password hashes or sessions |
+| `bw_backup` | backups | read everything, change nothing |
+| `bw_report` | optional reporting | read a few tables of one organization; off unless `BW_REPORT_PASSWORD` is set |
+
+Upgrading an earlier install: run `python scripts/init_env.py`, then start the stack. `setup` hands the
+tables to `bw_migrator` itself.
+
+### Who may register, and where the server may connect
+
+| Setting in `.env` | Default | Meaning |
+| --- | --- | --- |
+| `BACKUPWRAP_ALLOWED_NETWORKS` | empty (no direct connections) | networks of the backup servers, CIDR, comma separated |
+| `BACKUPWRAP_ALLOWED_PORTS` | `443,8443,9419` | ports that may be connected to |
+| `BACKUPWRAP_ALLOWED_HOSTS` | empty (any name) | restrict to these names |
+| `BACKUPWRAP_PLATFORM_ADMINS` | empty | email patterns, besides the first account, allowed to add servers |
+| `BACKUPWRAP_OPEN_SIGNUP` | `false` | `true` lets anyone who can reach the app register; test machines only |
+
+A site agent has its own `BACKUPWRAP_ALLOWED_NETWORKS` for servers it is told to manage.
+
+### Changing the encryption key
+
+1. Move the current value to `BACKUPWRAP_CREDENTIAL_KEY_PREVIOUS` and put a new one in
+   `BACKUPWRAP_CREDENTIAL_KEY`.
+2. `docker compose up -d` (the web service seals everything with the new key as it starts; to run it by
+   hand: `docker compose exec web python -m app.rotate_keys`).
+3. When that reports nothing unreadable, remove the previous key.
+
+If the key is lost: vendor credentials must be entered again, people use a backup code and set up their
+second factor again, and webhook addresses must be re-entered.
 
 ## A dedicated Windows Server
 
