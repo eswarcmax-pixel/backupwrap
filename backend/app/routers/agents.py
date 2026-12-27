@@ -26,7 +26,7 @@ from ..security import digest, limit, new_id, secrets, address_of
 router = APIRouter(prefix="/api")
 
 STATES = ("failed", "warning", "unknown", "running", "success", "idle", "disabled")
-ACTIONS = ("start", "stop", "retry", "enable", "disable", "full", "suspend", "resume", "clone")
+ACTIONS = ("start", "stop", "retry", "enable", "disable", "full", "suspend", "resume", "clone")  # "create" is never offered on a job
 SOURCES = ("veeam", "commvault")
 MAX_BODY = 4_000_000
 
@@ -300,6 +300,7 @@ def _sync(agent, body):
         if connection and connection["credential"] != "present":
             connection = None  # an adopted server still read from the agent's file
         actions.append({**{k: row[k] for k in ("id", "source", "job_id", "action")},
+                        **({"payload": row["payload"]} if row["action"] == "create" else {}),
                         **({"connection": connection["id"]} if connection else {})})
     return {"actions": actions, "connections": connections}
 

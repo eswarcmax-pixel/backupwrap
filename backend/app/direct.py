@@ -164,7 +164,7 @@ class Collector:
             try:
                 if not OPERATIONS:
                     raise SourceError("operations are turned off on this server")
-                detail, run_id = manager.act(row["id"], request["job_id"], request["action"])
+                detail, run_id = manager.act(row["id"], request["job_id"], request["action"], request["payload"])
                 ok = True
             except SourceError as err:
                 detail, ok = str(err), False

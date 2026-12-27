@@ -18,7 +18,8 @@
   "coverage": "Feature Coverage",
   "reports": "Reports",
   "history": "Job History",
-  "audit": "Audit Logs"
+  "audit": "Audit Logs",
+  "onboarding": "Backup Onboarding"
  },
  "entities": {
   "backup_server": {
@@ -484,6 +485,19 @@
    "commvault": null,
    "context": "Job operations",
    "permission": "jobs.clone",
+   "risk": "Changes configuration"
+  },
+  "create": {
+   "unified": "Create job",
+   "veeam": {
+    "label": "Create backup job",
+    "effect": "Creates a backup job on the backup server.",
+    "implemented": true,
+    "destructive": false
+   },
+   "commvault": null,
+   "context": "Backup onboarding",
+   "permission": "jobs.create",
    "risk": "Changes configuration"
   }
  },

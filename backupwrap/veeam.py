@@ -12,6 +12,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 from .common import Job, SourceError, UNVALIDATED
+from . import veeam_jobs
 from .veeam_infra import infrastructure
 from .veeam_protection import protection
 
@@ -107,7 +108,7 @@ class Veeam:
             "capacity": yes,
             **{key: yes if getattr(self.http, "simulator", False) else
                {"status": "unverified", "reason": "Documented, but not yet validated on a real server, so it is not offered."}
-               for key in ("full", "clone")},
+               for key in ("full", "clone", "create")},
         }
 
     def _login(self):
@@ -176,6 +177,13 @@ class Veeam:
                 found.append("clone")
         return found
 
+    def create_job(self, request):
+        if not (self.allow_actions and self.allow_configuration):
+            raise SourceError("this connection does not allow configuration changes")
+        if not getattr(self.http, "simulator", False):
+            raise SourceError("creating jobs has not been validated on a real server, so nothing is sent")
+        return veeam_jobs.create(self, request)
+
     def act(self, job, action):
         """Returns (what happened, the session id of the run it started, if any)."""
         if action in UNVALIDATED and not getattr(self.http, "simulator", False):
@@ -232,8 +240,16 @@ class Veeam:
             self.details[run_id] = found
         return found
 
+    def objects(self):
+        return veeam_jobs.objects(self)
+
     def inventory(self):
-        return {**infrastructure(self), "protection": protection(self)}
+        found = {**infrastructure(self), "protection": protection(self)}
+        try:
+            found["objects"] = veeam_jobs.objects(self)
+        except SourceError as err:  # the list kept from the last complete read stays
+            found["problems"].append({"part": "virtual infrastructure", "error": str(err), "kind": err.kind})
+        return found
 
     def jobs(self):
         items, skip = [], 0

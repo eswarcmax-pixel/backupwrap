@@ -298,11 +298,20 @@ class Manager:
             found.append(report)
         return found
 
-    def act(self, key, job_id, action):
+    def act(self, key, job_id, action, payload=None):
         connection = next((c for c in self.connections if c["id"] == key and not c.get("paused")), None)
         source = connection and self.source(connection)[0]
         if not source:
             raise SourceError("this connection is not available")
+        if action == "create":
+            credential = self.credential(key)
+            # a machine owner who limited jobs has not allowed new ones
+            if credential.get("allowed_jobs") is not None or not permitted(credential, job_id, ["create"]):
+                raise SourceError("creating jobs is not allowed by this agent's local settings")
+            if not hasattr(source, "create_job"):
+                raise SourceError("BackupWrap cannot create this vendor's backup configuration")
+            detail, new = source.create_job(payload or {})
+            return f"{detail} (as {identity(credential)})", new
         job = next((j for j in source.jobs() if j.id == job_id), None)
         if not job or action not in job.actions:
             raise SourceError(f"'{action}' is not available for this job right now")

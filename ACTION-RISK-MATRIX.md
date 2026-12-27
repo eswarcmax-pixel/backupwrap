@@ -18,6 +18,8 @@ a time (stop excepted). Everything is audited.
 | Suspend, resume | Commvault | `/Job/{id}/action/pause`, `…/resume` | interrupts work | `jobs.suspend`, `jobs.resume` | operations | **refused** |
 | Clone | Veeam | `POST /api/v1/jobs/{id}/clone` | changes configuration | `jobs.clone` | operations **and** "allow configuration changes" | **refused** |
 
+| Create backup job | Veeam | `POST /api/v1/jobs`, then `GET /api/v1/jobs/{id}` to compare | changes configuration | `jobs.create` | operations **and** "allow configuration changes" | **refused** |
+
 "Refused": the connector neither offers nor sends it unless the server is one of BackupWrap's simulators.
 
 Not implemented: delete, edit, reschedule, change priority, export of configuration, synthetic full, and any

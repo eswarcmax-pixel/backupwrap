@@ -74,7 +74,7 @@ def cycle(cache, state, pending, actions_allowed, inventory=None, manager=None):
             break  # the local switch wins over anything the cloud says
         try:
             if item.get("connection"):
-                (detail, run_id), ok = manager.act(item["connection"], item["job_id"], item["action"]), True
+                (detail, run_id), ok = manager.act(item["connection"], item["job_id"], item["action"], item.get("payload")), True
             else:
                 (detail, run_id), ok = cache.act(item["source"], item["job_id"], item["action"]), True
         except SourceError as err:

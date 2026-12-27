@@ -65,11 +65,12 @@ const TwoFactor = page(auth, "TwoFactor");
 const Onboarding = page(auth, "Onboarding");
 const Accept = page(auth, "Accept");
 
+const BackupOnboarding = page(() => import("./pages/onboarding"));
 const Protection = page(() => import("./pages/protection"));
 const Recovery = page(() => import("./pages/recovery"));
 const Compliance = page(() => import("./pages/compliance"));
 
-const SCREENS = { protection: Protection, recovery: Recovery, compliance: Compliance, jobs: Jobs, live: Live, incidents: Incidents, infrastructure: Infrastructure, storage: Storage, coverage: Coverage, servers: Servers, agents: Agents,
+const SCREENS = { onboarding: BackupOnboarding, protection: Protection, recovery: Recovery, compliance: Compliance, jobs: Jobs, live: Live, incidents: Incidents, infrastructure: Infrastructure, storage: Storage, coverage: Coverage, servers: Servers, agents: Agents,
   reports: Reports, history: History, team: Team, roles: Roles, policies: Policies, approvals: Approvals, services: Services,
   sessions: Sessions, reviews: Reviews, authentication: Authentication, integrations: Integrations, audit: Audit, settings: Settings };
 

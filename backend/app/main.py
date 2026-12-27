@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from . import db, security_log, vault
 from .config import APP_URL, STATIC_DIR, SECURE_COOKIES
 from .iam.routes import PUBLIC_PREFIXES
-from .routers import agents, auth, connections, coverage, iam, infra, jobs, org, protection, reporting
+from .routers import agents, auth, connections, coverage, iam, infra, jobs, onboarding, org, protection, reporting
 
 HEADERS = {
     "X-Frame-Options": "DENY",
@@ -83,7 +83,7 @@ def health():
     return {"ok": True}
 
 
-for module in (auth, org, agents, jobs, infra, protection, reporting, connections, coverage, iam):
+for module in (auth, org, agents, jobs, infra, protection, reporting, connections, coverage, iam, onboarding):
     app.include_router(module.router)
 
 static = Path(STATIC_DIR).resolve()

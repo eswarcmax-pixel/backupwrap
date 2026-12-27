@@ -113,7 +113,7 @@ def network_guard(networks, own=lambda: ()):
 
 # Operations no real server has been validated for. A connector offers and sends them only to our simulators,
 # which say what they are in a response header.
-UNVALIDATED = ("full", "suspend", "resume", "clone")
+UNVALIDATED = ("full", "suspend", "resume", "clone", "create")
 
 
 class Http:

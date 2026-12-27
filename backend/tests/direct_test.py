@@ -206,6 +206,32 @@ if settings["operations"]:
         check("and reported complete only once the new job is listed", wait(lambda: owner.call(
             f"/api/jobs/detail?{query}")[1]["operations"][0]["status"] == "completed", 90))
 
+    offered = lambda: owner.call("/api/onboarding")[1]
+    ready = wait(lambda: offered()["objects"] and any(not s["reason"] for s in offered()["servers"]) and offered(), 90)
+    check("a server that accepts new jobs is offered, with its virtual machines", ready)
+    if ready:
+        server = next(s for s in ready["servers"] if not s["reason"])
+        check("Commvault says why it cannot", all(s["reason"] for s in ready["servers"] if s["vendor"] == "commvault"))
+        repository = next(r for r in ready["repositories"] if r["agent_id"] == server["data_agent_id"])
+        machine = next(o for o in ready["objects"] if o["agent_id"] == server["data_agent_id"])
+        job = {"name": f"e2e onboarding {int(time.time())}", "repository_id": repository["component_id"].split(":", 1)[1],
+               "objects": [{k: machine[k] for k in ("host", "name", "type", "object_id")}]}
+        def draft(settings):
+            return owner.call("/api/onboarding/requests", {"connection_id": server["id"], "settings": settings})[1]["id"]
+        submit = lambda key: owner.call(f"/api/onboarding/requests/{key}/submit", {})
+        check("a machine the server does not have is refused",
+              submit(draft({**job, "objects": [{**job["objects"][0], "name": "no-such-vm"}]}))[0] == 400)
+        check("a repository of no server is refused", submit(draft({**job, "repository_id": "nowhere"}))[0] == 400)
+        key = draft(job)
+        check("a complete request is accepted", submit(key)[0] == 200)
+        check("it cannot be submitted twice", submit(key)[0] == 409)
+        done = wait(lambda: next((r for r in offered()["requests"] if r["id"] == key and r["status"] == "completed"), None), 90)
+        check("the job is created, compared with what was approved, and listed", done and "matches" in done["detail"])
+        owner.call("/api/onboarding/templates", {"name": "nightly", "settings": job})
+        kept = offered()["templates"][0]
+        check("a template keeps no server, repository or workload",
+              kept["version"] == 1 and not {"objects", "repository_id", "name"} & set(kept["settings"]))
+
 audit_log = json.dumps(owner.call("/api/audit")[1])
 check("changes are audited", all(a in audit_log for a in
       ("connection.validate", "connection.add", "connection.edit", "connection.credential", "connection.sync")))

@@ -76,6 +76,8 @@ def store(conn, agent, source, report):
     elif ok and not problems:  # an older collector: gone only if every part was read and it was not there
         conn.execute("update component set present = false where agent_id = %s and source = %s "
                      "and not (component_id = any(%s))", (agent["id"], source, seen))
+    if ok and isinstance(report.get("objects"), list):
+        store_objects(conn, agent, source, report["objects"])
     conn.execute("insert into inventory_sync (agent_id, org_id, source, ok, components, problems) "
                  "values (%s, %s, %s, %s, %s, %s)",
                  (agent["id"], agent["org_id"], source, ok, len(seen), Jsonb(problems[:20])))
@@ -105,3 +107,14 @@ def store_category(conn, agent, source, category, seen, added):
         (agent["id"], agent["org_id"], source, _text(category.get("category"), 60), ok, complete, found, added, removed,
          seconds if isinstance(seconds, (int, float)) else None, _size(category.get("requests")),
          _text(category.get("error"), 500) or None, _text(category.get("error_kind"), 40) or None, ok))
+
+
+def store_objects(conn, agent, source, objects):
+    """Replace one server's list of virtual machines and containers. Only called after a complete read."""
+    conn.execute("delete from inventory_object where agent_id = %s and source = %s", (agent["id"], source))
+    for item in objects[:5000]:
+        if isinstance(item, dict) and _text(item.get("name")) and _text(item.get("host")):
+            conn.execute("insert into inventory_object (agent_id, org_id, source, host, name, type, object_id) "
+                         "values (%s, %s, %s, %s, %s, %s, %s) on conflict do nothing",
+                         (agent["id"], agent["org_id"], source, _text(item["host"]), _text(item["name"]),
+                          _text(item.get("type"), 40), _text(item.get("object_id"), 200)))

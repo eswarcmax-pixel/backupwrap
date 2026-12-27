@@ -6,6 +6,8 @@ read of the backup server can move it to completed.
 """
 
 from .audit import job_resource
+from backupwrap import veeam_jobs
+
 from . import db
 
 OPEN = ("queued", "dispatched", "accepted", "running")
@@ -75,10 +77,15 @@ def reconcile(conn, agent_id, source):
                 move(conn, "id = %s", (op["id"],), "failed" if run["state"] == "failed" else "completed",
                      f"Run {run['run_id']} finished: {run['state']}.")
             conn.execute("update action_request set run_id = %s where id = %s", (run["run_id"], op["id"]))
-        elif op["action"] == "clone":  # run_id holds the new job's id
+        elif op["action"] in ("clone", "create"):  # run_id holds the new job's id
             if op["run_id"] and conn.execute("select 1 from job where agent_id = %s and source = %s and job_id = %s",
                                              (agent_id, source, op["run_id"])).fetchone():
-                move(conn, "id = %s", (op["id"],), "completed", "The new job is listed by the backup server.")
+                # a job that is there but is not what was approved, or was never compared, is not a success
+                if op["action"] == "create" and veeam_jobs.MATCHES not in (op["detail"] or ""):
+                    move(conn, "id = %s", (op["id"],), "failed", f"{op['detail']}. The job exists: check it on the backup server.")
+                else:
+                    found = f"{op['detail']}. " if op["action"] == "create" else ""
+                    move(conn, "id = %s", (op["id"],), "completed", f"{found}The new job is listed by the backup server.")
         elif job:
             paused = "suspend" in (job["raw_status"] or "").lower()
             done = {"stop": job["state"] != "running", "disable": job["state"] == "disabled",

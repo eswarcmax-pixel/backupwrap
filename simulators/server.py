@@ -220,6 +220,26 @@ def veeam_infrastructure(path, query):
             f"{base}/scaleOutRepositories": SCALE_OUT, "/api/v1/agents/protectionGroups": GROUPS}.get(path)
 
 
+VM_ROOT = "vcenter01.sim.local"
+
+
+def veeam_inventory():
+    names = ["prod-vm01", "prod-vm02", "prod-web01", "sql-vm01", "sql-vm02", "new-app01", "test-vm09"]
+    return [{"platform": "VSphere", "hostName": VM_ROOT, "name": name, "type": "VirtualMachine", "objectId": f"vm-{n + 101}"}
+            for n, name in enumerate(names)]
+
+
+def veeam_create(spec):
+    """A new job holding what was sent, listed with the others from now on."""
+    template = next(iter(VEEAM.values()))
+    key = f"new-{len(VEEAM)}"
+    job = {**template, "id": key, "name": spec["name"], "until": None, "result": "None", "disabled": False,
+           "repository": spec["storage"]["backupRepositoryId"], "spec": {**spec, "id": key, "isDisabled": False}}
+    VEEAM[key] = job
+    add_session(job, time.time(), "None", time.time())
+    return job["spec"]
+
+
 def veeam_clone(job):
     copy = {**job, "id": f"{job['id']}-clone{len(VEEAM)}", "name": f"{job['name']}_clone", "until": None,
             "result": "None", "disabled": True}
@@ -354,6 +374,14 @@ class Handler(BaseHTTPRequestHandler):
         skip, limit = int(query.get("skip", 0)), int(query.get("limit", 200))
         items = veeam_infrastructure(url.path, query) if method == "GET" else None
         parts = url.path.strip("/").split("/")  # api v1 jobs <id> <action>
+        if method == "GET" and url.path == "/api/v1/inventory/vmware/hosts":
+            items = [{"platform": "VSphere", "hostName": VM_ROOT, "name": VM_ROOT, "type": "vCenterServer"}]
+        if method == "GET" and url.path == f"/api/v1/inventory/vmware/hosts/{VM_ROOT}":
+            items = veeam_inventory()
+        if method == "GET" and len(parts) == 4 and parts[:3] == ["api", "v1", "jobs"] and parts[3] in VEEAM:
+            return self.reply(200, VEEAM[parts[3]].get("spec") or {"id": parts[3], "name": VEEAM[parts[3]]["name"]})
+        if method == "POST" and url.path == "/api/v1/jobs":
+            return self.reply(201, veeam_create(json.loads(raw)))
         if method == "GET" and url.path == "/api/v1/backups":
             items = veeam_backups()
         if method == "GET" and url.path == "/api/v1/backupObjects":
