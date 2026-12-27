@@ -41,7 +41,8 @@ log = logging.getLogger("uvicorn.error")
 def _own_addresses():
     """This server and its database are never backup servers."""
     found = set()
-    for host in (socket.gethostname(), urlparse(DATABASE_URL).hostname):
+    internal = os.environ.get("BACKUPWRAP_INTERNAL_HOSTS", "").split(",")
+    for host in (socket.gethostname(), urlparse(DATABASE_URL).hostname, *filter(None, internal)):
         try:
             found |= {info[4][0].split("%")[0] for info in socket.getaddrinfo(host, None)}
         except OSError:
@@ -120,7 +121,8 @@ class Collector:
 
     def sync(self, row, entry):
         try:
-            ok, kind = self.read(row, entry)
+            with db.for_org(row["org_id"]):
+                ok, kind = self.read(row, entry)
         except Exception:  # one connection must never stop the others
             log.exception("direct sync failed for connection %s", row["id"])
             ok, kind = False, "error"

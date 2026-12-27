@@ -256,6 +256,11 @@ def sync(token, body):
     agent = db.one("select * from agent where token_hash = %s", digest(token))
     if not agent:
         return None
+    with db.for_org(agent["org_id"]):
+        return _sync(agent, body)
+
+
+def _sync(agent, body):
     allowed = body.get("actions_allowed") is True
     db.run("update agent set last_seen = now(), actions_allowed = %s where id = %s", allowed, agent["id"])
     db.run("update agent a set last_seen = now(), actions_allowed = %s and c.access_mode = 'operations' "

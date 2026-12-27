@@ -1,7 +1,5 @@
 """BackupWrap API and static host for the React app."""
 
-import asyncio
-import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -10,11 +8,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import db, delivery, direct
+from . import db
 from .config import APP_URL, STATIC_DIR
-from .incidents import evaluate
-from .operations import expire
-from .protection import evaluate as classify_assets
+from .iam.routes import PUBLIC_PREFIXES
 from .routers import agents, auth, connections, coverage, iam, infra, jobs, org, protection, reporting
 
 HEADERS = {
@@ -26,42 +22,10 @@ HEADERS = {
 }
 
 
-def housekeeping():
-    """Things that must happen even when no agent is calling: offline agents, timeouts, escalations."""
-    expire()
-    for row in db.all_rows("select id from org"):
-        classify_assets(row["id"])
-        evaluate(row["id"])
-    delivery.run()
-
-
-async def every_minute():
-    while True:
-        try:
-            await asyncio.to_thread(housekeeping)
-        except Exception:
-            logging.getLogger("uvicorn.error").exception("housekeeping failed")
-        await asyncio.sleep(60)
-
-
-async def every_few_seconds(collector):
-    while True:
-        try:
-            await asyncio.to_thread(collector.due)
-        except Exception:
-            logging.getLogger("uvicorn.error").exception("collector failed")
-        await asyncio.sleep(3)
-
-
 @asynccontextmanager
 async def lifespan(app):
-    db.start()
-    collector = direct.Collector()
-    tasks = [asyncio.create_task(every_minute()), asyncio.create_task(every_few_seconds(collector))]
+    db.start()  # the schema is made by app.setup; scheduled work runs in app.worker
     yield
-    for task in tasks:
-        task.cancel()
-    collector.stop()
     db.pool.close()
 
 
@@ -76,7 +40,15 @@ async def protect(request: Request, call_next):
         service = request.headers.get("authorization", "").startswith("Bearer bwsa_")
         if not service and request.headers.get("origin") != APP_URL:
             return JSONResponse({"error": "forbidden"}, 403)
-    response = await call_next(request)
+    # Before anyone is signed in there is no organization yet: finding it is work that spans them.
+    path = request.url.path
+    public = path.startswith(PUBLIC_PREFIXES) or (request.method, path) == ("POST", "/api/org") \
+        or (request.method == "POST" and path.startswith("/api/team/invitations/") and path.endswith("/accept"))
+    token = db.spanning.set(public)
+    try:
+        response = await call_next(request)
+    finally:
+        db.spanning.reset(token)
     response.headers.update(HEADERS)
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"

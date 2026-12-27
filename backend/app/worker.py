@@ -1,0 +1,64 @@
+"""Everything that happens without a request: reading backup servers, timeouts, alerts and reports.
+
+    python -m app.worker
+"""
+
+import logging
+import signal
+import threading
+import time
+from pathlib import Path
+
+from . import db, delivery, direct
+from .incidents import evaluate
+from .operations import expire
+from .protection import evaluate as classify_assets
+
+log = logging.getLogger("backupwrap.worker")
+ALIVE = Path("/tmp/worker-alive")  # its age is the container's health check
+
+
+def housekeeping():
+    """Offline agents, timeouts, escalations and scheduled reports."""
+    with db.system():
+        expire()
+        orgs = [row["id"] for row in db.all_rows("select id from org")]
+        delivery.run()
+    for org in orgs:
+        with db.for_org(org):
+            classify_assets(org)
+            evaluate(org)
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    db.start()
+    collector = direct.Collector()
+    stop = threading.Event()
+    for name in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(name, lambda *_: stop.set())
+
+    def minutely():
+        while not stop.is_set():
+            try:
+                housekeeping()
+            except Exception:
+                log.exception("housekeeping failed")
+            stop.wait(60)
+
+    threading.Thread(target=minutely, daemon=True).start()
+    log.info("worker started")
+    while not stop.is_set():
+        try:
+            with db.system():
+                collector.due()
+            ALIVE.write_text(str(time.time()))
+        except Exception:
+            log.exception("collector failed")
+        stop.wait(3)
+    collector.stop()
+    db.pool.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -50,8 +50,9 @@ def current_user(request: Request):
 
 
 def memberships(user_id):
-    return db.all_rows("select m.org_id, m.role, o.name as org_name from member m join org o on o.id = m.org_id "
-                       "where m.user_id = %s and m.status = 'active' order by m.created_at desc", user_id)
+    with db.system():  # a person's own memberships, across organizations
+        return db.all_rows("select m.org_id, m.role, o.name as org_name from member m join org o on o.id = m.org_id "
+                           "where m.user_id = %s and m.status = 'active' order by m.created_at desc", user_id)
 
 
 def membership(user):
@@ -94,7 +95,13 @@ def _person(request):
 def _authorize(request):
     header = request.headers.get("authorization", "")
     token = header.removeprefix("Bearer ")
-    t = _service(request, token) if header.startswith("Bearer " + SERVICE_PREFIX) else _person(request)
+    with db.system():  # which organization this is comes from the token or the session
+        t = _service(request, token) if header.startswith("Bearer " + SERVICE_PREFIX) else _person(request)
+    with db.for_org(t["org_id"]):
+        return _decide(request, t)
+
+
+def _decide(request, t):
     method = "GET" if request.method == "HEAD" else request.method
     rule = ROUTES.get((method, request.scope["route"].path))
     if rule is None:  # default deny: a route nobody classified is a route nobody may call
@@ -136,6 +143,7 @@ async def tenant(request: Request):
     the organization are applied to the database session here."""
     t, limits = await run_in_threadpool(_authorize, request)
     db.scope.set(limits)  # set in the request's own context, which the route handler inherits
+    db.organization.set(t["org_id"])
     return t
 
 

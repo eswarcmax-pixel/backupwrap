@@ -15,39 +15,78 @@ services:
       retries: 20
     restart: unless-stopped
 
-  web:
+  # Creates the database roles and migrates, then exits. The only service given the owner's password.
+  setup:
     build:
       context: .
       dockerfile: Dockerfile.app
+    image: backupwrap-web
+    command: ["python", "-m", "app.setup"]
     environment:
-      DATABASE_URL: postgresql://backupwrap:${POSTGRES_PASSWORD}@db:5432/backupwrap
+      OWNER_DATABASE_URL: postgresql://backupwrap:${POSTGRES_PASSWORD}@db:5432/backupwrap
+      DATABASE_URL: unused
+      BW_MIGRATOR_PASSWORD: ${BW_MIGRATOR_PASSWORD:?run python scripts/init_env.py}
+      BW_APP_PASSWORD: ${BW_APP_PASSWORD:?run python scripts/init_env.py}
+      BW_WORKER_PASSWORD: ${BW_WORKER_PASSWORD:?run python scripts/init_env.py}
+      BW_BACKUP_PASSWORD: ${BW_BACKUP_PASSWORD:?run python scripts/init_env.py}
+      BW_REPORT_PASSWORD: ${BW_REPORT_PASSWORD:-}
+    depends_on:
+      db: {condition: service_healthy}
+
+  web:
+    image: backupwrap-web
+    environment:
+      DATABASE_URL: postgresql://bw_app:${BW_APP_PASSWORD}@db:5432/backupwrap
       APP_URL: http://localhost:3100
       # "true" lets anyone who can reach the app create an account. Test machines only.
       BACKUPWRAP_OPEN_SIGNUP: ${BACKUPWRAP_OPEN_SIGNUP:-false}
-      # Direct connections: 32 random bytes in base64. Without it no vendor credential can be stored.
-      BACKUPWRAP_CREDENTIAL_KEY: ${BACKUPWRAP_CREDENTIAL_KEY:-}
-      # "true" lets a direct connection in "operations" mode start and stop jobs.
-      BACKUPWRAP_DIRECT_OPERATIONS: ${BACKUPWRAP_DIRECT_OPERATIONS:-false}
-      # Direct connections go nowhere until this lists networks (CIDR, comma separated).
-      BACKUPWRAP_ALLOWED_NETWORKS: ${BACKUPWRAP_ALLOWED_NETWORKS:-}
-      BACKUPWRAP_ALLOWED_PORTS: ${BACKUPWRAP_ALLOWED_PORTS:-443,8443,9419}
-      BACKUPWRAP_ALLOWED_HOSTS: ${BACKUPWRAP_ALLOWED_HOSTS:-}
       # Who, besides the first account, may decide what this server connects to.
       BACKUPWRAP_PLATFORM_ADMINS: ${BACKUPWRAP_PLATFORM_ADMINS:-}
+      <<: &connections
+        # Direct connections: 32 random bytes in base64. Without it no vendor credential can be stored.
+        BACKUPWRAP_CREDENTIAL_KEY: ${BACKUPWRAP_CREDENTIAL_KEY:-}
+        # "true" lets a direct connection in "operations" mode start and stop jobs.
+        BACKUPWRAP_DIRECT_OPERATIONS: ${BACKUPWRAP_DIRECT_OPERATIONS:-false}
+        # Direct connections go nowhere until this lists networks (CIDR, comma separated).
+        BACKUPWRAP_ALLOWED_NETWORKS: ${BACKUPWRAP_ALLOWED_NETWORKS:-}
+        BACKUPWRAP_ALLOWED_PORTS: ${BACKUPWRAP_ALLOWED_PORTS:-443,8443,9419}
+        BACKUPWRAP_ALLOWED_HOSTS: ${BACKUPWRAP_ALLOWED_HOSTS:-}
+        # This application's own containers are never backup servers.
+        BACKUPWRAP_INTERNAL_HOSTS: web,worker,db
       # Scheduled reports by email; leave empty to keep delivery off.
+      SMTP_HOST: ${SMTP_HOST:-}
+    ports: ["127.0.0.1:3100:3000"]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:3000/api/health')"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
+  # Reads the backup servers, expires operations, raises alerts and sends reports.
+  worker:
+    image: backupwrap-web
+    command: ["python", "-m", "app.worker"]
+    environment:
+      DATABASE_URL: postgresql://bw_worker:${BW_WORKER_PASSWORD}@db:5432/backupwrap
+      APP_URL: http://localhost:3100
+      BACKUPWRAP_DB_POOL: "15"
+      BACKUPWRAP_POLL_SECONDS: ${BACKUPWRAP_POLL_SECONDS:-60}
+      BACKUPWRAP_SYNC_WORKERS: ${BACKUPWRAP_SYNC_WORKERS:-10}
+      <<: *connections
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
-    ports: ["127.0.0.1:3100:3000"]
     depends_on:
-      db: {condition: service_healthy}
+      setup: {condition: service_completed_successfully}
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:3000/api/health')"]
-      interval: 10s
-      retries: 10
+      test: ["CMD", "python", "-c", "import os,time,sys;sys.exit(time.time()-os.path.getmtime('/tmp/worker-alive')>60)"]
+      interval: 15s
+      retries: 6
     restart: unless-stopped
 
   # Stand-in for a Veeam server (simulators/server.py): made-up jobs, not the vendor's software.

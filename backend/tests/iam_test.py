@@ -200,6 +200,7 @@ owner.call("/api/iam/assignments", {"principal_type": "user", "principal_id": sc
                                     "scope_type": "org", "expires_at": "2099-01-01T00:00:00Z"})
 check("temporary access works while valid", scoped.call("/api/jobs")[0] == 200)
 db.pool.open(wait=True)
+db.spanning.set(True)  # the test arranges rows across organizations
 db.run("update role_assignment set expires_at = now() - interval '1 minute' where principal_id = %s", scoped.member)
 check("expired access is gone", scoped.call("/api/jobs")[0] == 403)
 

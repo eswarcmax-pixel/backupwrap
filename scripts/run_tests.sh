@@ -13,6 +13,8 @@ clean() { docker compose exec -T db psql -U backupwrap -qc "delete from bw.org w
 run "unit" python -m unittest
 up --build
 run "security (sign-up closed)" inside web security_test
+migration() { docker compose run --rm -T setup python - < backend/tests/migration_test.py; }
+run "migration_test" migration
 BACKUPWRAP_OPEN_SIGNUP=true BACKUPWRAP_PLATFORM_ADMINS='*@e2e.test' up
 for suite in isolation_test iam_test protection_test; do [ -f "backend/tests/$suite.py" ] && run "$suite" inside web "$suite"; done
 run "direct_test" inside agent direct_test
