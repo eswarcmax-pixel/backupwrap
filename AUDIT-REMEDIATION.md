@@ -1,0 +1,75 @@
+# Audit remediation
+
+Tracker for the findings in [AUDIT.md](AUDIT.md). Branch: `remediation`. Nothing here has been checked by an
+independent reviewer, and every test runs against the simulators on one Windows 11 computer with Docker Desktop.
+
+| Finding | Severity | State | Commit |
+| --- | --- | --- | --- |
+| H1 Open sign-up and network probing | High | Fixed, tested locally | 70eed89 |
+| H2 Application ran as the database superuser | High | Fixed, tested locally | 92d6671 |
+| H3 No HTTPS or production deployment | High | Open | |
+| H4 No database backup or restore | High | Open | |
+| H5 Nothing proven against real vendor servers | High | Open: needs an authorized read-only pilot | |
+| M1 Second-factor secrets stored in the clear | Medium | Fixed, tested locally | 82943b0 |
+| M2 Demo password in the repository | Medium | Fixed in current code; remains in history | cd54d96 |
+| M3 In-memory rate limits, client address, lockout | Medium | Open | |
+| M4 to M9 | Medium | Open | |
+| M10 No credential key rotation | Medium | Fixed, tested locally | 82943b0 |
+| Low findings | Low | Webhook address now encrypted and masked (82943b0); others open | |
+
+Baseline before any change (commit eaf186e): all six suites and 45 unit tests passed.
+After the changes above: all suites and 48 unit tests passed.
+
+## H1: open sign-up and network probing
+
+- **Reproduced:** a newly registered account could create an organization and run the connection check against
+  hosts inside the Docker network; `commvault:8443` was reported open with its certificate.
+- **Cause:** anyone could register, organization owners could add connections, and any destination that was not
+  loopback or link-local was accepted.
+- **Fix:** registration by invitation only (after the first account); only platform administrators may add or
+  check connections; destinations must be in an allowlisted network and on an approved port, otherwise refused;
+  the check connects to the address it vetted (against DNS rebinding); webhooks go only to public addresses with
+  no redirects; refusals are audited. Site agents apply their own allowlist.
+- **Files:** `backend/app/{config,direct,alerts}.py`, `routers/{auth,org,connections}.py`,
+  `migrations/010_platform_admin.sql`, `backupwrap/{common,managed,agent}.py`, `compose.yaml`.
+- **Tests:** `tests/test_outbound.py`, `backend/tests/security_test.py`, `direct_test.py`.
+- **Limits:** email addresses are not verified, so an invitation is as private as its link. Rate limits are still
+  in memory (M3).
+
+## H2: database superuser and partial isolation
+
+- **Reproduced:** `DATABASE_URL` used the `backupwrap` superuser, which bypasses row security; policies applied
+  only to restricted users.
+- **Cause:** one account for provisioning, migration and runtime.
+- **Fix:** roles `bw_migrator`, `bw_app`, `bw_worker`, `bw_backup`, `bw_report`, `bw_scoped`; only the one-shot
+  `setup` service has the owner password; forced row security on every organization table, showing nothing
+  unless an organization is named; named `system` context for cross-organization work; scheduled work moved to a
+  separate `worker` service.
+- **Files:** `backend/app/{db,setup,migrate,worker,deps,main,direct}.py`, `migrations/011_isolation.sql`,
+  `compose.yaml`, `scripts/init_env.py`.
+- **Tests:** `backend/tests/isolation_test.py` (17 checks against the database itself), and the API suites
+  including cross-organization requests and organization switching.
+- **Limits:** `users` and `session` have no row security (they belong to people, not organizations). `system`
+  context is chosen by the program, so a flaw that runs arbitrary SQL as `bw_app` could set it; the rules defend
+  against missing filters, not against SQL injection with full control. `bw_backup` and `bw_report` are created
+  but no job uses them yet (H4).
+
+## M1 and M10: secrets at rest and key rotation
+
+- **Reproduced:** `users.totp_secret` and `alert_setting.webhook_url` held plain text.
+- **Fix:** AES-256-GCM, bound to the owning user or organization; the key version is recorded; earlier plain
+  values are encrypted at startup; retired keys can be listed until re-sealing is done; the webhook address is
+  returned masked. Enrolling a second factor is refused without a key.
+- **Tests:** `backend/tests/secrets_test.py` (includes a rotation that is rolled back), two-factor steps in
+  `e2e.py`.
+- **Limits:** the key is an environment value on the same host as the database. Keep a copy elsewhere, never with
+  the database backups. No hardware or managed key store.
+
+## M2: fixed demo password
+
+- **Reproduced:** `backend/seed_demo.py` contained the password.
+- **Fix:** taken from `BACKUPWRAP_DEMO_PASSWORD` or generated, written only to the ignored `DEMO-LOGIN.md`.
+- **History:** the old value is still in earlier commits. History was not rewritten; that needs your decision.
+  The existing local account's password was not changed: change it before anyone else can reach this install.
+- **Secret scan:** a pattern search of the tracked files and history found no private key or cloud key. It is not
+  a full secret scanner (M9).
