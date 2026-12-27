@@ -12,3 +12,10 @@ both for the whole organization.
 
 Not built: running a plan, step dependencies or parallel groups, Commvault or vendor
 orchestrator plans, the age of replica points.
+
+## Runs
+
+**Start run** takes a plan one step at a time, in order. A failover step is requested through the replica's own
+operation (same permission, connection mode and second-person approval) and can be marked done only after the backup
+server confirmed it. Recovery and manual steps are done by a person and recorded. Skipping or failing needs a reason.
+Stopping a run undoes nothing. A finished or stopped run is added to the plan's history. Simulators only so far.

@@ -1,7 +1,8 @@
 """Disaster recovery plans: ordered, typed steps; a dry run that only reads; and drills people record.
 
-Nothing here executes. A failover or recovery step is carried out from the resource it names, with its own
-permission and approval.
+Nothing runs by itself. In a run, a person takes the steps one at a time: a failover is requested through the same
+operation, permission, connection mode and second-person approval as on the replica's own page, and counts as done
+only once the backup server has confirmed it.
 """
 
 from datetime import datetime, timezone
@@ -16,6 +17,7 @@ from .. import db
 from ..audit import audit
 from ..deps import tenant
 from ..security import new_id
+from .infra import request_operation
 
 router = APIRouter(prefix="/api")
 
@@ -195,3 +197,101 @@ def record(plan_id: str, body: Drill, t=Depends(tenant)):
     org = t["org_id"]
     keep(org, plan_of(org, plan_id), "exercise", body.result, body.minutes, body.note, [], t["user"]["email"])
     return {"ok": True}
+
+
+class Act(BaseModel):
+    action: Literal["request", "done", "failed", "skipped"]
+    note: str = Field(default="", max_length=1000)
+
+
+def run_of(org, run_id):
+    row = db.one("select r.*, p.name from dr_run r join dr_plan p on p.id = r.plan_id where r.id = %s and r.org_id = %s",
+                 run_id, org)
+    if not row:
+        raise HTTPException(404, "Run not found.")
+    return row
+
+
+def operation_of(org, run, step):
+    """The newest failover asked for on this step's replica since the run began, whoever asked."""
+    if step["type"] != "failover":
+        return None
+    return db.one("select status, detail, requested_by, approved_by from action_request where org_id = %s and "
+                  "agent_id = %s and source = 'veeam' and job_id = %s and action = 'failover_now' and created_at >= %s "
+                  "order by created_at desc limit 1", org, step["agent_id"], step["component_id"], run["started_at"])
+
+
+@router.get("/dr/runs")
+def runs(t=Depends(tenant)):
+    org = t["org_id"]
+    found = db.all_rows("select r.*, p.name from dr_run r join dr_plan p on p.id = r.plan_id where r.org_id = %s "
+                        "order by r.started_at desc limit 20", org)
+    for run in found:
+        if run["status"] == "running":
+            run["operation"] = operation_of(org, run, run["steps"][len(run["results"])])
+    return {"runs": found}
+
+
+@router.post("/dr/plans/{plan_id}/runs")
+def start(plan_id: str, t=Depends(tenant)):
+    org, email, run_id = t["org_id"], t["user"]["email"], new_id()
+    plan = plan_of(org, plan_id)
+    try:
+        db.run("insert into dr_run (id, org_id, plan_id, version, steps, started_by) values (%s, %s, %s, %s, %s, %s)",
+               run_id, org, plan_id, plan["version"], Jsonb(plan["steps"]), email)
+    except UniqueViolation:
+        raise HTTPException(409, "This plan already has a run in progress.") from None
+    audit(org, email, "dr.run.start", plan["name"])
+    return {"id": run_id}
+
+
+def finish(org, run, status, results, email):
+    db.run("update dr_run set results = %s, status = %s, ended_at = now() where id = %s", Jsonb(results), status, run["id"])
+    result = "failed" if status == "aborted" else "passed" if all(r["result"] == "done" for r in results) else "partial"
+    minutes = int((datetime.now(timezone.utc) - run["started_at"]).total_seconds() // 60)
+    db.run("insert into dr_drill (plan_id, org_id, version, kind, result, minutes, note, findings, by_email) values "
+           "(%s, %s, %s, 'run', %s, %s, %s, '[]', %s)", run["plan_id"], org, run["version"], result, minutes,
+           "Stopped before the end." if status == "aborted" else "", email)
+    audit(org, email, f"dr.run.{status}", run["name"], "ok", result)
+
+
+@router.post("/dr/runs/{run_id}/steps/{number}")
+def act(run_id: str, number: int, body: Act, t=Depends(tenant)):
+    org, email = t["org_id"], t["user"]["email"]
+    run = run_of(org, run_id)
+    if run["status"] != "running" or number != len(run["results"]) + 1:
+        raise HTTPException(409, "That is not the step the run is on. Reload and try again.")
+    step = run["steps"][number - 1]
+    operation = operation_of(org, run, step)
+    if body.action == "request":
+        if step["type"] != "failover":
+            raise HTTPException(400, "Only a failover step can be requested from here.")
+        return {"message": request_operation(t, {
+            "agent_id": step["agent_id"], "source": "veeam", "component_id": step["component_id"],
+            "operation": "failover_now", "name": "", "scan": False, "power_on": False,
+            "reason": f"Recovery plan {run['name']}"[:200]})}
+    if operation and operation["status"] in ("queued", "dispatched", "accepted", "running"):
+        raise HTTPException(409, "The failover is still in progress.")
+    if body.action == "done" and step["type"] == "failover" and (not operation or operation["status"] != "completed"):
+        raise HTTPException(409, "No failover has been confirmed for this replica. Record it as failed or skipped.")
+    if body.action != "done" and not body.note.strip():
+        raise HTTPException(400, "Say why.")
+    results = run["results"] + [{"result": body.action, "note": body.note, "by": email,
+                                 "at": datetime.now(timezone.utc).isoformat()}]
+    if not db.run("update dr_run set results = %s where id = %s and jsonb_array_length(results) = %s",
+                  Jsonb(results), run_id, number - 1):
+        raise HTTPException(409, "Someone else recorded this step. Reload and try again.")
+    audit(org, email, "dr.run.step", run["name"], "ok", f"step {number}: {body.action}")
+    if len(results) == len(run["steps"]):
+        finish(org, run, "finished", results, email)
+    return {"message": "Recorded."}
+
+
+@router.post("/dr/runs/{run_id}/abort")
+def abort(run_id: str, t=Depends(tenant)):
+    org = t["org_id"]
+    run = run_of(org, run_id)
+    if run["status"] != "running":
+        raise HTTPException(409, "That run is over.")
+    finish(org, run, "aborted", run["results"], t["user"]["email"])
+    return {"message": "Stopped. Operations already sent are not undone."}

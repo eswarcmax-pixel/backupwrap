@@ -7,7 +7,7 @@ import { Notice, Pill, useUi, when } from "../components/ui";
 import { componentPath, workloadPath } from "../paths";
 import { PAGES } from "../terms";
 
-const STATE = { ready: ["success", "Ready"], blocked: ["failed", "Blocked"], unknown: ["unknown", "Unknown"], passed: ["success", "Passed"], partial: ["warning", "Partial"], failed: ["failed", "Failed"] };
+const STATE = { done: ["success", "Done"], skipped: ["warning", "Skipped"], ready: ["success", "Ready"], blocked: ["failed", "Blocked"], unknown: ["unknown", "Unknown"], passed: ["success", "Passed"], partial: ["warning", "Partial"], failed: ["failed", "Failed"] };
 const State = ({ value }) => <Pill state={STATE[value][0]} label={STATE[value][1]} />;
 const EMPTY = { name: "", description: "", rpo_hours: 24, rto_hours: 4, steps: [], version: 0 };
 const TYPES = { failover: "Fail over a replica", recovery: "Recover a workload", manual: "Manual step" };
@@ -61,6 +61,43 @@ function Editor({ plan, data, onDone, onCancel }) {
   );
 }
 
+function Run({ run, reload }) {
+  const { toast, confirm } = useUi();
+  const [note, setNote] = useState("");
+  const at = run.results.length;
+  const step = run.steps[at];
+  const work = async (job) => { try { const reply = await job(); if (reply?.message) toast(reply.message, "success"); setNote(""); reload(); } catch (e) { toast(e.message, "error"); reload(); } };
+  const record = (action) => work(() => api(`/dr/runs/${run.id}/steps/${at + 1}`, { action, note }));
+  async function request() {
+    if (!await confirm({ title: `Fail over for “${step.title}”?`, body: "This changes production once a second person approves it.", action: "Request failover", danger: true })) return;
+    record("request");
+  }
+  return (
+    <article className="panel space-y-2 p-4">
+      <header className="flex flex-wrap items-center gap-2">
+        <div className="grow"><h2 className="font-semibold">{run.name}: {run.status === "running" ? `step ${at + 1} of ${run.steps.length}` : run.status}</h2><p className="muted text-xs">Version {run.version} · started {when(run.started_at)} by {run.started_by}</p></div>
+        {run.status === "running" && <button className="btn btn-sm" onClick={async () => { if (await confirm({ title: "Stop this run?", body: "Operations already sent are not undone.", action: "Stop", danger: true })) work(() => api(`/dr/runs/${run.id}/abort`, {})); }}>Stop run</button>}
+      </header>
+      <ol className="list-decimal space-y-1 pl-5 text-[13px]">{run.steps.map((s, i) => (
+        <li key={i}><strong>{s.title}</strong> {run.results[i] && <><State value={run.results[i].result} /> <span className="muted">{run.results[i].by} {run.results[i].note}</span></>}</li>
+      ))}</ol>
+      {run.status === "running" && (
+        <div className="space-y-2 border-t border-line pt-2 text-[13px]">
+          <p>Now: <strong>{step.title}</strong>{step.note && <span className="muted"> · {step.note}</span>}{step.type === "recovery" && <> · <Link className="link" to={workloadPath(step.asset_id)}>open the workload to recover it</Link></>}</p>
+          {run.operation && <p className="muted">Failover {run.operation.status}, requested by {run.operation.requested_by}. {run.operation.detail}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            {step.type === "failover" && <button className="btn btn-sm" onClick={request}>Request failover</button>}
+            <input className="input !w-72" aria-label="Note" placeholder="Note (needed if not done)" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+            <button className="btn btn-sm btn-primary" onClick={() => record("done")}>Done</button>
+            <button className="btn btn-sm" onClick={() => record("failed")}>Failed</button>
+            <button className="btn btn-sm" onClick={() => record("skipped")}>Skip</button>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
 function PlanCard({ plan, data, manage, onEdit, reload }) {
   const { toast, confirm } = useUi();
   const [drill, setDrill] = useState({ result: "passed", minutes: "", note: "" });
@@ -77,6 +114,7 @@ function PlanCard({ plan, data, manage, onEdit, reload }) {
         <div className="grow"><h2 className="font-semibold">{plan.name}</h2><p className="muted text-xs">Version {plan.version} · RPO {plan.rpo_hours} h · RTO {plan.rto_hours} h {plan.description && `· ${plan.description}`}</p></div>
         {manage && <>
           <button className="btn btn-sm" onClick={() => run(async () => { await api(`/dr/plans/${plan.id}/dry-run`, {}); })}>Dry run</button>
+          <button className="btn btn-sm" onClick={async () => { if (await confirm({ title: `Start a run of “${plan.name}”?`, body: "Nothing happens by itself. You take each step, and failovers need approval.", action: "Start run" })) run(async () => { await api(`/dr/plans/${plan.id}/runs`, {}); }); }}>Start run</button>
           <button className="btn btn-sm" onClick={onEdit}>Edit</button>
           <button className="btn btn-sm" onClick={() => run(async () => { if (await confirm({ title: `Delete “${plan.name}”?`, body: "Its versions and drill records are deleted too.", action: "Delete", danger: true })) await api(`/dr/plans/${plan.id}`, undefined, "DELETE"); })}>Delete</button>
         </>}
@@ -97,7 +135,7 @@ function PlanCard({ plan, data, manage, onEdit, reload }) {
         </form>
       )}
       <details><summary className="muted cursor-pointer text-xs">History</summary>
-        <Section title="Drills">{plan.drills.map((d, i) => <p key={i} className="text-[13px]"><span className="muted">{when(d.at)} · v{d.version} · {d.kind === "dry_run" ? "dry run" : "exercise"} · {d.by_email}</span> <State value={d.result} /> {d.note}</p>)}{!plan.drills.length && <p className="muted text-[13px]">None.</p>}</Section>
+        <Section title="Drills">{plan.drills.map((d, i) => <p key={i} className="text-[13px]"><span className="muted">{when(d.at)} · v{d.version} · {d.kind === "dry_run" ? "dry run" : d.kind} · {d.by_email}</span> <State value={d.result} /> {d.note}</p>)}{!plan.drills.length && <p className="muted text-[13px]">None.</p>}</Section>
         <Section title="Versions">{plan.versions.map((v) => <p key={v.version} className="muted text-[13px]">v{v.version} · {when(v.at)} · {v.by_email}</p>)}</Section>
       </details>
     </article>
@@ -108,15 +146,18 @@ export default function DisasterRecovery() {
   const resource = useResource("/dr/plans", 60);
   const manage = can(useOutletContext(), "dr.manage");
   const [editing, setEditing] = useState(null);
+  const runs = useResource("/dr/runs", 15);
+  const reload = () => { resource.reload(); runs.reload(); };
   return (
     <View resource={resource}>{(data) => (
       <div className="space-y-4">
         <Heading title={PAGES.dr} note="Ordered recovery plans, checked against what the servers report.">
           {manage && !editing && <button className="btn btn-primary" onClick={() => setEditing(EMPTY)}>New plan</button>}
         </Heading>
-        <Notice tone="info">A plan does not run by itself. Each failover or recovery is requested from its own page, with its approval.</Notice>
+        <Notice tone="info">A plan does not run by itself. In a run, a person takes each step, and every failover needs its approval.</Notice>
+        {manage && runs.data?.runs.filter((r, i) => r.status === "running" || i < 3).map((r) => <Run key={r.id} run={r} reload={reload} />)}
         {editing && <Editor key={editing.id ?? "new"} plan={editing} data={data} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); resource.reload(); }} />}
-        {data.plans.map((p) => <PlanCard key={p.id} plan={p} data={data} manage={manage} reload={resource.reload} onEdit={() => setEditing(p)} />)}
+        {data.plans.map((p) => <PlanCard key={p.id} plan={p} data={data} manage={manage} reload={reload} onEdit={() => setEditing(p)} />)}
         {!data.plans.length && !editing && <p className="panel muted p-4">No plans.</p>}
       </div>
     )}</View>

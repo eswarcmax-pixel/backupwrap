@@ -67,6 +67,8 @@ ROUTES = _table([[
     ("GET", "/dr/plans", ("dr.view", ORG)), ("POST", "/dr/plans", ("dr.manage", ORG)),
     ("PUT", "/dr/plans/{plan_id}", ("dr.manage", ORG)), ("DELETE", "/dr/plans/{plan_id}", ("dr.manage", ORG)),
     ("POST", "/dr/plans/{plan_id}/dry-run", ("dr.manage", ORG)), ("POST", "/dr/plans/{plan_id}/drills", ("dr.manage", ORG)),
+    ("GET", "/dr/runs", ("dr.view", ORG)), ("POST", "/dr/plans/{plan_id}/runs", ("dr.manage", ORG)),
+    ("POST", "/dr/runs/{run_id}/steps/{number}", ("dr.manage", ORG)), ("POST", "/dr/runs/{run_id}/abort", ("dr.manage", ORG)),
     ("GET", "/system", ("settings.manage", ORG)),
     # the versioned API: the same permissions as the screens
     ("GET", "/v1/jobs", ("jobs.view", PART)), ("GET", "/v1/workloads", ("workloads.view", PART)),

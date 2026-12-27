@@ -324,6 +324,18 @@ if settings["operations"]:
         shown = owner.call("/api/dr/plans")[1]["plans"][0]
         check("an exercise is recorded against the version run",
               shown["exercised"]["current"] and shown["exercised"]["within_rto"] and len(shown["versions"]) == 2)
+        run = owner.call(f"/api/dr/plans/{made}/runs", {})[1]["id"]
+        step = lambda n, **body: owner.call(f"/api/dr/runs/{run}/steps/{n}", body)[0]
+        check("only one run of a plan is open", owner.call(f"/api/dr/plans/{made}/runs", {})[0] == 409)
+        check("a run is taken in order", step(2, action="done") == 409)
+        check("a failover step needs a second person", step(1, action="request") == 409)
+        check("and cannot be marked done without a confirmed failover", step(1, action="done") == 409)
+        check("another organization cannot touch the run",
+              stranger.call(f"/api/dr/runs/{run}/abort", {})[0] in (403, 404))
+        check("skipping needs a reason", step(1, action="skipped") == 400
+              and step(1, action="skipped", note="drill only") == 200)
+        check("the last step finishes the run", step(2, action="done") == 200
+              and owner.call("/api/dr/runs")[1]["runs"][0]["status"] == "finished")
         health = wait(lambda: (lambda h: h if h["checks"][1]["state"] == "ok" else None)(
             owner.call("/api/system")[1]), 90)
         check("system health reports the worker and each source", health and health["servers"])
