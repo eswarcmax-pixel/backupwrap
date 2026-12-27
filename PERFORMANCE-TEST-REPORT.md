@@ -24,6 +24,18 @@ The job list is not paged.
 | Database | peak 59 % CPU, 172 MiB |
 | Web | peak 23 % CPU, 65 MiB |
 
+## Large inventories (50 servers, 5,000 components, 5,000 workloads, 5,000 jobs; median of 3, one user)
+
+| Screen data | Time | Size |
+|---|---|---|
+| Dashboard | 2.4 s | 5.0 MB |
+| Jobs | 1.9 s | 5.0 MB |
+| Infrastructure | 0.9 s | 2.1 MB |
+| Protected workloads | 0.8 s | 3.4 MB |
+
+These lists are sent whole, not paged, so size and time grow with the estate. Component links in this data are
+simple, and no restore points were generated.
+
 ## Not measured
 
 Realistic inventories per server, database growth over time, several administrators at once, slow or

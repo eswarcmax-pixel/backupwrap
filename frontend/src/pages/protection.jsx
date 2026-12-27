@@ -22,12 +22,22 @@ const CRITICALITY = ["critical", "high", "standard", "low"];
 const AT_RISK = ["unprotected", "rpo_breached", "backup_failed", "no_recovery_point", "disabled", "at_risk"];
 const vendor = (a) => (a.agent_id ? PRODUCTS[a.source].label : "Imported");
 const age = (at) => (at ? ago(at) : "—");
+/** Only from what the backup software says the workload is; anything it does not say stays "Type not reported". */
+const category = (a) => {
+  const what = `${a.kind} ${a.platform}`.toLowerCase();
+  if (/physical/.test(what)) return "Physical servers";
+  if (/\bvm\b|virtual machine/.test(what)) return "Virtual machines";
+  if (/sql|oracle|database|postgres|mysql|db2|sap/.test(what)) return "Databases";
+  if (/file share|\bnas\b|smb|nfs|unstructured/.test(what)) return "NAS and file shares";
+  return a.kind === "Client computer" || !a.kind ? "Type not reported" : "Other";
+};
 
 const COLUMNS = [
   { key: "name", label: "Workload", width: 200, fixed: true, value: (a) => a.name, render: (a) => <Link className="link font-medium" title={a.name} to={workloadPath(a.id)} onClick={(e) => e.stopPropagation()}>{a.name}</Link> },
   { key: "state", label: "Protection", width: 160, value: (a) => Object.keys(PROTECTION).indexOf(a.state), text: (a) => PROTECTION[a.state][1], render: (a) => <ProtectionState state={a.state} /> },
   { key: "criticality", label: "Criticality", width: 110, value: (a) => CRITICALITY.indexOf(a.criticality), text: (a) => a.criticality, render: (a) => <span className="capitalize">{a.criticality}</span> },
   { key: "kind", label: "Type", width: 130, value: (a) => a.kind, render: (a) => <WithIcon icon={<TechnologyIcon value={a.platform} />}>{a.kind || "—"}</WithIcon> },
+  { key: "category", label: "Category", width: 150, value: category, render: category },
   { key: "vendor", label: "Vendor", width: 110, value: vendor, render: vendor },
   { key: "site", label: "Site", width: 120, value: (a) => a.site, render: (a) => a.site || "—" },
   { key: "server", label: "Backup server", width: 140, value: (a) => a.agent, render: (a) => a.agent || "—" },
@@ -49,7 +59,7 @@ function Inventory({ data, reload }) {
   const { site } = useSite();
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState("workloads");
-  const [filters, setFilters] = useState({ q: "", state: "", vendor: "", kind: "", criticality: "" });
+  const [filters, setFilters] = useState({ q: "", state: "", vendor: "", kind: "", category: "", criticality: "" });
   const [selected, setSelected] = useState(new Set());
   const [settings, setSettings, defaults] = useGridSettings("protection", { key: "state", direction: 1 }, ["server", "freshness", "age"]);
   const set = (key) => (value) => setFilters((f) => ({ ...f, [key]: value }));
@@ -57,7 +67,7 @@ function Inventory({ data, reload }) {
   const rows = all.filter((a) =>
     (!filters.q || `${a.name} ${a.kind} ${a.owner} ${a.jobs.join(" ")}`.toLowerCase().includes(filters.q.toLowerCase())) &&
     (!filters.state || (filters.state === "attention" ? AT_RISK.includes(a.state) : filters.state === "unknowns" ? ["unknown", "stale"].includes(a.state) : a.state === filters.state)) &&
-    (!filters.vendor || vendor(a) === filters.vendor) && (!filters.kind || a.kind === filters.kind) && (!filters.criticality || a.criticality === filters.criticality));
+    (!filters.vendor || vendor(a) === filters.vendor) && (!filters.kind || a.kind === filters.kind) && (!filters.category || category(a) === filters.category) && (!filters.criticality || a.criticality === filters.criticality));
   const count = (...states) => all.filter((a) => states.includes(a.state)).length;
   const summary = site ? data.breakdowns.site.find((s) => s.name === site) : data.summary;
   const toggle = (state) => () => { setTab("workloads"); set("state")(filters.state === state ? "" : state); };
@@ -88,6 +98,7 @@ function Inventory({ data, reload }) {
             <Select label="Protection" value={filters.state} onChange={set("state")} options={[["attention", "Needs attention"], ["unknowns", "Unknown or stale"], ...Object.entries(PROTECTION).map(([k, v]) => [k, v[1]])]} />
             <Select label="Vendor" value={filters.vendor} onChange={set("vendor")} options={unique(all, vendor)} />
             <Select label="Type" value={filters.kind} onChange={set("kind")} options={unique(all, (a) => a.kind)} />
+            <Select label="Category" value={filters.category} onChange={set("category")} options={unique(all, category)} />
             <Select label="Criticality" value={filters.criticality} onChange={set("criticality")} options={CRITICALITY.map((c) => [c, c])} />
           </div>
           {selected.size > 0 && me && <Bulk ids={[...selected]} data={data} done={() => { setSelected(new Set()); reload(); }} />}

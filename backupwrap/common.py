@@ -128,6 +128,7 @@ class Http:
             context.check_hostname = False
             context.verify_mode = ssl.CERT_NONE
         self.certificate = None
+        self.requests = 0  # sent so far, for the collection record
         handlers = (GuardedHandler(context, guard, lambda found: setattr(self, "certificate", found)),)
         if guard:  # no environment proxy either: the address checked must be the server's
             handlers += (urllib.request.ProxyHandler({}),)
@@ -136,6 +137,7 @@ class Http:
     def request(self, method, path, headers=None, query=None, json_body=None, form=None):
         if self.read_only and method != "GET" and path not in SIGN_IN_PATHS:
             raise SourceError(f"{method} {path} refused: this connection is read-only")
+        self.requests += 1
         url = self.base_url + path
         if query:
             url += "?" + urllib.parse.urlencode(query)

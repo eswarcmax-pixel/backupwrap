@@ -6,6 +6,7 @@ database owner's address; the running app and worker are never given it.
 """
 
 import os
+import time
 
 import psycopg
 from psycopg import sql
@@ -43,14 +44,16 @@ def provision(conn):
     conn.execute("alter schema bw owner to bw_migrator")
     # An install made before roles were separated has everything owned by the database owner.
     for row in conn.execute("select c.relname, c.relkind from pg_class c join pg_namespace n on n.oid = c.relnamespace "
-                            "where n.nspname = 'bw' and c.relkind in ('r', 'S', 'v')").fetchall():
+                            "where n.nspname = 'bw' and c.relkind in ('r', 'S', 'v') "
+                            "and c.relowner <> 'bw_migrator'::regrole").fetchall():  # ALTER locks, so only if needed
         kind = {"r": "table", "S": "sequence", "v": "view"}[row["relkind"]]
         if kind != "sequence" or not conn.execute(
                 "select 1 from pg_depend where objid = %s::regclass and deptype in ('a', 'i')",
                 (f"bw.{row['relname']}",)).fetchone():  # a column's own sequence follows its table
             conn.execute(sql.SQL("alter {} bw.{} owner to bw_migrator").format(sql.SQL(kind), sql.Identifier(row["relname"])))
     for row in conn.execute("select p.oid::regprocedure::text as signature from pg_proc p join pg_namespace n "
-                            "on n.oid = p.pronamespace where n.nspname = 'bw'").fetchall():
+                            "on n.oid = p.pronamespace where n.nspname = 'bw' "
+                            "and p.proowner <> 'bw_migrator'::regrole").fetchall():
         conn.execute(sql.SQL("alter function {} owner to bw_migrator").format(sql.SQL(row["signature"])))
 
 
@@ -60,8 +63,15 @@ def main():
         raise SystemExit("Set a long random value for: " + ", ".join(missing) + " (python scripts/init_env.py).")
     owner = os.environ["OWNER_DATABASE_URL"]
     options = {"row_factory": dict_row, "options": "-c search_path=bw"}
-    with psycopg.connect(owner, **options) as conn:
-        provision(conn)
+    for attempt in range(1, 6):  # the running app can hold a lock this needs
+        try:
+            with psycopg.connect(owner, **options) as conn:
+                provision(conn)
+            break
+        except psycopg.errors.DeadlockDetected:
+            if attempt == 5:
+                raise
+            time.sleep(attempt)
     migrator = make_conninfo(owner, user="bw_migrator", password=os.environ["BW_MIGRATOR_PASSWORD"])
     with psycopg.connect(migrator, **options) as conn:
         migrate(conn)

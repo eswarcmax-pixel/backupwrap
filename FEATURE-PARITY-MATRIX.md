@@ -166,3 +166,8 @@ License and version restrictions have not been researched for any feature.
 | CV-046 | Commvault | Storage policies and copies | 0 / 12 | Native console required | documented |
 
 Verification of each vendor request: [VENDOR-COMPATIBILITY.md](VENDOR-COMPATIBILITY.md).
+
+## Discovery and navigation (simulator only)
+
+Explorer by site, vendor, server and type; collection result per category; search of jobs, workloads,
+infrastructure, alerts and operations. Resource types: RESOURCE-CATALOG.md.

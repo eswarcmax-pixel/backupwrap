@@ -83,3 +83,8 @@ Written approval from the owner of each backup server, naming who, when and whic
 | Server | Approved by | Date | Window |
 |---|---|---|---|
 | | | | |
+
+## Resource discovery checks
+
+For each category on the Collection tab: compare the count with the native console, note the role that was
+needed, and record any field that is missing or differs. Turn responses into sanitized fixtures for the tests.

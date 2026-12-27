@@ -20,3 +20,12 @@ system); phase 4 is partly done. Before phase 3 an independent security review i
 
 **Depends on things outside BackupWrap:** a licensed lab or pilot environment for both vendors; a Commvault
 API specification; an SMTP server for emailed reports; an identity provider for single sign-on.
+
+## Resource discovery: still open
+
+1. Commvault API definitions (blocks MediaAgents, plans, policies, libraries, DDB).
+2. Tape, storage systems, gateway and guest interaction proxies, replica points, configuration backup status.
+3. Server-side paging of the infrastructure and workload lists.
+4. Dashboard filtering by vendor, server and time range.
+5. Success rates and throughput per job, once real data shows which figures are reliable.
+6. Scale test with large inventories of components and workloads per server.

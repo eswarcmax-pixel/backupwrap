@@ -197,13 +197,24 @@ class InfrastructureTests(unittest.TestCase):
             "sobrIdFilter": [repo("e1", 50, 20), repo("e2", 50, 30)],
             "scaleOutRepositories": [{"id": "sobr", "name": "SOBR"}],
             "protectionGroups": [{"id": "g1", "name": "group", "type": "IndividualComputers"}],
+            "mountServers": [{"id": "h1", "type": "Linux", "isDefault": True}],
+            "wanAccelerators": [{"id": "w1", "name": "wan", "server": {"hostId": "h1"},
+                                 "cache": {"cacheSize": 100, "cacheSizeUnit": "GB"}}],
+            "/api/v1/replicas": [{"id": "r1", "name": "vm_replica", "state": "Ready", "jobId": "j1"}],
+            "/api/v1/malwareDetection/events": [{"id": "m1", "typeDisplayName": "Encrypted data", "severity": "Infected",
+                                                 "state": "Created", "machine": {"displayName": "files01"}}],
+            "/api/v1/license": {"status": "Valid", "edition": "Enterprise"},
         }
 
         class Source:
             def _call(self, method, path, query=None):
                 assert method == "GET"
-                key = next((k for k in ("sobrIdFilter", "excludeExtents") if k in query), None)
+                key = next((k for k in ("sobrIdFilter", "excludeExtents") if k in (query or {})), None)
                 key = key or path.split("backupInfrastructure/")[-1].split("/agents/")[-1]
+                if path == "/api/v1/license":
+                    if "license" == fail:
+                        raise SourceError("refused", 403)
+                    return replies[path]
                 if key == fail:
                     raise SourceError("refused", 403)
                 return {"data": replies[key]}
@@ -227,6 +238,17 @@ class InfrastructureTests(unittest.TestCase):
         found = infrastructure(self.source(fail="proxies/states"))
         self.assertEqual([(p["part"], p["kind"]) for p in found["problems"]], [("proxies", "permission")])
         self.assertIn("repository:alone", {c["id"] for c in found["components"]})
+        records = {c["type"]: c["ok"] for c in found["categories"]}
+        self.assertEqual((records["proxy"], records["repository"], len(records)), (False, True, 10))
+
+    def test_further_resource_types(self):
+        parts = {c["id"]: c for c in infrastructure(self.source())["components"]}
+        self.assertEqual(parts["mountserver:h1"]["name"], "host")  # named after the managed server with its id
+        self.assertEqual(parts["mountserver:h1"]["links"], [{"to": "server:h1", "kind": "runs on", "via": "mount servers"}])
+        self.assertEqual(parts["wanaccelerator:w1"]["meta"]["cacheSize"], "100 GB")
+        self.assertEqual(parts["replica:r1"]["meta"]["job"], "j1")
+        self.assertEqual(parts["malwareevent:m1"]["status"], "degraded")
+        self.assertEqual(parts["license:installed"]["status"], "online")
 
 
 class ForecastTests(unittest.TestCase):

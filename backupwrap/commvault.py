@@ -109,7 +109,9 @@ class Commvault:
                         "jobs": jobs[key]} for key, name in clients.items()]}
         return {"components": [{"id": f"client:{key}", "type": "client", "name": name, "status": "unknown",
                                 "raw_status": "Seen in recent jobs", "meta": {}, "links": []}
-                               for key, name in clients.items()], "problems": [], "protection": protection}
+                               for key, name in clients.items()], "problems": [], "protection": protection,
+                # a client absent from recent jobs still exists, so this list never marks anything as gone
+                "categories": [{"category": "clients seen in jobs", "type": "client", "ok": True, "complete": False}]}
 
     def _login(self):
         if self.token and time.monotonic() < self.expires:

@@ -50,3 +50,8 @@ the read-only probe run in the pilot, which prints field names and types and nev
 ```
 python -m backupwrap probe --config config.json
 ```
+
+## Resource discovery
+
+Which Veeam resources need more than the Viewer role, and why Commvault discovery stops at clients:
+RESOURCE-CATALOG.md.

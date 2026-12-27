@@ -119,7 +119,13 @@ def dashboard(t=Depends(tenant)):
         "select count(*) as resources, coalesce(sum(total_bytes), 0)::bigint as total, "
         "coalesce(sum(total_bytes - free_bytes), 0)::bigint as used from component where org_id = %s and present "
         "and type = 'repository' and total_bytes is not null", org)
-    return {"jobs": job_rows(t), "agents": agents(t)["agents"], "broken": broken_sources(org), "trend": trend,
+    # a server can be readable while one kind of resource on it is not
+    failed = db.all_rows(
+        "select a.name as agent, r.source, r.category, r.error from resource_sync r join agent a on a.id = r.agent_id "
+        "join server s on s.agent_id = r.agent_id and s.source = r.source where r.org_id = %s and s.ok and not r.ok "
+        "order by a.name, r.category", org)
+    return {"jobs": job_rows(t), "agents": agents(t)["agents"], "broken": broken_sources(org), "failed_categories": failed,
+            "trend": trend,
             "incidents": incidents, "infrastructure": infrastructure}
 
 

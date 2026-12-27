@@ -7,6 +7,8 @@ https://helpcenter.veeam.com/references/vbr/13/rest/1.3-rev3/tag/Repositories
 https://helpcenter.veeam.com/references/vbr/13/rest/1.3-rev3/tag/Agents
 """
 
+import time
+
 from .common import SourceError
 
 PAGE_SIZE = 200
@@ -78,17 +80,28 @@ def _flags(item):
 
 def infrastructure(source):
     """Everything readable. A part that fails is listed in `problems`, the rest is still returned."""
-    components, problems = {}, []
+    components, problems, categories, hosts = {}, [], [], {}
 
-    def part(name, work):
+    def part(name, kind, work):
+        http = getattr(source, "http", None)
+        started, sent = time.monotonic(), getattr(http, "requests", 0)
+        record = {"category": name, "type": kind, "ok": True}
         try:
             for component in work():
+                for link in component["links"]:
+                    link["via"] = name  # which vendor list stated the relationship
                 components[component["id"]] = component
         except SourceError as err:
             problems.append({"part": name, "error": str(err), "kind": err.kind})
+            record.update(ok=False, error=str(err), error_kind=err.kind)
+        if kind == "malwareevent":
+            record["complete"] = False
+        record.update(seconds=round(time.monotonic() - started, 2), requests=getattr(http, "requests", 0) - sent)
+        categories.append(record)
 
     def servers():
         for item in _all(source, f"{BASE}/managedServers"):
+            hosts[item.get("id")] = item.get("name")
             status = {"available": "online", "unavailable": "offline"}.get(str(item.get("status")).lower(), "unknown")
             yield _component(item, "server", status, item.get("status"),
                              {"vendorType": item.get("type"), "description": item.get("description")})
@@ -136,7 +149,64 @@ def infrastructure(source):
             yield _component(item, "protectiongroup", "unknown", "No status reported",
                              {"vendorType": item.get("type"), "description": item.get("description")})
 
-    for name, work in (("managed servers", servers), ("proxies", proxies), ("repositories", repositories),
-                       ("scale-out repositories", scale_out), ("protection groups", groups)):
-        part(name, work)
-    return {"components": list(components.values()), "problems": problems}
+    def mount_servers():
+        for item in _all(source, f"{BASE}/mountServers"):  # its id is the managed server's id
+            yield _component(item | {"name": hosts.get(item.get("id")) or f"{item.get('type')} mount server"},
+                             "mountserver", "unknown", "No status reported",
+                             {"vendorType": item.get("type"), "default": item.get("isDefault")},
+                             [(f"server:{item.get('id')}", "runs on")] if item.get("id") in hosts else [])
+
+    def wan_accelerators():
+        for item in _all(source, f"{BASE}/wanAccelerators"):
+            server, cache = item.get("server") or {}, item.get("cache") or {}
+            yield _component(item, "wanaccelerator", "unknown", "No status reported",
+                             {"description": server.get("description"), "streams": server.get("streamsCount"),
+                              "trafficPort": server.get("trafficPort"),
+                              "cacheSize": cache.get("cacheSize") and f"{cache['cacheSize']} {cache.get('cacheSizeUnit') or ''}".strip()},
+                             _host(server, "runs on"))
+
+    def replicas():
+        for item in _all(source, "/api/v1/replicas"):
+            yield _component(item, "replica", "unknown", item.get("state"),
+                             {"vendorType": item.get("type"), "platform": item.get("platformName"),
+                              "job": item.get("jobId"), "restorePoints": item.get("restorePointsCount"),
+                              "sizeBytes": item.get("replicaSizeBytes"), "created": item.get("creationTime")})
+
+    def license_():
+        item = source._call("GET", "/api/v1/license")
+        if not item.get("status"):
+            raise SourceError("unexpected response from /api/v1/license")
+        instances = item.get("instanceLicenseSummary") or {}
+        yield _component({"id": "installed", "name": f"{item.get('edition')} license"}, "license",
+                         "online" if item["status"] == "Valid" else "degraded", item["status"],
+                         {"vendorType": item.get("type"), "licensedInstances": instances.get("licensedInstancesNumber"),
+                          "usedInstances": instances.get("usedInstancesNumber"),
+                          "expires": instances.get("expirationDate"),
+                          "supportExpires": instances.get("supportExpirationDate")})
+
+    def malware():
+        # The list only grows, so just the newest page is read and nothing is ever marked as removed from it.
+        body = source._call("GET", "/api/v1/malwareDetection/events",
+                            query={"orderColumn": "DetectionTimeUtc", "orderAsc": "false", "skip": 0, "limit": PAGE_SIZE})
+        if not isinstance(body.get("data"), list):
+            raise SourceError("unexpected response from /api/v1/malwareDetection/events")
+        for item in body["data"]:
+            machine = item.get("machine") or {}
+            bad = item.get("state") != "FalsePositive" and item.get("severity") in ("Suspicious", "Infected")
+            yield _component(item | {"name": f"{item.get('typeDisplayName') or item.get('type')}: {machine.get('displayName')}"},
+                             "malwareevent", "degraded" if bad else "unknown",
+                             f"{item.get('severity')} / {item.get('state')}",
+                             {"detected": item.get("detectionTimeUtc"), "machine": machine.get("displayName"),
+                              "detectedBy": item.get("engine") or item.get("source"), "description": item.get("details")})
+
+    # managed servers come first: mount servers take their names from them
+    for name, kind, work in (("managed servers", "server", servers), ("proxies", "proxy", proxies),
+                             ("repositories", "repository", repositories),
+                             ("scale-out repositories", "scaleout", scale_out),
+                             ("protection groups", "protectiongroup", groups),
+                             ("mount servers", "mountserver", mount_servers),
+                             ("WAN accelerators", "wanaccelerator", wan_accelerators),
+                             ("replicas", "replica", replicas), ("license", "license", license_),
+                             ("malware events", "malwareevent", malware)):
+        part(name, kind, work)
+    return {"components": list(components.values()), "problems": problems, "categories": categories}

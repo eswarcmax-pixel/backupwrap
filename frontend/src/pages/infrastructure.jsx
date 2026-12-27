@@ -8,6 +8,7 @@ import { ColumnMenu, ExportButton, Grid, useGridSettings } from "../components/g
 import { bytes, Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section, Select, Tabs, unique, useTab, View } from "../components/kit";
 import { useSite } from "../components/shell";
 import { Loading, Notice, Pill, STATE, when } from "../components/ui";
+import { CategorySync, Explorer } from "./explorer";
 import { CapacityChart, ForecastNote, Meter } from "./storage";
 import { componentKey, componentName, PAGES, term, tip } from "../terms";
 
@@ -16,9 +17,15 @@ export const HEALTH = {
   maintenance: ["idle", "Maintenance"], unknown: ["unknown", "Unknown"],
 };
 export const Health = ({ status }) => <Pill state={status} />;
-const TYPES_BY_VENDOR = { veeam: ["server", "proxy", "repository", "scaleout", "protectiongroup"], commvault: ["client"] };
+const TYPES_BY_VENDOR = { veeam: ["server", "proxy", "repository", "scaleout", "protectiongroup", "mountserver", "wanaccelerator", "replica", "license", "malwareevent"], commvault: ["client"] };
 const typeOptions = (vendor) => (vendor ? TYPES_BY_VENDOR[vendor] : Object.values(TYPES_BY_VENDOR).flat()).map((t) => [t, componentName(t, vendor || TYPE_VENDOR[t])]);
 const TYPE_VENDOR = Object.fromEntries(Object.entries(TYPES_BY_VENDOR).flatMap(([vendor, types]) => types.map((t) => [t, vendor])));
+const TYPE_FACTS = {
+  platform: "Platform", restorePoints: "Restore points", sizeBytes: "Size in bytes", created: "Created", streams: "Streams",
+  trafficPort: "Traffic port", cacheSize: "Cache size", default: "Default", licensedInstances: "Licensed instances",
+  usedInstances: "Used instances", expires: "Expires", supportExpires: "Support expires", detected: "Detected",
+  machine: "Machine", detectedBy: "Detected by",
+};
 const RANK = ["offline", "degraded", "unknown", "maintenance", "online"];
 const keyOf = (c) => `${c.agent_id}|${c.source}|${c.component_id}`;
 const NONE = { q: "", vendor: "", site: "", type: "", status: "" };
@@ -53,6 +60,7 @@ export function ComponentDrawer({ component, onClose, onOpen }) {
           <Section title="Identity">
             <Facts items={[["Site", c.site], ["Host", c.meta.host], ["Path", c.meta.path], ["Vendor type", c.meta.vendorType], ["Vendor status", c.raw_status],
               ["Description", c.meta.description], ["Immutability", c.meta.immutability], ["Capacity tier", c.meta.capacityTier], ["Archive tier", c.meta.archiveTier],
+              ...Object.entries(TYPE_FACTS).filter(([key]) => c.meta[key] != null).map(([key, label]) => [label, String(c.meta[key])]),
               ["Vendor id", <code key="id" className="text-xs">{component_id}</code>], ["First seen", when(c.first_seen)], ["Last read", when(c.last_seen)]]} />
           </Section>
           )}
@@ -68,7 +76,7 @@ export function ComponentDrawer({ component, onClose, onOpen }) {
           <Section title="Connected components">
             {data.related.map((r, i) => (
               <button key={i} className="flex w-full cursor-pointer items-center gap-2 rounded px-1 py-1 text-left hover:bg-raised" onClick={() => onOpen(r.component)}>
-                <span className="muted w-28 shrink-0 text-xs">{r.direction === "to" ? r.kind : `has ${r.kind.replace("runs on", "proxy").replace("hosted on", "repository").replace("extent of", "extent")}`}</span>
+                <span className="muted w-28 shrink-0 text-xs">{r.direction === "to" ? r.kind : `has ${componentName(r.component.type, r.component.source).toLowerCase()}`}</span>
                 <span className="flex-1 truncate font-medium">{r.component.name}</span><Health status={r.component.status} />
               </button>
             ))}
@@ -200,7 +208,7 @@ export default function Infrastructure() {
               </section>
             ))}
           </div>
-          <Tabs value={tab} onChange={setTab} tabs={[["inventory", "Inventory", components.length], ["topology", "Topology"]]} />
+          <Tabs value={tab} onChange={setTab} tabs={[["inventory", "Inventory", components.length], ["explorer", "Explorer"], ["topology", "Topology"], ["sync", "Collection", data.categories.filter((c) => !c.ok).length || undefined]]} />
           {tab === "inventory" ? (
             <section className="panel overflow-hidden">
               <div className="flex flex-wrap gap-2 border-b border-line p-3">
@@ -214,6 +222,16 @@ export default function Infrastructure() {
               <Grid columns={COLUMNS} rows={shown} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={open}
                 empty={components.length ? "No components match these filters." : "Nothing collected yet. The agent reads infrastructure every few minutes."} />
             </section>
+          ) : tab === "explorer" ? (
+            <>
+              <div className="flex flex-wrap gap-2">
+                <SearchBox label="Search resources" value={filters.q} onChange={set("q")} />
+                <Select label="Health" value={filters.status} onChange={set("status")} options={Object.entries(HEALTH).map(([k, v]) => [k, v[1]])} />
+              </div>
+              <Explorer components={components} shown={shown} filtering={Boolean(filters.q || filters.status)} />
+            </>
+          ) : tab === "sync" ? (
+            <div className="space-y-4"><CategorySync servers={servers} categories={data.categories} /></div>
           ) : (
             <div className="space-y-4">
               <Topology servers={servers} components={components} onOpen={open} />

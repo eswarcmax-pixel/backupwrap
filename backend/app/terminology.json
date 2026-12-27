@@ -119,6 +119,41 @@
    "context": "Infrastructure and storage",
    "description": "Where Veeam stores backup files."
   },
+  "mount_server": {
+   "unified": "Mount Server",
+   "veeam": "Mount Server",
+   "commvault": null,
+   "context": "Backup Infrastructure",
+   "description": "Server that mounts backups for restores."
+  },
+  "wan_accelerator": {
+   "unified": "WAN Accelerator",
+   "veeam": "WAN Accelerator",
+   "commvault": null,
+   "context": "Backup Infrastructure",
+   "description": "Reduces traffic between sites for copy and replication jobs."
+  },
+  "replica": {
+   "unified": "Replica",
+   "veeam": "Replica",
+   "commvault": null,
+   "context": "Backup Infrastructure",
+   "description": "A copy of a virtual machine kept ready to start."
+  },
+  "license": {
+   "unified": "License",
+   "veeam": "License",
+   "commvault": null,
+   "context": "Backup Infrastructure",
+   "description": "The installed license of the backup server."
+  },
+  "malware_event": {
+   "unified": "Malware Detection Event",
+   "veeam": "Malware Detection Event",
+   "commvault": null,
+   "context": "Backup Infrastructure",
+   "description": "Suspicious activity the backup server recorded."
+  },
   "scale_out_repository": {
    "unified": "Scale-out Backup Repository",
    "veeam": "Scale-out Backup Repository",
@@ -419,6 +454,11 @@
   "repository": "backup_repository",
   "scaleout": "scale_out_repository",
   "protectiongroup": "protection_group",
+  "mountserver": "mount_server",
+  "wanaccelerator": "wan_accelerator",
+  "replica": "replica",
+  "license": "license",
+  "malwareevent": "malware_event",
   "client": "client"
  }
 }

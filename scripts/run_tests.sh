@@ -12,8 +12,10 @@ forget_attempts() { docker compose exec -T db psql -U backupwrap -qc "delete fro
 inside() { docker compose exec -T "$1" python - < "backend/tests/$2.py"; }
 clean() { docker compose exec -T db psql -U backupwrap -qc "delete from bw.org where name like 'e2e %'; delete from bw.users where email like '%@e2e.test'" >/dev/null; }
 
-run "unit" python -m unittest
-run "frontend unit" node --test frontend/tests/technologyResolver.test.mjs
+# in containers, with no network; the images are the ones the stack builds and its build uses
+contained() { docker run --rm --network none -v "$(pwd -W 2>/dev/null || pwd):/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 --entrypoint "$1" "$2" "${@:3}"; }
+run "unit" contained python backupwrap-python -m unittest
+run "frontend unit" contained node node:24-slim --test frontend/tests/technologyResolver.test.mjs
 up --build
 run "security (sign-up closed)" inside web security_test
 migration() { docker compose run --rm -T setup python - < backend/tests/migration_test.py; }

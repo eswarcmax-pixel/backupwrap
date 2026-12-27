@@ -1,9 +1,12 @@
 """Store what the agent read about infrastructure and capacity."""
 
+from datetime import datetime, timezone
+
 from psycopg.types.json import Jsonb
 
 STATUSES = ("online", "offline", "degraded", "maintenance", "unknown")
-TYPES = ("server", "proxy", "repository", "scaleout", "protectiongroup", "client")
+TYPES = ("server", "proxy", "repository", "scaleout", "protectiongroup", "client", "mountserver",
+         "wanaccelerator", "replica", "license", "malwareevent")
 
 
 def _text(value, size=300):
@@ -20,7 +23,7 @@ def store(conn, agent, source, report):
     problems = report.get("problems") if isinstance(report.get("problems"), list) else []
     if not ok:
         problems = [{"part": "inventory", "error": _text(report.get("error"), 500)}]
-    seen = []
+    seen, added = [], {}
     for item in items[:10000] if ok else []:
         if not isinstance(item, dict) or item.get("type") not in TYPES or not _text(item.get("id")):
             continue
@@ -33,7 +36,10 @@ def store(conn, agent, source, report):
         backup = _size(capacity.get("backup_bytes"))
         meta = {_text(k, 40): v[:500] if isinstance(v, str) else v for k, v in (item.get("meta") or {}).items()
                 if isinstance(v, (str, bool, int, float))}
-        links = [{"to": _text(link.get("to")), "kind": _text(link.get("kind"), 40)}
+        # Every link is what the vendor's own data states; none is inferred here, and none has been
+        # compared with the vendor console.
+        links = [{"to": _text(link.get("to")), "kind": _text(link.get("kind"), 40), "via": _text(link.get("via"), 60),
+                  "seen": datetime.now(timezone.utc).isoformat(timespec="seconds"), "verification": "vendor-reported"}
                  for link in (item.get("links") or [])[:50] if isinstance(link, dict)]
         vendor = capacity.get("vendor") if isinstance(capacity.get("vendor"), dict) else None
         before = conn.execute("select status from component where agent_id = %s and source = %s and component_id = %s",
@@ -60,11 +66,42 @@ def store(conn, agent, source, report):
                          "excluded.total_bytes, free_bytes = excluded.free_bytes, backup_bytes = excluded.backup_bytes",
                          (agent["id"], agent["org_id"], source, key[2], total, free, backup))
         seen.append(key[2])
-    # Something is only gone if every part was read successfully and it was not there.
-    if ok and not problems:
+        if not before:
+            added[item["type"]] = added.get(item["type"], 0) + 1
+    categories = [c for c in report.get("categories") or [] if isinstance(c, dict) and c.get("type") in TYPES][:40] \
+        if ok else []
+    if categories:  # each category answers for its own kind of resource
+        for category in categories:
+            store_category(conn, agent, source, category, seen, added.get(category["type"], 0))
+    elif ok and not problems:  # an older collector: gone only if every part was read and it was not there
         conn.execute("update component set present = false where agent_id = %s and source = %s "
                      "and not (component_id = any(%s))", (agent["id"], source, seen))
     conn.execute("insert into inventory_sync (agent_id, org_id, source, ok, components, problems) "
                  "values (%s, %s, %s, %s, %s, %s)",
                  (agent["id"], agent["org_id"], source, ok, len(seen), Jsonb(problems[:20])))
     conn.execute("delete from inventory_sync where agent_id = %s and at < now() - interval '14 days'", (agent["id"],))
+
+
+def store_category(conn, agent, source, category, seen, added):
+    """Record how one category was read. Only a complete, successful read can show that something is gone."""
+    kind, ok = category["type"], category.get("ok") is True
+    complete = ok and category.get("complete") is not False
+    removed = 0
+    if complete:
+        removed = conn.execute("update component set present = false where agent_id = %s and source = %s and type = %s "
+                               "and present and not (component_id = any(%s))",
+                               (agent["id"], source, kind, seen)).rowcount
+    found = conn.execute("select count(*) as n from component where agent_id = %s and source = %s and type = %s "
+                         "and component_id = any(%s)", (agent["id"], source, kind, seen)).fetchone()["n"]
+    seconds = category.get("seconds")
+    conn.execute(
+        "insert into resource_sync (agent_id, org_id, source, category, ok, complete, found, added, removed, seconds, "
+        "requests, error, error_kind, last_success) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+        "case when %s then now() end) on conflict (agent_id, source, category) do update set ok = excluded.ok, "
+        "complete = excluded.complete, found = excluded.found, added = excluded.added, removed = excluded.removed, "
+        "seconds = excluded.seconds, requests = excluded.requests, error = excluded.error, "
+        "error_kind = excluded.error_kind, at = now(), "
+        "last_success = coalesce(excluded.last_success, resource_sync.last_success)",
+        (agent["id"], agent["org_id"], source, _text(category.get("category"), 60), ok, complete, found, added, removed,
+         seconds if isinstance(seconds, (int, float)) else None, _size(category.get("requests")),
+         _text(category.get("error"), 500) or None, _text(category.get("error_kind"), 40) or None, ok))

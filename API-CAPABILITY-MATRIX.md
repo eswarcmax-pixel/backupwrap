@@ -42,3 +42,9 @@ names and types, never values.
 Permissions for every Commvault operation: not verified.
 
 Sign-in methods and what is unconfirmed: ONBOARDING.md. Protection and recovery-point calls: PROTECTION.md.
+
+## Discovery added for infrastructure (documented and simulated, not run against a real server)
+
+`GET /api/v1/license`, `/api/v1/replicas`, `/api/v1/backupInfrastructure/mountServers`,
+`/api/v1/backupInfrastructure/wanAccelerators`, `/api/v1/malwareDetection/events` (newest page). Roles:
+RESOURCE-CATALOG.md. Each category is collected, recorded and failed on its own.

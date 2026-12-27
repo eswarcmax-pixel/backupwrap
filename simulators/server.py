@@ -203,6 +203,19 @@ def veeam_infrastructure(path, query):
         if query.get("excludeExtents") == "true":
             return [r for r in REPOSITORIES if not r["id"].startswith("ext-")]
         return REPOSITORIES
+    if path == f"{base}/mountServers":  # the id is the managed server's id
+        return [{"id": MANAGED[0]["id"], "type": "Windows", "isDefault": True}]
+    if path == f"{base}/wanAccelerators":
+        return [{"id": "wan-1", "name": "wan01", "server": {"hostId": MANAGED[0]["id"], "streamsCount": 5,
+                 "trafficPort": 6165}, "cache": {"cacheSize": 100, "cacheSizeUnit": "GB"}}]
+    if path == "/api/v1/replicas":
+        return [{"id": "rep-dr-web01", "type": "Snapshot", "jobId": "dr", "name": "prod-web01_replica",
+                 "platformName": "VMware", "creationTime": iso(hours_ago(24 * 20)), "state": "Ready",
+                 "restorePointsCount": 7, "replicaSizeBytes": 42 * 1024 ** 3}]
+    if path == "/api/v1/malwareDetection/events":
+        return [{"id": "mw-1", "type": "EncryptedData", "typeDisplayName": "Encrypted data", "severity": "Suspicious",
+                 "state": "Created", "detectionTimeUtc": iso(hours_ago(30)), "source": "InternalVeeamDetector",
+                 "machine": {"displayName": "files01"}, "details": "Simulated event"}]
     return {f"{base}/managedServers": MANAGED, f"{base}/proxies/states": PROXIES,
             f"{base}/scaleOutRepositories": SCALE_OUT, "/api/v1/agents/protectionGroups": GROUPS}.get(path)
 
@@ -321,6 +334,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(401)
         if (method, url.path) == ("GET", "/api/v1/serverInfo"):
             return self.reply(200, {"name": "simulator", "buildVersion": "13.0.0 (simulator)"})
+        if (method, url.path) == ("GET", "/api/v1/license"):
+            return self.reply(200, {"status": "Valid", "edition": "EnterprisePlus", "type": "Subscription",
+                                    "instanceLicenseSummary": {"licensedInstancesNumber": 100, "usedInstancesNumber": 37,
+                                                               "expirationDate": "2027-06-30T00:00:00Z"}})
         if (method, url.path) == ("GET", "/api/v1/jobs/states"):
             query = dict(urllib.parse.parse_qsl(url.query))
             skip, limit = int(query.get("skip", 0)), int(query.get("limit", 200))

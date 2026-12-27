@@ -16,6 +16,7 @@ from app.audit import audit, job_resource
 
 BASE, ORIGIN = "http://localhost:3000", "http://localhost:3100"
 SERVERS, JOBS_EACH, DAYS = 50, 100, 30
+COMPONENTS_EACH, ASSETS_EACH = 100, 100
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
 
@@ -50,13 +51,22 @@ try:
             conn.execute("insert into job_event (org_id, agent_id, source, job_id, name, state, at) "
                          "select %s, %s, 'veeam', 'job-' || i, 'Job ' || i, 'success', now() - make_interval(days => d) "
                          "from generate_series(1, %s) i, generate_series(0, %s) d", (org, agent, JOBS_EACH, DAYS - 1))
+            conn.execute("insert into component (agent_id, org_id, source, component_id, type, name, status, links) "
+                         "select %s, %s, 'veeam', 'proxy:' || i, 'proxy', 'proxy ' || i, 'online', "
+                         "'[{\"to\": \"proxy:1\", \"kind\": \"runs on\"}]' from generate_series(1, %s) i",
+                         (agent, org, COMPONENTS_EACH))
+            conn.execute("insert into asset (id, org_id, key, agent_id, source, native_id, name, kind) "
+                         "select %s || '-a' || i, %s, %s || ':veeam:' || i, %s, 'veeam', i::text, 'vm ' || i, 'VMware VM' "
+                         "from generate_series(1, %s) i", (agent, org, agent, agent, ASSETS_EACH))
     agent = f"scale-{org}-0"
     with db.for_org(org):
         audit(org, "t", "operation.start", "Job 1", resource=job_resource(agent, "veeam", "job-1"))
         audit(org, "t", "operation.stop", "Job 1", resource=job_resource(f"scale-{org}-1", "veeam", "job-1"))
-    print(f"data: {SERVERS} servers, {SERVERS * JOBS_EACH} jobs, {SERVERS * JOBS_EACH * DAYS} history rows")
+    print(f"data: {SERVERS} servers, {SERVERS * JOBS_EACH} jobs, {SERVERS * JOBS_EACH * DAYS} history rows, "
+          f"{SERVERS * COMPONENTS_EACH} components, {SERVERS * ASSETS_EACH} workloads")
     one = urllib.parse.urlencode({"agent_id": agent, "source": "veeam", "job_id": "job-1"})
-    for path in ("/api/dashboard", "/api/jobs", f"/api/jobs/detail?{one}", "/api/history"):
+    for path in ("/api/dashboard", "/api/jobs", f"/api/jobs/detail?{one}", "/api/history", "/api/infrastructure",
+                 "/api/protection"):
         times = []
         for _ in range(3):
             data, seconds, size = call(path)

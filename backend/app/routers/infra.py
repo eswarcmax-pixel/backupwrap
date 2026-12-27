@@ -41,7 +41,10 @@ def infrastructure(t=Depends(tenant)):
         "where s.org_id = %s order by a.name, s.source", STALE_MINUTES, org)
     syncs = db.all_rows("select distinct on (agent_id, source) agent_id, source, ok, components, problems, at "
                         "from inventory_sync where org_id = %s order by agent_id, source, at desc", org)
-    return {"servers": servers, "components": components(org), "syncs": syncs}
+    categories = db.all_rows(
+        "select agent_id, source, category, ok, complete, found, added, removed, seconds, requests, error, error_kind, "
+        "at, last_success from resource_sync where org_id = %s order by category", org)
+    return {"servers": servers, "components": components(org), "syncs": syncs, "categories": categories}
 
 
 @router.get("/infrastructure/component")
@@ -64,6 +67,8 @@ def component(agent_id: str, source: str, component_id: str, t=Depends(tenant)):
                                  "order by opened_at desc limit 20", *key)
     vendor_id = component_id.split(":", 1)[-1]
     column = "workload_id" if found["type"] == "client" else "repository_id"
+    if found["type"] == "replica":  # a replica names the job that makes it
+        column, vendor_id = "job_id", str(found["meta"].get("job") or "")
     jobs = db.all_rows(f"select job_id, name, state from job where org_id = %s and agent_id = %s and source = %s "
                        f"and {column} = %s order by lower(name)", t["org_id"], agent_id, source, vendor_id)
     points = history(t["org_id"], 365).get((agent_id, source, component_id), [])

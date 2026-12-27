@@ -5,6 +5,7 @@ import { api } from "../api";
 import { setPref } from "../prefs";
 import { PRODUCTS } from "./blocks";
 import { allowed, THEMES, useSite } from "./shell";
+import { componentPath, workloadPath } from "../paths";
 import { actionLabel, componentName } from "../terms";
 
 const PER_GROUP = 6;
@@ -15,7 +16,7 @@ export default function Palette({ me, onClose }) {
   const { sites, setSite } = useSite();
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
-  const [found, setFound] = useState({ jobs: [], components: [], incidents: [], operations: [] });
+  const [found, setFound] = useState({ jobs: [], components: [], incidents: [], operations: [], workloads: [] });
   const [failed, setFailed] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -25,13 +26,15 @@ export default function Palette({ me, onClose }) {
     load("/infrastructure", "components");
     load("/incidents", "incidents");
     load("/activity", "operations", "actions");
+    load("/protection", "workloads", "assets");
   }, []);
 
   const go = (path) => () => navigate(path);
   const items = [
     ...allowed(me).flatMap(([, links]) => links).map(([path, label]) => ({ group: "Go to", label, run: go(`/app${path && `/${path}`}`) })),
     ...found.jobs.map((j) => ({ group: "Jobs", label: j.name, detail: `${PRODUCTS[j.source].label} · ${j.agent}`, extra: j.workload, run: go(`/app/jobs?open=${encodeURIComponent(`${j.agent_id}|${j.source}|${j.job_id}`)}`) })),
-    ...found.components.map((c) => ({ group: "Backup Infrastructure", label: c.name, detail: `${componentName(c.type, c.source)} · ${c.agent}`, extra: c.meta.host, run: go(`/app/infrastructure?q=${encodeURIComponent(c.name)}`) })),
+    ...found.components.map((c) => ({ group: "Backup Infrastructure", label: c.name, detail: `${componentName(c.type, c.source)} · ${c.agent}`, extra: c.meta.host, run: go(componentPath(c)) })),
+    ...found.workloads.map((a) => ({ group: "Protected workloads", label: a.name, detail: `${a.kind || a.platform || "Workload"}${a.agent ? ` · ${a.agent}` : ""}`, extra: a.platform, run: go(workloadPath(a.id)) })),
     ...found.incidents.filter((i) => !i.resolved_at).map((i) => ({ group: "Alerts", label: i.title, run: go("/app/incidents") })),
     ...found.operations.map((o) => ({ group: "Operations", label: `${actionLabel(o.action, o.source)} · ${o.job_name}`, detail: o.status, run: go("/app/live") })),
     ...sites.map((s) => ({ group: "Sites", label: s, detail: "Show only this site", run: () => setSite(s) })),
@@ -60,7 +63,7 @@ export default function Palette({ me, onClose }) {
       className="popover mx-auto mt-[12vh] w-[min(38rem,calc(100%-2rem))] !rounded-xl p-0 text-ink backdrop:bg-black/60">
       <label className="flex items-center gap-2.5 border-b border-line px-4">
         <Search className="muted size-4" />
-        <input autoFocus className="h-12 flex-1 bg-transparent text-sm outline-none" placeholder="Search jobs, servers, repositories, alerts, pages…"
+        <input autoFocus className="h-12 flex-1 bg-transparent text-sm outline-none" placeholder="Search jobs, workloads, infrastructure, alerts, pages…"
           role="combobox" aria-expanded="true" aria-controls="results" aria-activedescendant={flat.length ? `result-${at}` : undefined}
           value={query} onChange={(e) => { setQuery(e.target.value); setAt(0); }} onKeyDown={keys} />
       </label>
