@@ -10,8 +10,8 @@ RUN npm run build
 # 2. Serve it from the Python API.
 FROM python:3.12-slim
 WORKDIR /app
-COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY backend/requirements.lock .
+RUN pip install --no-cache-dir -r requirements.lock
 COPY backend/app ./app
 COPY backupwrap ./backupwrap
 COPY --from=frontend /app/dist ./static

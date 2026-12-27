@@ -1,5 +1,5 @@
 *
-!backend/requirements.txt
+!backend/requirements.lock
 !backend/app
 !backupwrap
 !frontend
