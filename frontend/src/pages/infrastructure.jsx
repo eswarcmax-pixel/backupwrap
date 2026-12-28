@@ -3,9 +3,10 @@ import { ResourceIcon } from "../components/icons";
 import { useState } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { componentPath, jobPath } from "../paths";
+import { Download } from "lucide-react";
 import { useResource } from "../api";
 import { ago, PRODUCTS } from "../components/blocks";
-import { ColumnMenu, ExportButton, Grid, useGridSettings } from "../components/grid";
+import { ColumnMenu, Grid, PAGE, useGridSettings } from "../components/grid";
 import { bytes, Drawer, Facts, Figures, Heading, SavedViews, SearchBox, Section, Select, Tabs, unique, useTab, View } from "../components/kit";
 import { useSite } from "../components/shell";
 import { Loading, Notice, Pill, STATE, useUi, when } from "../components/ui";
@@ -20,7 +21,7 @@ export const HEALTH = {
   maintenance: ["idle", "Maintenance"], unknown: ["unknown", "Unknown"],
 };
 export const Health = ({ status }) => <Pill state={status} />;
-const TYPES_BY_VENDOR = { veeam: ["server", "proxy", "repository", "scaleout", "protectiongroup", "mountserver", "wanaccelerator", "replica", "license", "malwareevent"], commvault: ["commserve", "client", "clientgroup", "mediaagent", "library", "tapedrive", "storagepool", "storagepolicy", "storagecopy", "ddb", "ddbpartition", "plan", "ida", "instance", "backupset", "subclient", "subclientpolicy", "hypervisor", "accessnode", "indexserver", "schedulepolicy", "schedule", "alertrule", "consolealert", "cvevent", "cvuser", "cvusergroup", "cvrole", "organization", "cvworkflow", "keyprovider", "cvlicense", "replicationgroup", "failovergroup", "recoverygroup", "recoverytarget", "drdestination", "operationwindow"] };
+const TYPES_BY_VENDOR = { veeam: ["server", "proxy", "repository", "scaleout", "protectiongroup", "mountserver", "wanaccelerator", "replica", "license", "malwareevent"], commvault: ["commserve", "client", "clientgroup", "mediaagent", "library", "tapedrive", "storagepool", "storagepolicy", "storagecopy", "ddb", "ddbpartition", "plan", "ida", "instance", "backupset", "subclient", "subclientpolicy", "hypervisor", "accessnode", "indexserver", "schedulepolicy", "schedule", "alertrule", "consolealert", "cvevent", "cvuser", "cvusergroup", "cvrole", "organization", "cvworkflow", "keyprovider", "cvlicense", "replicationgroup", "failovergroup", "recoverygroup", "recoverytarget", "drdestination", "operationwindow", "vm"] };
 const typeOptions = (vendor) => (vendor ? TYPES_BY_VENDOR[vendor] : Object.values(TYPES_BY_VENDOR).flat()).map((t) => [t, componentName(t, vendor || TYPE_VENDOR[t])]);
 const TYPE_VENDOR = Object.fromEntries(Object.entries(TYPES_BY_VENDOR).flatMap(([vendor, types]) => types.map((t) => [t, vendor])));
 const TYPE_FACTS = {
@@ -167,8 +168,11 @@ export function ComponentDrawer({ component, onClose, onOpen }) {
 const ROW = 46, BOX = 34, WIDTH = 190, GAP = 58;
 
 /** Only links the vendor data states are drawn. */
-function Topology({ servers, components, onOpen }) {
-  return servers.map((server) => {
+function Topology({ servers, onOpen }) {
+  const resource = useResource("/infrastructure/list?type=server,proxy,repository,scaleout&sort=type,name&size=500", 30);
+  if (!resource.data) return resource.error ? <Notice tone="error">{resource.error}</Notice> : <Loading />;
+  const { rows: components, total } = resource.data;
+  const drawn = servers.map((server) => {
     const mine = components.filter((c) => c.agent_id === server.agent_id && c.source === server.source);
     const columns = [
       [term("backup_server", server.source), [{ component_id: "backupserver", name: `${PRODUCTS[server.source].label} · ${server.agent}`, status: !server.ok ? "offline" : server.stale ? "unknown" : "online", links: [] }]],
@@ -215,6 +219,7 @@ function Topology({ servers, components, onOpen }) {
       </section>
     );
   });
+  return <>{total > components.length && <Notice>The diagram shows the first {components.length} of {total.toLocaleString()} servers, proxies and repositories.</Notice>}{drawn}</>;
 }
 
 export default function Infrastructure() {
@@ -228,41 +233,48 @@ export default function Infrastructure() {
   const navigate = useNavigate();
   const open = (c) => navigate(componentPath(c));
   const { site } = useSite();
+  const wanted = Object.fromEntries(Object.entries({ ...filters, site: filters.site || site,
+    sort: settings.sorts.map((s) => (s.direction < 0 ? "-" : "") + s.key).join(",") }).filter(([, v]) => v));
+  const query = new URLSearchParams(wanted).toString();
+  const [paged, setPaged] = useState({ query, page: 0 });
+  const page = paged.query === query ? paged.page : 0;  // other filters or order: back to the first page
+  const list = useResource(`/infrastructure/list?${query}&page=${page}&size=${PAGE}`, 30);
 
   return (
     <View resource={resource}>{(data) => {
       const { syncs } = data;
       const servers = data.servers.filter((s) => !site || s.site === site);
-      const components = data.components.filter((c) => !site || c.site === site);
-      const shown = components.filter((c) => (!filters.vendor || c.source === filters.vendor) && (!filters.site || c.site === filters.site)
-        && (!filters.type || c.type === filters.type) && (!filters.status || c.status === filters.status)
-        && `${c.name} ${c.meta.host ?? ""} ${c.meta.vendorType ?? ""} ${c.component_id}`.toLowerCase().includes(filters.q.toLowerCase()));
-      const figure = (status, label, tone) => ({ label, tone, value: components.filter((c) => c.status === status).length,
+      const components = data.summary.filter((c) => !site || c.site === site);  // counts, not the resources
+      const count = (rows) => rows.reduce((total, r) => total + r.n, 0);
+      const all = count(components);
+      const narrowed = components.filter((c) => (!filters.vendor || c.source === filters.vendor) && (!filters.site || c.site === filters.site)
+        && (!filters.type || c.type === filters.type) && (!filters.status || c.status === filters.status));
+      const figure = (status, label, tone) => ({ label, tone, value: count(components.filter((c) => c.status === status)),
         active: filters.status === status, onClick: () => set("status")(filters.status === status ? "" : status) });
       const problems = syncs.flatMap((s) => s.problems.map((p) => ({ ...p, source: s.source, agent: servers.find((x) => x.agent_id === s.agent_id)?.agent })));
       const groups = (get) => Object.entries(Object.groupBy(components, get));
       return (
         <>
           <Heading title={PAGES.infrastructure} note={`${site || "All sites"} · what your backup servers report, read-only.`}>
-            {tab === "inventory" && <><ExportButton name="infrastructure" columns={COLUMNS} rows={shown} /><SavedViews page="infrastructure" current={filters} onApply={setFilters} /><ColumnMenu columns={COLUMNS} settings={settings} onChange={setSettings} defaults={defaults} /></>}
+            {tab === "inventory" && <><a className="btn" href={`/api/infrastructure/export.csv?${query}`} title="The rows matching your filters" download><Download className="size-4" />CSV</a><SavedViews page="infrastructure" current={filters} onApply={setFilters} /><ColumnMenu columns={COLUMNS} settings={settings} onChange={setSettings} defaults={defaults} /></>}
           </Heading>
           {servers.filter((s) => s.stale || !s.ok).map((s) => <Notice key={s.agent_id + s.source} tone={s.ok ? "warning" : "error"}>{PRODUCTS[s.source].label} at {s.agent}: {s.ok ? "data is stale" : s.error}. Last successful read: {ago(s.last_success)}.</Notice>)}
           {problems.map((p, i) => <Notice key={i}>{PRODUCTS[p.source].label} at {p.agent}: {p.part} could not be read, so earlier results are kept. {p.error}</Notice>)}
-          {servers.some((s) => s.source === "commvault") && <Notice>Commvault is read as its API pages and Python SDK describe, and has not been tried on a real CommServe. Health is not judged, and mount paths, data paths and virtual machines are not collected.</Notice>}
+          {servers.some((s) => s.source === "commvault") && <Notice>Commvault is read as its API pages and Python SDK describe, and has not been tried on a real CommServe. Health is not judged, and mount paths and data paths are not collected.</Notice>}
           <Figures items={[figure("online", "Online"), figure("offline", "Offline", "bad"), figure("degraded", "Degraded", "warn"), figure("maintenance", "Maintenance"), figure("unknown", "Unknown")]} />
           <div className="grid gap-4 md:grid-cols-2">
             {[["By vendor", groups((c) => PRODUCTS[c.source].label)], ["By site", groups((c) => c.site || "No site")]].map(([title, list]) => (
               <section key={title} className="panel p-4">
                 <h2 className="mb-2 font-semibold">{title}</h2>
                 {list.map(([name, items]) => {
-                  const bad = items.filter((c) => c.status === "offline" || c.status === "degraded").length;
-                  return <p key={name} className="flex justify-between py-0.5"><span>{name}</span><span className="muted">{items.length} components · <span className={bad ? "font-semibold text-bad" : ""}>{bad} need attention</span></span></p>;
+                  const bad = count(items.filter((c) => c.status === "offline" || c.status === "degraded"));
+                  return <p key={name} className="flex justify-between py-0.5"><span>{name}</span><span className="muted">{count(items).toLocaleString()} components · <span className={bad ? "font-semibold text-bad" : ""}>{bad} need attention</span></span></p>;
                 })}
                 {!list.length && <p className="muted">Nothing collected yet.</p>}
               </section>
             ))}
           </div>
-          <Tabs value={tab} onChange={setTab} tabs={[["inventory", "Inventory", components.length], ["explorer", "Explorer"], ["topology", "Topology"], ["sync", "Collection", data.categories.filter((c) => !c.ok).length || undefined]]} />
+          <Tabs value={tab} onChange={setTab} tabs={[["inventory", "Inventory", all], ["explorer", "Explorer"], ["topology", "Topology"], ["sync", "Collection", data.categories.filter((c) => !c.ok).length || undefined]]} />
           {tab === "inventory" ? (
             <section className="panel overflow-hidden">
               <div className="flex flex-wrap gap-2 border-b border-line p-3">
@@ -273,8 +285,10 @@ export default function Infrastructure() {
                 <Select label="Health" value={filters.status} onChange={set("status")} options={Object.entries(HEALTH).map(([k, v]) => [k, v[1]])} />
                 {Object.values(filters).some(Boolean) && <button className="btn" onClick={() => setFilters(NONE)}>Clear</button>}
               </div>
-              <Grid columns={COLUMNS} rows={shown} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={open}
-                empty={components.length ? "No components match these filters." : "Nothing collected yet. The agent reads infrastructure every few minutes."} />
+              {list.error && <Notice tone="error">{list.error}</Notice>}
+              <Grid columns={COLUMNS} rows={list.data?.rows ?? []} rowKey={keyOf} settings={settings} onSettings={setSettings} onOpen={open}
+                server={{ total: list.data?.total ?? 0, page, onPage: (next) => setPaged({ query, page: next }) }}
+                empty={!list.data ? "Loading…" : all ? "No components match these filters." : "Nothing collected yet. The agent reads infrastructure every few minutes."} />
             </section>
           ) : tab === "explorer" ? (
             <>
@@ -282,13 +296,13 @@ export default function Infrastructure() {
                 <SearchBox label="Search resources" value={filters.q} onChange={set("q")} />
                 <Select label="Health" value={filters.status} onChange={set("status")} options={Object.entries(HEALTH).map(([k, v]) => [k, v[1]])} />
               </div>
-              <Explorer components={components} shown={shown} filtering={Boolean(filters.q || filters.status)} />
+              <Explorer key={query} summary={narrowed} filters={wanted} />
             </>
           ) : tab === "sync" ? (
             <div className="space-y-4"><CategorySync servers={servers} categories={data.categories} /></div>
           ) : (
             <div className="space-y-4">
-              <Topology servers={servers} components={components} onOpen={open} />
+              <Topology servers={servers} onOpen={open} />
               {!servers.length && <p className="muted">No backup servers are connected.</p>}
             </div>
           )}

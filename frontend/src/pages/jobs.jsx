@@ -138,10 +138,13 @@ export const LogLines = ({ logs }) => (
 );
 
 function Related({ job }) {
-  const resource = useResource("/infrastructure");
-  if (!resource.data) return resource.error ? <Notice tone="error">{resource.error}</Notice> : <Loading />;
-  const mine = resource.data.components.filter((c) => c.agent_id === job.agent_id && c.source === job.source);
-  const linked = mine.filter((c) => (job.repository_id && c.component_id.endsWith(`:${job.repository_id}`)) || (job.workload && c.type === "client" && c.name === job.workload));
+  const ask = (more) => `/infrastructure/list?${new URLSearchParams({ agent_id: job.agent_id, vendor: job.source, size: 50, ...more })}`;
+  const stores = useResource(ask({ q: job.repository_id ? `:${job.repository_id}` : "-none-" }));
+  const clients = useResource(ask({ q: job.workload || "-none-", type: "client" }));
+  const error = stores.error || clients.error;
+  if (!stores.data || !clients.data) return error ? <Notice tone="error">{error}</Notice> : <Loading />;
+  const linked = [...stores.data.rows.filter((c) => job.repository_id && c.component_id.endsWith(`:${job.repository_id}`)),
+    ...clients.data.rows.filter((c) => c.name === job.workload)];
   if (!linked.length) return <p className="muted">The vendor data does not link this job to a repository or client.</p>;
   return (
     <ul className="divide-y divide-line rounded-md border border-line">

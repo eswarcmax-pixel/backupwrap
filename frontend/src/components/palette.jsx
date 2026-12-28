@@ -23,17 +23,25 @@ export default function Palette({ me, onClose }) {
     ref.current.showModal();
     const load = (path, key, field = key) => api(path).then((data) => setFound((f) => ({ ...f, [key]: data[field] }))).catch(() => setFailed(true));
     load("/jobs", "jobs");
-    load("/infrastructure", "components");
     load("/incidents", "incidents");
     load("/activity", "operations", "actions");
     load("/protection", "workloads", "assets");
   }, []);
 
+  useEffect(() => {
+    const q = query.trim();
+    let current = true;
+    if (q.length < 2) setFound((f) => ({ ...f, components: [] }));
+    else api(`/infrastructure/list?${new URLSearchParams({ q, size: PER_GROUP })}`)
+      .then((data) => current && setFound((f) => ({ ...f, components: data.rows }))).catch(() => current && setFailed(true));
+    return () => { current = false; };
+  }, [query]);
+
   const go = (path) => () => navigate(path);
   const items = [
     ...allowed(me).flatMap(([, links]) => links).map(([path, label]) => ({ group: "Go to", label, run: go(`/app${path && `/${path}`}`) })),
     ...found.jobs.map((j) => ({ group: "Jobs", label: j.name, detail: `${PRODUCTS[j.source].label} · ${j.agent}`, extra: j.workload, run: go(`/app/jobs?open=${encodeURIComponent(`${j.agent_id}|${j.source}|${j.job_id}`)}`) })),
-    ...found.components.map((c) => ({ group: "Backup Infrastructure", label: c.name, detail: `${componentName(c.type, c.source)} · ${c.agent}`, extra: c.meta.host, run: go(componentPath(c)) })),
+    ...found.components.map((c) => ({ group: "Backup Infrastructure", label: c.name, detail: `${componentName(c.type, c.source)} · ${c.agent}`, extra: c.meta.host, run: go(componentPath(c)), matched: true })),
     ...found.workloads.map((a) => ({ group: "Protected workloads", label: a.name, detail: `${a.kind || a.platform || "Workload"}${a.agent ? ` · ${a.agent}` : ""}`, extra: a.platform, run: go(workloadPath(a.id)) })),
     ...found.incidents.filter((i) => !i.resolved_at).map((i) => ({ group: "Alerts", label: i.title, run: go("/app/incidents") })),
     ...found.operations.map((o) => ({ group: "Operations", label: `${actionLabel(o.action, o.source)} · ${o.job_name}`, detail: o.status, run: go("/app/live") })),
@@ -41,7 +49,7 @@ export default function Palette({ me, onClose }) {
     ...THEMES.map(([key, label]) => ({ group: "Preferences", label: `Theme: ${label}`, run: () => setPref("theme", key) })),
   ];
   const q = query.trim().toLowerCase();
-  const matching = items.filter((i) => (q ? `${i.label} ${i.detail ?? ""} ${i.extra ?? ""}`.toLowerCase().includes(q) : i.group === "Go to"));
+  const matching = items.filter((i) => (i.matched ? q.length >= 2 : q ? `${i.label} ${i.detail ?? ""} ${i.extra ?? ""}`.toLowerCase().includes(q) : i.group === "Go to"));
   const groups = [...new Set(matching.map((i) => i.group))].map((g) => [g, matching.filter((i) => i.group === g).slice(0, g === "Go to" ? 20 : PER_GROUP)]);
   const flat = groups.flatMap(([, list]) => list);
   const choose = (item) => { onClose(); item.run(); };

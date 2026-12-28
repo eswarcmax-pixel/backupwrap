@@ -201,6 +201,7 @@
   {"method": "GET", "path": "/CommServ", "resource": "CommServe", "via": "cvpysdk"},
   {"method": "GET", "path": "/V2/MediaAgents", "resource": "MediaAgent", "via": "cvpysdk"},
   {"method": "GET", "path": "/Library", "resource": "library", "via": "cvpysdk"},
+  {"method": "GET", "path": "/v4/VirtualMachines", "resource": "client", "via": "cvpysdk"},
   {"method": "GET", "path": "/v4/user", "resource": "user", "via": "cvpysdk"},
   {"method": "GET", "path": "/V4/UserGroup", "resource": "user group", "via": "cvpysdk"},
   {"method": "GET", "path": "/V4/Role", "resource": "role", "via": "cvpysdk"},

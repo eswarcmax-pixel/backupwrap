@@ -68,13 +68,14 @@ export default function Command() {
       const ids = new Set(agents.map((a) => a.id));
       const incidents = data.incidents.filter((i) => !site || ids.has(i.agent_id));
       const broken = data.broken.filter((b) => agents.some((a) => a.name === b.agent));
-      const components = (infrastructure.data?.components ?? []).filter((c) => !site || c.site === site);
+      const components = (infrastructure.data?.summary ?? []).filter((c) => !site || c.site === site);
       const stores = (storage.data?.resources ?? []).filter((r) => r.counted && (!site || r.site === site));
       const fresh = jobs.filter((j) => !j.stale);
       const finished = fresh.filter((j) => ["success", "warning", "failed"].includes(j.state));
       const good = finished.filter((j) => j.state !== "failed").length;
-      const online = components.filter((c) => c.status === "online").length;
-      const known = components.filter((c) => c.status !== "unknown").length;
+      const counted = (wanted) => components.filter(wanted).reduce((n, c) => n + c.n, 0);
+      const online = counted((c) => c.status === "online");
+      const known = counted((c) => c.status !== "unknown");
       const total = stores.reduce((n, r) => n + r.total_bytes, 0);
       const used = stores.reduce((n, r) => n + r.used_bytes, 0);
       const stale = jobs.length - fresh.length;

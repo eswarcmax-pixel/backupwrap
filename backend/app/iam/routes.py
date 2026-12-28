@@ -42,6 +42,8 @@ ROUTES = _table([[
 
     ("GET", "/infrastructure", ("infrastructure.view", PART)),
     ("GET", "/infrastructure/component", ("infrastructure.view", PART)),
+    ("GET", "/infrastructure/list", ("infrastructure.view", PART)),
+    ("GET", "/infrastructure/export.csv", ("infrastructure.view", PART)),
     ("GET", "/storage", ("storage.view", PART)), ("GET", "/storage/export.csv", ("storage.view", PART)),
     ("PUT", "/storage/settings", ("storage.manage", ORG)),
     ("GET", "/incidents", ("incidents.view", PART)),

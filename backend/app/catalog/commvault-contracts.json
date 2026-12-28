@@ -338,5 +338,10 @@
   "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/operation_window.py",
   "evidence": "SDK reply parsing; API page not read",
   "reply": "{error.errorCode, operationWindow[].{ruleId, name, ruleEnabled}}"
+ },
+ "GET /v4/VirtualMachines": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/client.py",
+  "evidence": "SDK reply parsing; API page not read; no paging parameter",
+  "reply": "virtualMachines[].{name, hypervisor.name, vendor, displayName}"
  }
 }

@@ -52,6 +52,7 @@ IMPLEMENTED = {
         "POST /Job/{jobId}/action/pause", "POST /Job/{jobId}/action/resume", "POST /DoBrowse", "POST /CreateTask",
         "GET /Library/{libraryId}",
         "GET /v4/user",
+        "GET /v4/VirtualMachines",
         "GET /V4/UserGroup",
         "GET /V4/Role",
         "GET /CommcellRegistrationInformation",

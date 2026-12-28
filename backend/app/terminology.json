@@ -581,6 +581,13 @@
    "commvault": "Operation Window",
    "context": "Scheduling",
    "description": "A rule restricting when operations run."
+  },
+  "cv_virtual_machine": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Virtual Machine",
+   "context": "Virtualization",
+   "description": "A virtual machine the CommServe lists. Being listed does not mean it is protected."
   }
  },
  "actions": {
@@ -1165,6 +1172,7 @@
   "recoverygroup": "cv_recovery_group",
   "recoverytarget": "cv_recovery_target",
   "drdestination": "cv_dr_destination",
-  "operationwindow": "cv_operation_window"
+  "operationwindow": "cv_operation_window",
+  "vm": "cv_virtual_machine"
  }
 }

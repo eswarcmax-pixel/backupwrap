@@ -31,12 +31,20 @@ export const ServerJobs = ({ server }) => (
   </Section>
 );
 
-export const ServerInfrastructure = ({ server }) => (
-  <Section title="Infrastructure">
-    <List path="/infrastructure" server={server} pick={(d) => d.components} head={["Component", "Type", "Status"]} empty="No components have been read from this server."
-      row={(c) => <tr key={c.component_id}><td><Link className="link" to={componentPath(c)}>{c.name}</Link></td><td>{c.meta?.vendorType || c.type}</td><td><Pill state={c.status} /></td></tr>} />
-  </Section>
-);
+export function ServerInfrastructure({ server }) {
+  const resource = useResource(`/infrastructure/list?${new URLSearchParams({ agent_id: server.data_agent_id, vendor: server.vendor, sort: "type,name", size: 200 })}`, 30);
+  return (
+    <Section title="Infrastructure">
+      <View resource={resource}>{({ rows, total }) => (!rows.length ? <p className="muted text-[13px]">No components have been read from this server.</p> : (
+        <div className="overflow-x-auto">
+          <table className="table"><thead><tr>{["Component", "Type", "Status"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+            <tbody>{rows.map((c) => <tr key={c.component_id}><td><Link className="link" to={componentPath(c)}>{c.name}</Link></td><td>{c.meta?.vendorType || c.type}</td><td><Pill state={c.status} /></td></tr>)}</tbody></table>
+          {total > rows.length && <p className="muted text-xs">{rows.length} of {total.toLocaleString()}. <Link className="link" to="/app/infrastructure">Open Backup Infrastructure</Link> to see the rest.</p>}
+        </div>
+      ))}</View>
+    </Section>
+  );
+}
 
 export const ServerStorage = ({ server }) => (
   <Section title="Storage">

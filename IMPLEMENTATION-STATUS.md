@@ -38,24 +38,30 @@ Real-server validation is blocked: it needs your authorization and an independen
 
 ## Commvault discovery (read-only)
 
-62 of 217 listed operations are built (see COMMVAULT-FEATURE-CATALOG.md): job details, events, console alerts and alert
+63 of 217 listed operations are built (see COMMVAULT-FEATURE-CATALOG.md): job details, events, console alerts and alert
 definitions; clients, groups, agents, instances, virtualization clients, access nodes and index servers; MediaAgents,
 libraries, storage pools, policies, copies and deduplication databases; backup sets, subclients with content, plans and
 what they protect; schedule policies and schedules. Unit and simulator tested; **not tried on a real CommServe**. Where an
 API page shows only an XML sample, the JSON key names are assumed to match.
 
-Not built: job advanced details, client hierarchy and additional settings, mount paths, data paths, virtual machines,
-datacenters, clusters, VM groups, operation windows and a schedule calendar. Health is not judged for any of them.
+Not built: job advanced details, client hierarchy and additional settings, mount paths, data paths,
+datacenters, clusters, VM groups and a schedule calendar. Health is not judged for any of them.
+
+Virtual machines are listed by name, hypervisor and vendor, from `GET /v4/VirtualMachines` as the SDK reads it. The
+reply names no id, so a machine is identified by hypervisor and name (a renamed or moved machine appears as a new one),
+and being listed says nothing about whether it is protected. The SDK sends no paging parameter; whether a real CommServe
+returns every machine in one reply is not known.
 
 Lists are read whole. Details that take one request per object are read 500 parents per sync with 4 requests in flight
 (`BACKUPWRAP_DETAIL_BUDGET`, `BACKUPWRAP_COLLECT_CONCURRENCY`), carrying on from a checkpoint; the Collection tab says
 how far each category is. Something is marked as removed only after a whole pass has not seen it. A direct connection's
 checkpoint is kept in the database; a site agent's is lost when it restarts.
 
-Scale test with synthetic data (`scripts/scale_collection.py`, one CommCell): 10,000 clients and 20,000 subclients were
-all held after 4 syncs of 2,500 clients, storing each sync in 12 to 17 seconds; 20,000 jobs with 100,000 executions
-stored in 75 seconds. **Not solved:** the inventory screen receives every object at once (40,001 objects, 30 MB), and
-virtual machines were not part of the test because Commvault virtual machine discovery is not built.
+Scale test with synthetic data (`scripts/scale_collection.py`, one CommCell): 10,000 clients, 20,000 subclients and
+10,000 virtual machines were held within 5 syncs, storing each sync in 23 to 29 seconds; 20,000 jobs with 100,000
+executions stored in 84 seconds. The inventory is paged, filtered and sorted on the server: with 50,001 objects a page of
+50 is 26 to 48 KB and answered in 0.1 to 0.4 seconds (query time in the server process, without the network). The CSV
+export stops at 100,000 rows and says so. Multiple CommCells were not tested.
 
 ## Commvault backup sets and subclients (C6A)
 
@@ -106,6 +112,6 @@ Not built from the sprint brief:
 - **C12:** user, role and security changes, sessions, permissions, audit trail, certificates, maintenance, diagnostics.
 - **C13:** workflow definitions, history and execution, QCommand, native reports, alert rule changes.
 - **C14:** per-capability drill-down screen, coverage history, XML versus JSON verification, real-server validation.
-- **C1 to C9 gaps still open:** job streams and failed objects, mount and data paths, virtual machine, database and
+- **C1 to C9 gaps still open:** job streams and failed objects, mount and data paths, database and
   application discovery, schedule calendar, plan changes, subclient editing, most recovery types, Data Aging,
   retention, arrays, snapshots and tape media.

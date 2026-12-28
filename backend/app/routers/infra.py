@@ -5,7 +5,7 @@ import io
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, model_validator
 
@@ -25,15 +25,93 @@ router = APIRouter(prefix="/api")
 STALE_MINUTES = 15
 
 
-def components(org_id):
-    rows = db.all_rows(
-        "select c.*, a.name as agent, s.name as site, c.last_seen < now() - make_interval(mins => %s) "
-        "or a.last_seen < now() - interval '3 minutes' as stale from component c join agent a on a.id = c.agent_id "
-        "left join site s on s.id = a.site_id where c.org_id = %s and c.present order by c.type, lower(c.name)",
-        STALE_MINUTES, org_id)
+FROM = ("from component c join agent a on a.id = c.agent_id left join site s on s.id = a.site_id "
+        "where c.org_id = %s and c.present")
+PICK = ("select c.*, a.name as agent, s.name as site, c.last_seen < now() - make_interval(mins => %s) "
+        "or a.last_seen < now() - interval '3 minutes' as stale ")
+# what the list may be sorted by; nothing a caller sends ever reaches the query as text
+SORTS = {"name": "lower(c.name)", "type": "c.type", "vendor": "c.source", "agent": "a.name", "site": "s.name",
+         "status": "array_position(array['offline','degraded','unknown','maintenance','online'], c.status)",
+         "vendorType": "c.meta->>'vendorType'", "seen": "c.last_seen"}
+EXPORT_LIMIT = 100_000
+
+
+def components(org_id, where="", params=(), tail="order by c.type, lower(c.name)"):
+    rows = db.all_rows(f"{PICK}{FROM}{where} {tail}", STALE_MINUTES, org_id, *params)
     for row in rows:
         row.pop("org_id")
     return rows
+
+
+class Filters(BaseModel):
+    q: str = Field(default="", max_length=200)
+    vendor: str = Field(default="", max_length=20)
+    site: str = Field(default="", max_length=80)
+    type: str = Field(default="", max_length=200)  # one, or several separated by commas
+    status: str = Field(default="", max_length=20)
+    agent_id: str = Field(default="", max_length=64)
+
+
+def matching(f):
+    where, params = "", []
+    for column, value in (("c.source", f.vendor), ("s.name", f.site), ("c.status", f.status), ("c.agent_id", f.agent_id)):
+        if value:
+            where += f" and {column} = %s"
+            params.append(value)
+    if f.type:
+        where += " and c.type = any(%s)"
+        params.append(f.type.split(","))
+    if f.q:
+        where += (" and concat_ws(' ', c.name, c.meta->>'host', c.meta->>'vendorType', c.component_id) ilike %s")
+        params.append("%" + f.q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+    return where, params
+
+
+def order(sort):
+    """'status,-name' is by health, then by name backwards."""
+    found = [f"{SORTS[key.lstrip('-')]} {'desc' if key.startswith('-') else 'asc'}"
+             for key in sort.split(",")[:4] if key.lstrip("-") in SORTS]
+    return "order by " + ", ".join(found + ["c.agent_id", "c.source", "c.component_id"])
+
+
+def related_names(org_id, rows):
+    """Name what each row links to, so that a page of rows reads alone."""
+    wanted = {link["to"] for row in rows for link in row["links"]}
+    if not wanted:
+        return rows
+    known = {(r["agent_id"], r["source"], r["component_id"]): r for r in db.all_rows(
+        "select agent_id, source, component_id, type, name from component where org_id = %s and present "
+        "and component_id = any(%s)", org_id, list(wanted))}
+    for row in rows:
+        row["related"] = [{**link, "component": target} for link in row["links"]  # target has agent_id and source too
+                          if (target := known.get((row["agent_id"], row["source"], link["to"])))]
+    return rows
+
+
+@router.get("/infrastructure/list")
+def component_list(f: Filters = Depends(), sort: str = "status,name", page: int = Query(0, ge=0, le=100_000),
+                   size: int = Query(50, ge=1, le=500), t=Depends(tenant)):
+    where, params = matching(f)
+    total = db.one(f"select count(*) as n {FROM}{where}", t["org_id"], *params)["n"]
+    rows = components(t["org_id"], where, [*params, size, page * size], f"{order(sort)} limit %s offset %s")
+    return {"rows": related_names(t["org_id"], rows), "total": total}
+
+
+@router.get("/infrastructure/export.csv")
+def component_export(f: Filters = Depends(), sort: str = "type,name", t=Depends(tenant)):
+    where, params = matching(f)
+    rows = components(t["org_id"], where, [*params, EXPORT_LIMIT], f"{order(sort)} limit %s")
+    out = io.StringIO()
+    writer = csv.writer(out, quoting=csv.QUOTE_ALL)
+    writer.writerow(["name", "health", "type", "vendor type", "vendor", "backup server", "site", "vendor status",
+                     "last read"])
+    for r in rows:
+        writer.writerow([cell(v) for v in (r["name"], r["status"], r["type"], r["meta"].get("vendorType"), r["source"],
+                                           r["agent"], r["site"], r["raw_status"], r["last_seen"])])
+    if len(rows) == EXPORT_LIMIT:
+        writer.writerow([f"Only the first {EXPORT_LIMIT} rows are exported. Filter to get the rest."])
+    return Response(out.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="infrastructure.csv"'})
 
 
 @router.get("/infrastructure")
@@ -49,7 +127,9 @@ def infrastructure(t=Depends(tenant)):
     categories = db.all_rows(
         "select agent_id, source, category, ok, complete, found, added, removed, seconds, requests, error, error_kind, "
         "at, last_success, parents_read, parents_total from resource_sync where org_id = %s order by category", org)
-    return {"servers": servers, "components": components(org), "syncs": syncs, "categories": categories}
+    summary = db.all_rows(f"select c.agent_id, a.name as agent, s.name as site, c.source, c.type, c.status, "
+                          f"count(*) as n {FROM} group by 1, 2, 3, 4, 5, 6", org)
+    return {"servers": servers, "summary": summary, "syncs": syncs, "categories": categories}
 
 
 class Operation(BaseModel):
@@ -237,16 +317,19 @@ def record_check(request_id: str, body: Check, t=Depends(tenant)):
 
 @router.get("/infrastructure/component")
 def component(agent_id: str, source: str, component_id: str, t=Depends(tenant)):
-    everything = components(t["org_id"])
-    mine = [c for c in everything if c["agent_id"] == agent_id and c["source"] == source]
-    found = next((c for c in mine if c["component_id"] == component_id), None)
+    org, here = t["org_id"], " and c.agent_id = %s and c.source = %s"
+    one = components(org, here + " and c.component_id = %s", (agent_id, source, component_id))
+    found = one[0] if one else None
     if not found:
         raise HTTPException(404, "Component not found.")
-    by_id = {c["component_id"]: c for c in mine}
+    linked = components(org, here + " and c.component_id = any(%s)",
+                        (agent_id, source, [link["to"] for link in found["links"]]))
+    pointing = components(org, here + " and c.links @> %s", (agent_id, source, Jsonb([{"to": component_id}])))
+    by_id = {c["component_id"]: c for c in linked}
     related = [{"direction": "to", "kind": link["kind"], "component": by_id[link["to"]]}
                for link in found["links"] if link["to"] in by_id]
     related += [{"direction": "from", "kind": link["kind"], "component": other}
-                for other in mine for link in other["links"] if link["to"] == component_id]
+                for other in pointing for link in other["links"] if link["to"] == component_id]
     key = (t["org_id"], agent_id, source, component_id)
     events = db.all_rows("select status, raw_status, at from health_event where org_id = %s and agent_id = %s "
                          "and source = %s and component_id = %s order by at desc limit 50", *key)
@@ -268,9 +351,7 @@ def component(agent_id: str, source: str, component_id: str, t=Depends(tenant)):
 def resources(org_id):
     series = history(org_id)
     rows = []
-    for c in components(org_id):
-        if c["type"] not in ("repository", "scaleout"):
-            continue
+    for c in components(org_id, " and c.type in ('repository', 'scaleout')"):
         points = series.get((c["agent_id"], c["source"], c["component_id"]), [])
         used = c["total_bytes"] - c["free_bytes"] if c["total_bytes"] else None
         rows.append({**c, "used_bytes": used, "percent": round(100 * used / c["total_bytes"], 1) if c["total_bytes"] else None,

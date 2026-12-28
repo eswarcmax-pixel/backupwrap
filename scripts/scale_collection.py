@@ -14,7 +14,7 @@ from app.inventory import store
 from app.routers.agents import ingest
 from backupwrap.commvault_infra import discover
 
-CLIENTS, PER_CLIENT, CELLS, BUDGET = 10_000, 2, 1, 2_500
+CLIENTS, PER_CLIENT, BUDGET, VMS = 10_000, 2, 2_500, 10_000
 
 
 class CommCell:
@@ -30,6 +30,9 @@ class CommCell:
         if path == "/Client":
             return {"clientProperties": [{"client": {"clientEntity": {"clientId": n, "clientName": f"host{n:05}"}}}
                                          for n in range(1, CLIENTS + 1)]}
+        if path == "/v4/VirtualMachines":
+            return {"virtualMachines": [{"name": f"vm{n:05}", "hypervisor": {"name": "vcenter01"}, "vendor": "VMware",
+                                         "displayName": f"vm{n:05}"} for n in range(1, VMS + 1)]}
         if path == "/Subclient":
             n = int(query["clientId"])
             return {"subClientProperties": [{"subClientEntity": {
@@ -85,8 +88,20 @@ try:
         print("  executions held:", db.one("select count(*) as n from execution where agent_id = 'scale-agent'")["n"])
 
         from app.routers import infra
-        rows = timed("list the whole inventory", lambda: infra.components("scale"))
-        print(f"  {len(rows)} rows, {len(json.dumps(rows, default=str)) / 1e6:.1f} MB as JSON")
+        everyone = {"org_id": "scale"}
+
+        def ask(label, **filters):
+            options = {k: filters.pop(k) for k in ("sort", "page", "size") if k in filters}
+            found = timed(label, lambda: infra.component_list(infra.Filters(**filters), options.get("sort", "status,name"),
+                                                              options.get("page", 0), options.get("size", 50), everyone))
+            print(f"  {len(found['rows'])} of {found['total']} rows, {len(json.dumps(found, default=str)) / 1e3:.0f} KB")
+
+        ask("first page of the inventory")
+        ask("a late page, sorted by name", sort="name", page=900)
+        ask("search for one machine", q="vm09999")
+        ask("virtual machines only", type="vm")
+        seen = timed("the inventory summary", lambda: infra.infrastructure(everyone))
+        print(f"  {sum(r['n'] for r in seen['summary'])} counted, {len(json.dumps(seen, default=str)) / 1e3:.0f} KB")
 finally:
     with db.for_org("scale"):
         db.run("delete from org where name = 'e2e scale'")

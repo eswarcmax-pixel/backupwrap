@@ -428,6 +428,9 @@ def commvault_read(method, path, query):
         return {"mediaAgentList": [{"mediaAgentProps": {"indexLogsCacheInfo": {"logsCachePath": {"path": "D:\\cache"}}},
                                     "powerManagementInfo": {"isPowerManagementEnabled": False}}]}
     extra = {
+        "/v4/VirtualMachines": {"virtualMachines": [
+            {"name": "web01", "hypervisor": {"name": "vcenter01"}, "vendor": "VMware", "displayName": "web01"},
+            {"name": "sql01", "hypervisor": {"name": "vcenter01"}, "vendor": "VMware", "displayName": "sql01"}]},
         "/v4/user": {"users": [{"id": 1, "name": "admin"}, {"id": 2, "name": "operator"}]},
         "/V4/UserGroup": {"userGroups": [{"id": 1, "name": "master"}]},
         "/V4/Role": {"roles": [{"id": 3, "name": "Backup operator"}]},

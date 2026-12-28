@@ -26,7 +26,7 @@ EVENT_HOURS = 24
 TYPES = ("commserve", "client", "clientgroup", "mediaagent", "library", "storagepool", "tapedrive", "storagepolicy",
          "storagecopy", "ddb", "ddbpartition", "plan", "ida", "instance", "backupset", "subclient", "subclientpolicy",
          "hypervisor", "accessnode", "indexserver", "schedulepolicy", "schedule", "alertrule", "consolealert", "cvevent",
-         "cvuser", "cvusergroup", "cvrole", "organization", "cvworkflow", "keyprovider", "cvlicense", "replicationgroup", "failovergroup", "recoverygroup", "recoverytarget", "drdestination", "operationwindow")
+         "cvuser", "cvusergroup", "cvrole", "organization", "cvworkflow", "keyprovider", "cvlicense", "replicationgroup", "failovergroup", "recoverygroup", "recoverytarget", "drdestination", "operationwindow", "vm")
 
 
 def walk(value, *keys):
@@ -589,6 +589,27 @@ def _recovery(found):
     found.each("operation windows", "operationwindow", "client", windows)
 
 
+def _virtual_machines(found):
+    """The virtual machines the CommServe knows (GET /v4/VirtualMachines, as the SDK reads it). The reply names no
+    id, so a machine is identified by its hypervisor and name; two alike are numbered in the order listed."""
+    def run():
+        hypervisors = {c["name"].lower(): c["id"] for c in found.of("hypervisor")}
+        seen = {}
+        for row in walk(get(found.source, "/v4/VirtualMachines", "virtualMachines"), "virtualMachines"):
+            name, host = row.get("name"), str(first(row, "hypervisor", "name") or "")
+            if not name:
+                raise SourceError("unexpected response from /v4/VirtualMachines: a machine has no name")
+            key = f"{host}/{name}"
+            seen[key] = seen.get(key, 0) + 1
+            target = hypervisors.get(host.lower())
+            found.add(component("vm", key if seen[key] == 1 else f"{key}#{seen[key]}", name,
+                                meta={"hypervisor": host, "vendorType": row.get("vendor"),
+                                      "displayName": row.get("displayName")},
+                                links=[(target, "found on")] if target else []))
+
+    found.part("virtual machines", "vm", run)
+
+
 def _media_agents(found):
     def detail(agent, key):
         entry = first(get(found.source, f"/V2/MediaAgents/{quote(key)}", "mediaAgentList"), "mediaAgentList") or {}
@@ -617,6 +638,7 @@ def discover(source, seen_clients, checkpoint=None, budget=None, workers=None):
     _protection(found)
     _schedules(found)
     _alerts(found)
+    _virtual_machines(found)
     _media_agents(found)
     _administration(found)
     _recovery(found)

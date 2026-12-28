@@ -1,38 +1,44 @@
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useResource } from "../api";
 import { ago, PRODUCTS } from "../components/blocks";
 import { ResourceIcon } from "../components/icons";
-import { Pill, when } from "../components/ui";
+import { Loading, Notice, Pill, when } from "../components/ui";
 import { componentPath } from "../paths";
 import { componentName } from "../terms";
 
 const BAD = ["offline", "degraded"];
 
+const total = (rows) => rows.reduce((n, r) => n + r.n, 0);
+const SHOWN = 100;
+
 /** The grouping (site, vendor, backup server, type) is BackupWrap's. Only what appears under a resource's
  *  "vendor relationships" is something the backup software states. */
-export function Explorer({ components, shown, filtering }) {
-  const byId = new Map(components.map((c) => [`${c.agent_id}|${c.source}|${c.component_id}`, c]));
+export function Explorer({ summary, filters }) {
   const levels = [
     (c) => c.site || "No site",
     (c) => PRODUCTS[c.source].label,
     (c) => `Backup server: ${c.agent}`,
     (c) => componentName(c.type, c.source),
   ];
-  if (!shown.length) return <p className="muted panel p-4">{components.length ? "No resources match these filters." : "Nothing collected yet."}</p>;
+  if (!filters.q && !summary.length) return <p className="muted panel p-4">No resources match these filters.</p>;
   return (
     <section className="panel p-3">
       <p className="muted mb-2 text-xs">Sites, vendors, servers and types are groupings made by BackupWrap. Relationships listed under a resource are the ones the backup software reports.</p>
-      <Branch items={shown} levels={levels} depth={0} byId={byId} open={filtering} />
+      {filters.q ? <Leaves query={filters} /> : <Branch items={summary} levels={levels} depth={0} filters={filters} />}
     </section>
   );
 }
 
-function Branch({ items, levels, depth, byId, open }) {
-  if (depth === levels.length) return <ul>{items.map((c) => <Leaf key={c.agent_id + c.source + c.component_id} c={c} byId={byId} />)}</ul>;
+function Branch({ items, levels, depth, filters }) {
+  if (depth === levels.length) {
+    const [{ agent_id, source, type }] = items;
+    return <Leaves query={{ ...filters, agent_id, vendor: source, type }} />;
+  }
   return Object.entries(Object.groupBy(items, levels[depth])).sort().map(([name, group]) => (
-    <Node key={name} name={name} group={group} initial={open || depth < 2}>
-      <Branch items={group} levels={levels} depth={depth + 1} byId={byId} open={open} />
+    <Node key={name} name={name} group={group} initial={depth < 2 || Boolean(filters.status)}>
+      <Branch items={group} levels={levels} depth={depth + 1} filters={filters} />
     </Node>
   ));
 }
@@ -40,22 +46,41 @@ function Branch({ items, levels, depth, byId, open }) {
 function Node({ name, group, initial, children }) {
   const [expanded, setExpanded] = useState(null);
   const open = expanded ?? initial;
-  const bad = group.filter((c) => BAD.includes(c.status)).length;
+  const bad = total(group.filter((c) => BAD.includes(c.status)));
   return (
     <div>
       <button type="button" aria-expanded={open} onClick={() => setExpanded(!open)} className="flex w-full cursor-pointer items-center gap-2 rounded px-1 py-1 text-left hover:bg-raised">
         <ChevronRight className={`muted size-4 transition-transform ${open ? "rotate-90" : ""}`} />
         <span className="font-medium">{name}</span>
-        <span className="muted text-xs">{group.length}{bad > 0 && <span className="font-semibold text-bad"> · {bad} need attention</span>}</span>
+        <span className="muted text-xs">{total(group).toLocaleString()}{bad > 0 && <span className="font-semibold text-bad"> · {bad} need attention</span>}</span>
       </button>
       {open && <div className="ml-3 border-l border-line pl-3">{children}</div>}
     </div>
   );
 }
 
-function Leaf({ c, byId }) {
+function Leaves({ query }) {
+  const [size, setSize] = useState(SHOWN);
+  const asked = Object.fromEntries(Object.entries({ ...query, sort: "name", size }).filter(([, v]) => v));
+  const resource = useResource(`/infrastructure/list?${new URLSearchParams(asked)}`);
+  if (!resource.data) return resource.error ? <Notice tone="error">{resource.error}</Notice> : <Loading />;
+  const { rows, total: found } = resource.data;
+  if (!rows.length) return <p className="muted py-1">No resources match these filters.</p>;
+  return (
+    <>
+      <ul>{rows.map((c) => <Leaf key={c.agent_id + c.source + c.component_id} c={c} />)}</ul>
+      {found > rows.length && (
+        <p className="muted py-1 text-xs">{rows.length} of {found.toLocaleString()}. {size < 500
+          ? <button type="button" className="link cursor-pointer" onClick={() => setSize(500)}>Show more</button>
+          : "Search, or use the Inventory tab, to reach the rest."}</p>
+      )}
+    </>
+  );
+}
+
+function Leaf({ c }) {
   const [open, setOpen] = useState(false);
-  const links = c.links.map((l) => ({ ...l, target: byId.get(`${c.agent_id}|${c.source}|${l.to}`) })).filter((l) => l.target);
+  const links = c.related ?? [];
   return (
     <li>
       <div className="flex items-center gap-2 py-1">
@@ -71,7 +96,7 @@ function Leaf({ c, byId }) {
         <ul className="muted ml-10 text-xs">
           {links.map((l, i) => (
             <li key={i} className="py-0.5" title={l.seen ? `From ${l.via || "vendor data"}, read ${when(l.seen)}` : undefined}>
-              {l.kind} <Link className="link" to={componentPath(l.target)}>{l.target.name}</Link> · reported by {PRODUCTS[c.source].label}
+              {l.kind} <Link className="link" to={componentPath(l.component)}>{l.component.name}</Link> · reported by {PRODUCTS[c.source].label}
             </li>
           ))}
         </ul>

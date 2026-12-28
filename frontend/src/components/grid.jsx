@@ -2,7 +2,7 @@ import { ChevronDown, ChevronsUpDown, ChevronUp, Columns3, Download } from "luci
 import { useEffect, useState } from "react";
 import { setPref, usePrefs } from "../prefs";
 
-const PAGE = 50;
+export const PAGE = 50;
 
 /** Table settings kept in the browser: sort order, column widths and hidden columns. */
 export function useGridSettings(name, sort, hidden = []) {
@@ -69,11 +69,14 @@ export const ExportButton = ({ name, columns, rows }) => (
  * columns: {key, label, width, render(row), value(row) for sorting, text(row) for export, fixed}.
  * Pass `selected` (a Set) and `onSelect` to get checkboxes. Shift-click a heading to sort by several columns.
  */
-export function Grid({ columns, rows, rowKey, settings, onSettings, onOpen, selected, onSelect, actions, empty }) {
-  const [page, setPage] = useState(0);
+export function Grid({ columns, rows, rowKey, settings, onSettings, onOpen, selected, onSelect, actions, empty, server }) {
+  // with `server` ({total, page, onPage}), `rows` is one page that arrives sorted
+  const [ownPage, setOwnPage] = useState(0);
+  const page = server ? server.page : ownPage;
+  const setPage = server ? server.onPage : setOwnPage;
   const shown = columns.filter((c) => !settings.hidden.includes(c.key));
   const sorts = settings.sorts.map((s) => ({ ...s, column: columns.find((c) => c.key === s.key && c.value) })).filter((s) => s.column);
-  const sorted = [...rows].sort((a, b) => {
+  const sorted = server ? rows : [...rows].sort((a, b) => {
     for (const { column, direction } of sorts) {
       const x = column.value(a) ?? "", y = column.value(b) ?? "";
       const order = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
@@ -81,9 +84,10 @@ export function Grid({ columns, rows, rowKey, settings, onSettings, onOpen, sele
     }
     return 0;
   });
-  const pages = Math.max(1, Math.ceil(sorted.length / PAGE));
+  const total = server ? server.total : sorted.length;
+  const pages = Math.max(1, Math.ceil(total / PAGE));
   const current = Math.min(page, pages - 1);
-  const visible = sorted.slice(current * PAGE, (current + 1) * PAGE);
+  const visible = server ? sorted : sorted.slice(current * PAGE, (current + 1) * PAGE);
   const width = (c) => settings.widths[c.key] ?? c.width;
   const allOn = visible.length > 0 && visible.every((r) => selected?.has(rowKey(r)));
 
@@ -170,7 +174,7 @@ export function Grid({ columns, rows, rowKey, settings, onSettings, onOpen, sele
         </table>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-3 py-2 text-xs">
-        <p className="muted tabular-nums">{sorted.length ? `${current * PAGE + 1}–${Math.min((current + 1) * PAGE, sorted.length)} of ${sorted.length}` : "0 rows"}</p>
+        <p className="muted tabular-nums">{total ? `${current * PAGE + 1}–${Math.min((current + 1) * PAGE, total)} of ${total.toLocaleString()}` : "0 rows"}</p>
         {pages > 1 && (
           <div className="flex items-center gap-2">
             <button className="btn btn-sm" disabled={!current} onClick={() => setPage(current - 1)}>Previous</button>

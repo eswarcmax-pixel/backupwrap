@@ -83,6 +83,7 @@ class CommvaultContract(unittest.TestCase):
         self.assertEqual((by_id["replicationgroup:6"]["name"], by_id["cvworkflow:11"]["name"],
                           by_id["organization:4"]["name"]), ("DR VMs", "Nightly report", "Example company"))
         self.assertEqual(linked("operationwindow:12-1"), {"client:12"})
+        self.assertEqual(by_id["vm:vcenter01/web01"]["meta"]["vendorType"], "VMware")
         self.assertNotIn("not-kept", str(self.found["components"]))
         self.assertEqual(linked("ddbpartition:77-1"), {"ddb:77", "mediaagent:1"})
         self.assertEqual((by_id["library:7"]["meta"]["libraryType"], linked("tapedrive:1")), ("Tape", {"library:7"}))

@@ -151,10 +151,10 @@ jobs = owner.call("/api/dashboard")[1]["jobs"]
 check("read-only offers no job operations", jobs and not any(j["actions"] for j in jobs))
 kinds = {"commserve", "ida", "client", "clientgroup", "mediaagent", "library", "storagepool", "storagepolicy",
          "storagecopy", "ddb", "ddbpartition", "plan", "backupset", "subclient", "instance", "schedule", "alertrule", "cvevent"}
-listed_cv = wait(lambda: kinds <= {c["type"] for c in owner.call("/api/infrastructure")[1]["components"]
+listed_cv = wait(lambda: kinds <= {c["type"] for c in owner.call("/api/infrastructure/list?size=500")[1]["rows"]
                                    if c["source"] == "commvault"})
 check("Commvault CommServe, agents, clients, groups, MediaAgents, libraries, policies and plans are listed", listed_cv)
-parts = [c for c in owner.call("/api/infrastructure")[1]["components"] if c["source"] == "commvault"]
+parts = [c for c in owner.call("/api/infrastructure/list?size=500")[1]["rows"] if c["source"] == "commvault"]
 check("clients carry their operating system and groups their members",
       any(c["type"] == "client" and c["meta"].get("os") for c in parts)
       and any(c["type"] == "clientgroup" and c["links"] for c in parts)
@@ -256,7 +256,7 @@ if settings["operations"]:
                 (c for c in owner.call(path)[1]["changes"] if c["origin"] == "backupwrap" and "retention" in c["fields"]), None), 90))
         owner.call(f"/api/connections/{veeam}", {**unchanged, "access_mode": "operations", "allow_configuration": True,
                                                  "allow_infrastructure": True}, "PUT")
-        parts = lambda: owner.call("/api/infrastructure")[1]["components"]
+        parts = lambda: owner.call("/api/infrastructure/list?size=500")[1]["rows"]
         offered_on = lambda c: owner.call("/api/infrastructure/operations?" + urllib.parse.urlencode(
             {k: c[k] for k in ("agent_id", "source", "component_id")}))[1]
         pick = lambda kind: next((c for c in parts() if c["source"] == "veeam" and c["type"] == kind
@@ -329,7 +329,7 @@ if settings["operations"]:
                                                       "access_mode": "operations", "allow_configuration": True}, "PUT")
 
         def part(kind, contains=""):
-            return next((c for c in owner.call("/api/infrastructure")[1]["components"]
+            return next((c for c in owner.call("/api/infrastructure/list?size=500")[1]["rows"]
                          if c["agent_id"] == link["data_agent_id"] and c["type"] == kind and contains in c["name"]), None)
 
         target = lambda c: {"agent_id": c["agent_id"], "source": "commvault", "component_id": c["component_id"]}

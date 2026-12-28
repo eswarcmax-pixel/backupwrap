@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Set by the UI: asks the person to confirm who they are. Resolves true once the server has accepted it. */
 export const confirmIdentity = { ask: null };
@@ -23,11 +23,16 @@ export async function api(path, body, method, retried) {
 export function useResource(path, seconds) {
   const [data, setData] = useState();
   const [error, setError] = useState("");
+  const latest = useRef(0);
   const reload = useCallback(async () => {
+    const mine = ++latest.current;
     try {
-      setData(await api(path));
+      const found = await api(path);
+      if (mine !== latest.current) return;  // a newer request is on its way or has answered
+      setData(found);
       setError("");
     } catch (e) {
+      if (mine !== latest.current) return;
       if (e.status === 401) window.location.assign("/sign-in");
       setError(e.message);
     }

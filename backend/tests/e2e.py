@@ -254,7 +254,7 @@ check("another customer cannot act on them", other.call("/api/actions", request)
 check("another customer sees no job detail", detail(other)[0] == 404)
 check("another customer sees no storage or incidents",
       other.call("/api/storage")[1]["resources"] == [] and other.call("/api/incidents")[1]["incidents"] == []
-      and other.call("/api/infrastructure")[1]["components"] == [] and other.call("/api/views")[1]["views"] == [])
+      and other.call("/api/infrastructure/list?size=500")[1]["rows"] == [] and other.call("/api/views")[1]["views"] == [])
 check("another customer cannot move the agent to a site",
       other.call(f"/api/agents/{job['agent_id']}/site", {"site": "x"}, "PUT")[0] == 404)
 check("another customer's audit log is separate",
