@@ -1,14 +1,14 @@
 # Implementation status
 
-Updated 27 December 2026. **Nothing has been validated against a real Veeam or Commvault server.**
+Updated 28 December 2026. **Nothing has been validated against a real Veeam or Commvault server.**
 
 | Area | Implemented | Tested with | Not done |
 |---|---|---|---|
 | Direct connections, credential storage | yes, with key rotation | simulators (`direct_test.py`, `secrets_test.py`) | external security review |
 | Remote collector | yes | simulators | |
 | Read-only discovery, Veeam | jobs, sessions, managed servers, proxies, repositories, scale-out, protection groups, restore points | simulators | everything else in the API |
-| Read-only discovery, Commvault | jobs and the clients they name | simulators | clients, MediaAgents, plans, storage, recovery points |
-| Job operations | Veeam start, stop, retry, enable, disable; Commvault backup, kill | simulators | configuration, recovery, replication |
+| Read-only discovery, Commvault | jobs, clients, MediaAgents, storage, policies, backup sets, subclients, plans, schedules | simulators | virtual machines, clusters, recovery points |
+| Job operations | Veeam start, stop, retry, enable, disable; Commvault backup, suspend, resume, kill | simulators | |
 | Roles, scopes, approvals, audit | yes | `backend/tests/iam_test.py` | SSO |
 | HTTPS deployment | compose files and guide | a throwaway stack on Windows 11 | a real Linux VM and certificate |
 | Database and configuration backup | yes, with systemd timers | restore drill on sample data | timers not run on Linux; off-host copies |
@@ -21,11 +21,11 @@ Updated 27 December 2026. **Nothing has been validated against a real Veeam or C
 
 | Phase | Built (simulator) | Not built |
 |---|---|---|
-| 4 Jobs and onboarding | Job Center; Veeam VM job creation and clone; templates | Commvault configuration; other job types |
-| 5 Plans and policies | Veeam job settings, edit with read-back, drift, risk warnings | Commvault plans; impact simulation |
-| 6 Infrastructure | Proxy, rescan and maintenance operations | tape; component installation or upgrade; Commvault operations |
-| 7 Recovery | Instant Recovery as a new copy; Windows file restore; Recovery Center; recorded verification | database and application restores (no API to start them); Linux file restore; SureBackup |
-| 8 Replication and DR | snapshot replica failover, planned and permanent, failback; DR plans with versions, dry run and recorded exercises | running a plan; CDP replicas |
+| 4 Jobs and onboarding | Job Center; Veeam VM job creation and clone; templates; Commvault subclient onboarding | other job types; Commvault client, VM and database onboarding |
+| 5 Plans and policies | Veeam job settings, edit with read-back, drift, risk warnings; assign or remove a Commvault plan | creating or changing Commvault plans; impact simulation |
+| 6 Infrastructure | Proxy, rescan and maintenance operations; Commvault auxiliary copy | component installation or upgrade; tape operations |
+| 7 Recovery | Instant Recovery as a new copy; Veeam Windows file restore; Commvault file restore into a new folder; Recovery Center; recorded verification | database and application restores; Linux file restore on Veeam; SureBackup |
+| 8 Replication and DR | snapshot replica failover, planned and permanent, failback; DR plans with versions, dry run, plan runs and recorded exercises | CDP replicas |
 | 9 Cyber resilience | malware events, investigation notes, marked points, immutability, 3-2-1-1-0 | threat scanning, cleanroom, incident integration, evidence export |
 | 10 Automation | retry/start rules with dry run and limits; public API v1 | workflow designer, ITSM and chat integrations, delegation, webhooks |
 | 11 Administration | licenses and API versions as reported | SAML, certificate lifecycle for vendors, maintenance, diagnostics; OIDC is untested against a real provider |
