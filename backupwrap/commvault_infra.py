@@ -4,14 +4,23 @@ Paths and reply fields come from Commvault's REST API pages (docs.commvault.com/
 (github.com/Commvault/cvpysdk); catalog/commvault-contracts.json says which for each operation. Where a page shows
 only XML, the JSON key names are taken to be the same, which is unconfirmed. Nothing has been tried against a real
 CommServe, so every reply is checked: a list that does not look as expected is reported, never taken as empty.
+
+Lists are read whole. Details that take one request per object are read DETAIL_BUDGET objects at a time: a large
+CommServe is covered over several syncs, carrying on from a checkpoint, and says how far it has got.
 """
 
+import os
+import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 from .common import SourceError
 
-DETAIL_LIMIT = 200   # objects of one kind that are read one request each in a sync
+DETAIL_BUDGET = int(os.environ.get("BACKUPWRAP_DETAIL_BUDGET") or 500)  # parents asked about in one step of one sync
+WORKERS = int(os.environ.get("BACKUPWRAP_COLLECT_CONCURRENCY") or 4)    # requests in flight to one CommServe
+EVENT_LIMIT = 5000   # newest events of the window; more are reported as left out
+GIVE_UP = ("auth", "rate_limited", "unreachable", "tls", "timeout")  # failures that are not about one object
 EVENT_HOURS = 24
 
 TYPES = ("commserve", "client", "clientgroup", "mediaagent", "library", "storagepool", "tapedrive", "storagepolicy",
@@ -63,15 +72,20 @@ def component(kind, key, name, raw_status="", meta=None, links=(), capacity=None
 
 
 class Discovery:
-    def __init__(self, source):
+    def __init__(self, source, checkpoint=None, budget=None, workers=None):
         self.source, self.components, self.problems, self.kinds = source, {}, [], {}
+        self.checkpoint = checkpoint if isinstance(checkpoint, dict) else {}
+        self.budget, self.workers = budget or DETAIL_BUDGET, workers or WORKERS
+        self.lock = threading.RLock()
 
     def add(self, item):
-        self.components[item["id"]] = item
+        with self.lock:  # details are read in several threads
+            self.components[item["id"]] = item
         return item
 
     def of(self, kind):
-        return [c for c in self.components.values() if c["type"] == kind]
+        with self.lock:
+            return [c for c in self.components.values() if c["type"] == kind]
 
     def part(self, name, kind, work, complete=True):
         """One category, read on its own so that a failure hides nothing else. `kind` None only adds detail."""
@@ -83,18 +97,80 @@ class Discovery:
             if record:
                 record.update(ok=False, complete=False, error=str(err), error_kind=err.kind)
 
-    def each(self, name, kind, parents, work, complete=True):
-        """One request per parent, up to DETAIL_LIMIT."""
-        items = self.of(parents)
+    def each(self, name, kind, parents, work, complete=True, follows=False, enriches=None):
+        """One request per parent, `workers` at a time.
+
+        At most `budget` parents are asked in one sync, starting after the last one asked; `follows` is for details of
+        what an earlier step found in this same sync, which are all read. An object that cannot be read does not stop
+        the others. `enriches` says the step adds to the parents, so those not asked keep what was read before.
+        """
+        items = sorted(self.of(parents), key=lambda c: (len(c["id"]), c["id"]))
+        enriches = kind is None if enriches is None else enriches
+        state = self.checkpoint.get(name)
+        picked, rotating = items, not follows and len(items) > self.budget
+        if rotating:
+            if not state or state.get("after") is None:
+                state = {"after": None, "since": time.time(), "failed": False}
+            after = state["after"]
+            start = 0 if after is None else next(
+                (i for i, c in enumerate(items) if (len(c["id"]), c["id"]) > (len(after), after)), len(items))
+            picked = items[start:start + self.budget]
+        else:
+            self.checkpoint.pop(name, None)
+        if enriches:
+            chosen = {c["id"] for c in picked}
+            for item in items:
+                if item["id"] not in chosen:
+                    item["partial"] = True
+        failed, stop = [], []
+
+        def one(item):
+            if stop:
+                return
+            try:
+                work(item, item["id"].split(":", 1)[1])
+            except SourceError as err:
+                if err.kind in GIVE_UP:
+                    stop.append(err)
+                else:
+                    failed.append(err)
+                    if enriches:
+                        item["partial"] = True
 
         def run():
-            for item in items[:DETAIL_LIMIT]:
-                work(item, item["id"].split(":", 1)[1])
+            # one first: if the step cannot work at all, the rest are not sent
+            if picked:
+                one(picked[0])
+            if len(picked) > 1 and not stop and not (failed and self.kinds.get(kind, {}).get("unsupported")):
+                with ThreadPoolExecutor(max_workers=self.workers) as pool:
+                    list(pool.map(one, picked[1:]))
+            if stop:
+                raise stop[0]
+            if failed:
+                raise SourceError(f"{len(failed)} of {len(picked)} could not be read; first: {failed[0]}",
+                                  kind=failed[0].kind)
 
         self.part(name, kind, run, complete)
-        unread = self.kinds.get(parents, {}).get("ok") is False or len(items) > DETAIL_LIMIT
-        if kind and unread:  # children of parents never asked about must not be marked as gone
-            self.kinds[kind]["complete"] = False
+        record = self.kinds.get(kind)
+        parents_ok = self.kinds.get(parents, {}).get("ok") is not False
+        if kind and not parents_ok:  # children of parents never asked about must not be marked as gone
+            record["complete"] = False
+        if rotating:
+            if stop:  # nothing is known about where it got to: the same ones are asked again
+                self.checkpoint[name] = state
+                return
+            done = start + len(picked)
+            state["failed"] = state["failed"] or bool(failed) or not parents_ok
+            if record:
+                record.update(complete=False, parents_read=done, parents_total=len(items))
+            if done >= len(items):
+                # every parent has been asked since `since`: what was not seen in all that time is gone
+                if record and complete and not state["failed"]:
+                    record["gone_after_seconds"] = int(time.time() - state["since"]) + 60
+                state = {"after": None, "since": time.time(), "failed": False}
+            else:
+                state["after"] = picked[-1]["id"]
+            self.checkpoint[name] = state
 
     def listing(self, name, kind, path, top, keys, entity, id_field, name_field, query=None, meta=None, **more):
         def run():
@@ -210,7 +286,7 @@ def _storage(found):
             found.add(component("tapedrive", drive.get("driveId"), drive.get("driveName"),
                                 links=[(item["id"], "drive of")]))
 
-    found.each("library details", "tapedrive", "library", library)
+    found.each("library details", "tapedrive", "library", library, enriches=True)
     found.listing("storage pools", "storagepool", "/StoragePool", "storagePoolList", (), ("storagePoolEntity",),
                   "storagePoolId", "storagePoolName", meta=lambda row, e: {"poolType": row.get("storageType")},
                   headers={"Accept": "application/json"})
@@ -261,10 +337,10 @@ def _storage(found):
         copy["meta"].update({k: str(size[v]) for k, v in (("dataSizeGB", "dataSizeInGB"),
                              ("dataWrittenGB", "dataWrittenInGB"), ("oldestJob", "oldestJobStartTime")) if v in size})
 
-    found.each("storage policy copy details", None, "storagecopy", copy_facts)
+    found.each("storage policy copy details", None, "storagecopy", copy_facts, follows=True)
 
     def databases():
-        for store, pool_id in stores[:DETAIL_LIMIT]:
+        for store, pool_id in stores:
             info = first(get(found.source, f"/DDBInformation/{quote(store)}", "dedupDBInfo"), "dedupDBInfo") or {}
             details = first(info, "dedupDBDetails")
             if not isinstance(details, dict):
@@ -319,7 +395,7 @@ def _protection(found):
                                           "appName", "applicationId", "instanceName", "instanceId", "backupsetName",
                                           "backupsetId", "subclientName", "subclientId")}},
                                 links=[(client["id"], "protects data of")] +
-                                      ([(parent, "in backup set")] if parent in found.components else [])))
+                                      ([(parent, "in backup set")] if row.get("backupsetId") else [])))
 
     found.each("subclients", "subclient", "client", subclients)
 
@@ -338,7 +414,7 @@ def _protection(found):
         if policy is not None:
             subclient["links"].append({"to": f"storagepolicy:{policy}", "kind": "backs up to"})
 
-    found.each("subclient content", None, "subclient", content)
+    found.each("subclient content", None, "subclient", content, follows=True)
 
     def policies():
         for row in walk(get(found.source, "/SubclientPolicies", "subClientPolicies"), "subClientPolicies"):
@@ -366,12 +442,16 @@ def _schedules(found):
             if task.get("taskId") is None:
                 raise SourceError("unexpected response: a schedule has no 'taskId'")
             key = f"{kind}:{task['taskId']}"
-            existing = found.components.get(key)
-            if existing:
-                existing["links"] += [{"to": to, "kind": why} for to, why in links]
-            else:
-                found.add(component(kind, task["taskId"], task.get("taskName") or f"Schedule {task['taskId']}",
-                                    meta={"disabled": first(task, "taskFlags", "disabled")}, links=links))
+            with found.lock:
+                existing = found.components.get(key)
+                if existing:
+                    existing["links"] += [{"to": to, "kind": why} for to, why in links]
+                else:
+                    item = found.add(component(kind, task["taskId"], task.get("taskName") or f"Schedule {task['taskId']}",
+                                               meta={"disabled": first(task, "taskFlags", "disabled")}, links=links))
+                    # other clients of this schedule may have been asked in an earlier sync
+                    if len(found.of("client")) > found.budget:
+                        item["partial"] = True
 
     found.part("schedule policies", "schedulepolicy", lambda: tasks(
         "schedulepolicy", get(found.source, "/SchedulePolicy", "taskDetail"), []))
@@ -389,7 +469,7 @@ def _schedules(found):
         return work
 
     found.each("schedule policy details", None, "schedulepolicy", patterns("/SchedulePolicy"))
-    found.each("schedule details", None, "schedule", patterns("/Schedules"))
+    found.each("schedule details", None, "schedule", patterns("/Schedules"), follows=True)
 
 
 def _alerts(found):
@@ -421,7 +501,11 @@ def _alerts(found):
     def events():
         since = str(int(time.time()) - EVENT_HOURS * 3600)
         rows = walk(get(found.source, "/Events", "commservEvents", {"fromTime": since}), "commservEvents")
-        for row in rows[-DETAIL_LIMIT:]:
+        if len(rows) > EVENT_LIMIT:
+            found.problems.append({"part": "events", "kind": "limit",
+                                   "error": f"Only the newest {EVENT_LIMIT} of {len(rows)} events of the last "
+                                            f"{EVENT_HOURS} hours are kept."})
+        for row in rows[-EVENT_LIMIT:]:
             client = first(row, "clientEntity", "clientId")
             found.add(component("cvevent", row.get("id"), f"{row.get('subsystem')}: {row.get('eventCode')}",
                                 f"Severity {row.get('severity')}",
@@ -431,12 +515,12 @@ def _alerts(found):
     found.part("events", "cvevent", events, complete=False)
 
 
-def discover(source, seen_clients):
+def discover(source, seen_clients, checkpoint=None, budget=None, workers=None):
     """Everything BackupWrap reads of a CommServe's configuration and infrastructure.
 
     `seen_clients` ({id: name}) are the clients named by recent jobs; they are kept even if /Client cannot be read.
     """
-    found = Discovery(source)
+    found = Discovery(source, checkpoint, budget, workers)
     found.part("CommServe", "commserve", lambda: _commserve(found))
     found.part("job streams", None, lambda: _streams(found))
     _clients(found)
@@ -449,4 +533,4 @@ def discover(source, seen_clients):
     _schedules(found)
     _alerts(found)
     return {"components": list(found.components.values()), "problems": found.problems,
-            "categories": list(found.kinds.values())}
+            "categories": list(found.kinds.values()), "checkpoint": found.checkpoint}

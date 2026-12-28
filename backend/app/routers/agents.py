@@ -30,7 +30,8 @@ router = APIRouter(prefix="/api")
 STATES = ("failed", "warning", "unknown", "running", "success", "idle", "disabled")
 ACTIONS = ("start", "stop", "retry", "enable", "disable", "full", "suspend", "resume", "clone")  # "create" is never offered on a job
 SOURCES = ("veeam", "commvault")
-MAX_BODY = 4_000_000
+MAX_BODY = 128_000_000  # a large server's whole inventory; read only for a known agent
+MAX_JOBS = 200_000  # a server's jobs replace what is stored, so none may be dropped on the way
 
 
 def vendor_fields(value):
@@ -229,7 +230,7 @@ def ingest_connection(agent, allowed, report):
     log_sync(row["id"], ok, "" if ok else text(status.get("error"), 300))
     inventory = report.get("inventory") if isinstance(report.get("inventory"), dict) else None
     target = {"id": row["data_agent_id"], "org_id": agent["org_id"]}
-    jobs = as_list(report.get("jobs"), 5000)
+    jobs = as_list(report.get("jobs"), MAX_JOBS)
     return ingest(target, {row["vendor"]: status}, jobs, {row["vendor"]: inventory} if inventory else {})
 
 
@@ -287,7 +288,7 @@ def _sync(agent, body):
                              (text(result["run_id"], 100), rows[0]["id"]))
     sources = body.get("sources") if isinstance(body.get("sources"), dict) else {}
     inventory = body.get("inventory") if isinstance(body.get("inventory"), dict) else {}
-    changes = ingest(agent, sources, as_list(body.get("jobs"), 5000), inventory)
+    changes = ingest(agent, sources, as_list(body.get("jobs"), MAX_JOBS), inventory)
     for report in as_list(body.get("connections"), 100):
         changes += ingest_connection(agent, allowed, report)
     send_alerts(agent["org_id"], agent["name"], changes)
@@ -315,6 +316,8 @@ def _sync(agent, body):
 async def agent_sync(request: Request):
     token = request.headers.get("authorization", "").removeprefix("Bearer ")
     if not token:
+        raise HTTPException(401, "unauthorized")
+    if not await run_in_threadpool(db.one, "select 1 from agent where token_hash = %s", digest(token)):
         raise HTTPException(401, "unauthorized")
     raw = bytearray()
     async for chunk in request.stream():

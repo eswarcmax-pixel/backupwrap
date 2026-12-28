@@ -276,7 +276,10 @@ class Manager:
             return None, state
         if self.sources.get(key, (None, None))[0] != mark:
             addresses(connection["host"], connection["port"])
-            self.sources[key] = (mark, build(connection, credential, self.allow_actions, self.store, key))
+            made = build(connection, credential, self.allow_actions, self.store, key)
+            if isinstance(connection.get("checkpoint"), dict) and hasattr(made, "checkpoint"):
+                made.checkpoint = connection["checkpoint"]
+            self.sources[key] = (mark, made)
             self.next_inventory.pop(key, None)  # collect straight after connecting
         return self.sources[key][1], state
 
@@ -299,6 +302,7 @@ class Manager:
                                   simulator=source.http.simulator)
                     if report["status"]["ok"] and time.monotonic() >= self.next_inventory.get(key, 0):
                         report["inventory"] = read_inventory([source]).get(source.name)
+                        report["checkpoint"] = getattr(source, "checkpoint", None)
                         self.next_inventory[key] = time.monotonic() + max(self.interval, 60)
             except SourceError as err:
                 report.setdefault("credential", "present")

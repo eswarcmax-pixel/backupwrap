@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 
 from psycopg.types.json import Jsonb
 
+MOST = 200_000  # more than this in one report is said to be left out, never dropped silently
+
 STATUSES = ("online", "offline", "degraded", "maintenance", "unknown")
 TYPES = ("server", "proxy", "repository", "scaleout", "protectiongroup", "mountserver", "wanaccelerator",
          "replica", "license", "malwareevent", "commserve", "client", "clientgroup", "mediaagent", "library",
@@ -27,7 +29,14 @@ def store(conn, agent, source, report):
     if not ok:
         problems = [{"part": "inventory", "error": _text(report.get("error"), 500)}]
     seen, added = [], {}
-    for item in items[:10000] if ok else []:
+    cut = ok and len(items) > MOST
+    if cut:
+        problems = problems[:19] + [{"part": "inventory", "kind": "limit",
+                                     "error": f"Only {MOST} of {len(items)} objects were stored."}]
+    before_all = {r["component_id"]: r for r in conn.execute(
+        "select component_id, status, meta, links from component where agent_id = %s and source = %s",
+        (agent["id"], source)).fetchall()} if ok else {}
+    for item in items[:MOST] if ok else []:
         if not isinstance(item, dict) or item.get("type") not in TYPES or not _text(item.get("id")):
             continue
         key = (agent["id"], source, _text(item["id"]))
@@ -43,10 +52,13 @@ def store(conn, agent, source, report):
         # compared with the vendor console.
         links = [{"to": _text(link.get("to")), "kind": _text(link.get("kind"), 40), "via": _text(link.get("via"), 60),
                   "seen": datetime.now(timezone.utc).isoformat(timespec="seconds"), "verification": "vendor-reported"}
-                 for link in (item.get("links") or [])[:50] if isinstance(link, dict)]
+                 for link in (item.get("links") or [])[:500] if isinstance(link, dict)]
         vendor = capacity.get("vendor") if isinstance(capacity.get("vendor"), dict) else None
-        before = conn.execute("select status from component where agent_id = %s and source = %s and component_id = %s",
-                              key).fetchone()
+        before = before_all.get(key[2])
+        if before and item.get("partial") is True:  # not asked about this time: what was read before still stands
+            meta = {**before["meta"], **meta}
+            have = {(link["to"], link["kind"]) for link in links}
+            links += [link for link in before["links"] if (link["to"], link["kind"]) not in have][:500 - len(links)]
         conn.execute(
             "insert into component (agent_id, org_id, source, component_id, type, name, status, raw_status, meta, "
             "links, total_bytes, free_bytes, backup_bytes, vendor_capacity) "
@@ -71,7 +83,8 @@ def store(conn, agent, source, report):
         seen.append(key[2])
         if not before:
             added[item["type"]] = added.get(item["type"], 0) + 1
-    categories = [c for c in report.get("categories") or [] if isinstance(c, dict) and c.get("type") in TYPES][:40] \
+    categories = [{**c, "complete": False, "gone_after_seconds": None} if cut else c
+                  for c in report.get("categories") or [] if isinstance(c, dict) and c.get("type") in TYPES][:40] \
         if ok else []
     if categories:  # each category answers for its own kind of resource
         for category in categories:
@@ -98,6 +111,11 @@ def store_category(conn, agent, source, category, seen, added):
         removed = conn.execute("update component set present = false where agent_id = %s and source = %s and type = %s "
                                "and present and not (component_id = any(%s))",
                                (agent["id"], source, kind, seen)).rowcount
+    elif ok and isinstance(category.get("gone_after_seconds"), int):  # read in turns, and a whole turn has passed
+        removed = conn.execute("update component set present = false where agent_id = %s and source = %s and type = %s "
+                               "and present and not (component_id = any(%s)) and last_seen < now() - "
+                               "make_interval(secs => %s)", (agent["id"], source, kind, seen,
+                                                             category["gone_after_seconds"])).rowcount
     found = conn.execute("select count(*) as n from component where agent_id = %s and source = %s and type = %s "
                          "and component_id = any(%s)", (agent["id"], source, kind, seen)).fetchone()["n"]
     seconds = category.get("seconds")
@@ -112,12 +130,15 @@ def store_category(conn, agent, source, category, seen, added):
         (agent["id"], agent["org_id"], source, _text(category.get("category"), 60), ok, complete, found, added, removed,
          seconds if isinstance(seconds, (int, float)) else None, _size(category.get("requests")),
          _text(category.get("error"), 500) or None, _text(category.get("error_kind"), 40) or None, ok))
+    conn.execute("update resource_sync set parents_read = %s, parents_total = %s where agent_id = %s and source = %s "
+                 "and category = %s", (_size(category.get("parents_read")), _size(category.get("parents_total")),
+                                       agent["id"], source, _text(category.get("category"), 60)))
 
 
 def store_objects(conn, agent, source, objects):
     """Replace one server's list of virtual machines and containers. Only called after a complete read."""
     conn.execute("delete from inventory_object where agent_id = %s and source = %s", (agent["id"], source))
-    for item in objects[:5000]:
+    for item in objects[:MOST]:
         if isinstance(item, dict) and _text(item.get("name")) and _text(item.get("host")):
             conn.execute("insert into inventory_object (agent_id, org_id, source, host, name, type, object_id) "
                          "values (%s, %s, %s, %s, %s, %s, %s) on conflict do nothing",
@@ -131,7 +152,7 @@ def store_configurations(conn, agent, source, found):
     known = {r["job_id"]: r for r in conn.execute(
         "select job_id, name, config from job_config where agent_id = %s and source = %s", key).fetchall()}
     seen = []
-    for item in found[:5000]:
+    for item in found[:MOST]:
         job_id, config = _text(item.get("job_id"), 200) if isinstance(item, dict) else "", None
         if job_id:
             config = item.get("config")

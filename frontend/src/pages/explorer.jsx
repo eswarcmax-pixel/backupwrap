@@ -94,7 +94,7 @@ export function CategorySync({ servers, categories }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.category} className="border-t border-line align-top">
-                <td className="px-3 py-1.5">{r.category}{r.error && <p className="text-xs text-bad">{r.error}</p>}{r.ok && !r.complete && <p className="muted text-xs">Partial list: nothing is marked as removed from it.</p>}</td>
+                <td className="px-3 py-1.5">{r.category}{r.error && <p className="text-xs text-bad">{r.error}</p>}{r.parents_total > r.parents_read && <p className="muted text-xs">Read in turns: {r.parents_read.toLocaleString()} of {r.parents_total.toLocaleString()} parents so far in this pass.</p>}{r.ok && !r.complete && !r.parents_total && <p className="muted text-xs">Partial list: nothing is marked as removed from it.</p>}</td>
                 <td className="px-3 py-1.5"><span className="flex items-center gap-2"><Pill state={r.ok ? "success" : "failed"} /><span className="muted" title={when(r.at)}>{ago(r.at)}</span></span></td>
                 <td className="px-3 py-1.5" title={r.last_success ? when(r.last_success) : undefined}>{r.last_success ? ago(r.last_success) : <span className="muted">Never</span>}</td>
                 <td className="px-3 py-1.5">{r.found}</td><td className="px-3 py-1.5">{r.added}</td><td className="px-3 py-1.5">{r.removed}</td>

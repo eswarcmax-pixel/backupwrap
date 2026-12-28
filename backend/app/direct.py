@@ -6,6 +6,8 @@ import logging
 import os
 import socket
 import time
+from psycopg.types.json import Jsonb
+
 from concurrent.futures import ThreadPoolExecutor
 from fnmatch import fnmatch
 from urllib.parse import urlparse
@@ -97,7 +99,7 @@ class Collector:
         heartbeat()
         rows = db.all_rows(
             "select c.id, c.org_id, c.data_agent_id, c.name, c.vendor, c.host, c.port, c.path, c.auth_method, "
-            "c.access_mode, c.allow_configuration, c.allow_infrastructure, c.allow_recovery, c.allow_failover, c.verify_tls, c.paused, c.adopted, c.revision, c.test_requested is not null as test, "
+            "c.access_mode, c.allow_configuration, c.allow_infrastructure, c.allow_recovery, c.allow_failover, c.verify_tls, c.paused, c.adopted, c.revision, c.checkpoint, c.test_requested is not null as test, "
             "c.sync_requested is not null as sync, c.agent_id, "
             "(select updated_at from connection_credential k where k.connection_id = c.id) as credential_at, "
             "exists (select 1 from action_request r where r.agent_id = c.data_agent_id and r.source = c.vendor "
@@ -149,6 +151,8 @@ class Collector:
             self.operate(row, manager)
         report = manager.reports()[0]
         changes = ingest_connection({"id": row["agent_id"], "org_id": org}, OPERATIONS, report)
+        if report.get("checkpoint") is not None:  # only after what it covers has been stored
+            db.run("update connection set checkpoint = %s where id = %s", Jsonb(report["checkpoint"]), key)
         send_alerts(org, row["name"], changes)
         classify_assets(org)
         evaluate(org)

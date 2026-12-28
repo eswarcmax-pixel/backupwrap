@@ -14,6 +14,7 @@ jobs only, so a restore is never stopped or re-run from here.
 """
 
 import base64
+import threading
 import time
 import urllib.parse
 from datetime import datetime, timezone
@@ -81,6 +82,7 @@ class Commvault:
         self.allow_actions = allow_actions
         self.allow_configuration = allow_configuration  # separate: it changes what is configured
         self.allow_infrastructure, self.allow_recovery = allow_infrastructure, allow_recovery
+        self.checkpoint, self.signing_in = {}, threading.Lock()  # where the last sync of details stopped
         self.unverified = unverified  # offer Resubmit although its request is unconfirmed
         self.http = http
         self.username = username
@@ -147,7 +149,9 @@ class Commvault:
             "Commvault workloads are the client computers seen in recent jobs. Recovery points are not collected."],
             "assets": [{"id": f"client:{key}", "name": name, "kind": "Client computer", "platform": "",
                         "jobs": jobs[key]} for key, name in clients.items()]}
-        return {**discover(self, clients), "protection": protection}
+        found = discover(self, clients, self.checkpoint)
+        self.checkpoint = found["checkpoint"]
+        return {**found, "protection": protection}
 
     def _simulated(self):
         """Is this one of our simulators? It only says so in a reply, so sign in first if nothing was sent yet."""
@@ -156,6 +160,10 @@ class Commvault:
         return getattr(self.http, "simulator", False)
 
     def _login(self):
+        with self.signing_in:
+            return self._signed_in()
+
+    def _signed_in(self):
         if self.token and time.monotonic() < self.expires:
             return self.token
         body = self.http.request(
@@ -185,15 +193,28 @@ class Commvault:
             self.on_renewed(self.access_token, self.refresh_token)
 
     def _call(self, method, path, headers=None, **kwargs):
+        """A GET that is refused for now (rate limit, gateway) is tried again after a pause. Nothing else is."""
+        for pause in (1, 3, None):
+            try:
+                return self._send(method, path, headers, **kwargs)
+            except SourceError as err:
+                if method != "GET" or pause is None or err.status not in (429, 502, 503, 504):
+                    raise
+                time.sleep(pause)
+
+    def _send(self, method, path, headers=None, **kwargs):
         if self.access_token:
             for attempt in (1, 2):
+                token = self.access_token
                 try:
                     return self.http.request(method, path, headers={
-                        "Authorization": f"Bearer {self.access_token}", **(headers or {})}, **kwargs)
+                        "Authorization": f"Bearer {token}", **(headers or {})}, **kwargs)
                 except SourceError as err:
                     if err.status != 401 or attempt == 2 or not self.refresh_token:
                         raise
-                    self._renew()
+                    with self.signing_in:  # a refresh token works once: only the first to be refused renews
+                        if token == self.access_token:
+                            self._renew()
         for attempt in (1, 2):
             try:
                 return self.http.request(method, path, headers={"Authtoken": self._login(), **(headers or {})}, **kwargs)

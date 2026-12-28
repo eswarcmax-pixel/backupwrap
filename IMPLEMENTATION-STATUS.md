@@ -45,8 +45,17 @@ what they protect; schedule policies and schedules. Unit and simulator tested; *
 API page shows only an XML sample, the JSON key names are assumed to match.
 
 Not built: job advanced details, client hierarchy and additional settings, mount paths, data paths, virtual machines,
-datacenters, clusters, VM groups, operation windows and a schedule calendar. Health is not judged for any of them. A
-sync asks at most 200 objects of each kind one by one; a larger CommServe shows those lists as incomplete.
+datacenters, clusters, VM groups, operation windows and a schedule calendar. Health is not judged for any of them.
+
+Lists are read whole. Details that take one request per object are read 500 parents per sync with 4 requests in flight
+(`BACKUPWRAP_DETAIL_BUDGET`, `BACKUPWRAP_COLLECT_CONCURRENCY`), carrying on from a checkpoint; the Collection tab says
+how far each category is. Something is marked as removed only after a whole pass has not seen it. A direct connection's
+checkpoint is kept in the database; a site agent's is lost when it restarts.
+
+Scale test with synthetic data (`scripts/scale_collection.py`, one CommCell): 10,000 clients and 20,000 subclients were
+all held after 4 syncs of 2,500 clients, storing each sync in 12 to 17 seconds; 20,000 jobs with 100,000 executions
+stored in 75 seconds. **Not solved:** the inventory screen receives every object at once (40,001 objects, 30 MB), and
+virtual machines were not part of the test because Commvault virtual machine discovery is not built.
 
 ## Commvault backup sets and subclients (C6A)
 

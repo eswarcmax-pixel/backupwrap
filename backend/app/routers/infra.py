@@ -48,7 +48,7 @@ def infrastructure(t=Depends(tenant)):
                         "from inventory_sync where org_id = %s order by agent_id, source, at desc", org)
     categories = db.all_rows(
         "select agent_id, source, category, ok, complete, found, added, removed, seconds, requests, error, error_kind, "
-        "at, last_success from resource_sync where org_id = %s order by category", org)
+        "at, last_success, parents_read, parents_total from resource_sync where org_id = %s order by category", org)
     return {"servers": servers, "components": components(org), "syncs": syncs, "categories": categories}
 
 
