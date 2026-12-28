@@ -11,7 +11,8 @@ TYPES = ("server", "proxy", "repository", "scaleout", "protectiongroup", "mounts
          "replica", "license", "malwareevent", "commserve", "client", "clientgroup", "mediaagent", "library",
          "storagepool", "tapedrive", "storagepolicy", "storagecopy", "ddb", "ddbpartition", "plan", "ida", "instance",
          "backupset", "subclient", "subclientpolicy", "hypervisor", "accessnode", "indexserver",
-         "schedulepolicy", "schedule", "alertrule", "consolealert", "cvevent")
+         "schedulepolicy", "schedule", "alertrule", "consolealert", "cvevent",
+         "cvuser", "cvusergroup", "cvrole", "organization", "cvworkflow", "keyprovider", "cvlicense", "replicationgroup", "failovergroup", "recoverygroup", "recoverytarget", "drdestination", "operationwindow")
 
 
 def _text(value, size=300):

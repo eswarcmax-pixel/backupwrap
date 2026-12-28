@@ -38,7 +38,7 @@ Real-server validation is blocked: it needs your authorization and an independen
 
 ## Commvault discovery (read-only)
 
-48 of 207 listed operations are built (see COMMVAULT-FEATURE-CATALOG.md): job details, events, console alerts and alert
+62 of 217 listed operations are built (see COMMVAULT-FEATURE-CATALOG.md): job details, events, console alerts and alert
 definitions; clients, groups, agents, instances, virtualization clients, access nodes and index servers; MediaAgents,
 libraries, storage pools, policies, copies and deduplication databases; backup sets, subclients with content, plans and
 what they protect; schedule policies and schedules. Unit and simulator tested; **not tried on a real CommServe**. Where an
@@ -88,3 +88,24 @@ Not built, mostly because no verifiable request or listing was found: Data Aging
 summarised in the SDK), retention and copy changes, a Lifecycle Center, database, virtual machine and application
 recovery, restore to another client or in place, recovery point listing, storage arrays and snapshot inventory, tape
 media, vaults and tape operations.
+
+## Commvault completion sprint, first milestones (simulator only)
+
+New read-only lists, each with the usual detail page, built from the reply parsing in Commvault's Python SDK: CommCell
+users, user groups, roles and companies (names and ids only); workflows; key management servers; the licence (no codes
+or serial numbers); replication, failover and recovery groups and recovery targets; DR backup destinations; operation
+windows per client; MediaAgent index cache and power management. These names are visible to anyone who may view
+infrastructure in BackupWrap. The listed total rose from 207 to 217 because ten SDK paths were added to the list.
+
+Not built from the sprint brief:
+
+- **C10:** replication lag and history, plan and group management, failover, failback, DR tests, CommServe DR backup
+  status, options and execution.
+- **C11:** all of it (threat scan, anomalies, security events, immutability, clean recovery). No verifiable interface
+  was found.
+- **C12:** user, role and security changes, sessions, permissions, audit trail, certificates, maintenance, diagnostics.
+- **C13:** workflow definitions, history and execution, QCommand, native reports, alert rule changes.
+- **C14:** per-capability drill-down screen, coverage history, XML versus JSON verification, real-server validation.
+- **C1 to C9 gaps still open:** job streams and failed objects, mount and data paths, virtual machine, database and
+  application discovery, schedule calendar, plan changes, subclient editing, most recovery types, Data Aging,
+  retention, arrays, snapshots and tape media.

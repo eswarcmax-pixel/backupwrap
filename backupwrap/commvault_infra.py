@@ -25,7 +25,8 @@ EVENT_HOURS = 24
 
 TYPES = ("commserve", "client", "clientgroup", "mediaagent", "library", "storagepool", "tapedrive", "storagepolicy",
          "storagecopy", "ddb", "ddbpartition", "plan", "ida", "instance", "backupset", "subclient", "subclientpolicy",
-         "hypervisor", "accessnode", "indexserver", "schedulepolicy", "schedule", "alertrule", "consolealert", "cvevent")
+         "hypervisor", "accessnode", "indexserver", "schedulepolicy", "schedule", "alertrule", "consolealert", "cvevent",
+         "cvuser", "cvusergroup", "cvrole", "organization", "cvworkflow", "keyprovider", "cvlicense", "replicationgroup", "failovergroup", "recoverygroup", "recoverytarget", "drdestination", "operationwindow")
 
 
 def walk(value, *keys):
@@ -515,6 +516,90 @@ def _alerts(found):
     found.part("events", "cvevent", events, complete=False)
 
 
+def _rows(found, name, kind, path, top, pick, query=None):
+    """One list, read whole. `pick(row)` gives (id, name, meta); only those fields are kept."""
+    def run():
+        for row in walk(get(found.source, path, top, query), top):
+            key, label, meta = pick(row)
+            if key is None:
+                raise SourceError(f"unexpected response from {path}: an entry has no id")
+            found.add(component(kind, key, label, meta=meta))
+
+    found.part(name, kind, run)
+
+
+def _administration(found):
+    """CommCell accounts, companies, workflows, key providers and the licence, as Commvault's SDK reads them.
+    Names and ids only: no e-mail addresses, permissions of people, serial numbers or codes are kept."""
+    _rows(found, "CommCell users", "cvuser", "/v4/user", "users",
+          lambda r: (r.get("id"), r.get("name"), {}), {"additionalProperties": "true"})
+    _rows(found, "user groups", "cvusergroup", "/V4/UserGroup", "userGroups",
+          lambda r: (r.get("id"), r.get("name"), {}), {"includeSystemCreated": "true", "level": "10"})
+    _rows(found, "roles", "cvrole", "/V4/Role", "roles",
+          lambda r: (r.get("id"), r.get("name"), {"company": first(r, "company", "name")}))
+    _rows(found, "companies", "organization", "/Organization", "providers",
+          lambda r: (first(r, "shortName", "id"), r.get("connectName"), {"commcell": first(r, "commcell", "commCellName")}))
+    _rows(found, "workflows", "cvworkflow", "/Workflow", "container",
+          lambda r: (first(r, "entity", "workflowId"), first(r, "entity", "workflowName"),
+                     {"description": str(r.get("description") or "")[:500]}))
+    _rows(found, "key management servers", "keyprovider", "/CommCell/KeyManagementServers", "keyProviders",
+          lambda r: (first(r, "provider", "keyProviderId"), first(r, "provider", "keyProviderName"),
+                     {"providerType": r.get("keyProviderType")}))
+
+    def licence():
+        body = get(found.source, "/CommcellRegistrationInformation", "commcellId")
+        if body:
+            found.add(component("cvlicense", body["commcellId"], "CommCell licence", meta={
+                "licenseMode": body.get("licenseMode"), "expiryDate": body.get("expiryDate"),
+                "oemName": body.get("oemName")}))
+
+    found.part("CommCell licence", "cvlicense", licence)
+
+
+def _recovery(found):
+    """Replication, failover and recovery groups, their targets, DR backup destinations and operation windows."""
+    def replication(row):
+        group = row.get("replicationGroup") or {}
+        if group.get("replicationGroupId"):
+            return group["replicationGroupId"], group.get("replicationGroupName"), {}
+        return (first(row, "taskDetail", "task", "taskId"),
+                first(row, "taskDetail", "subTasks", "subTask", "subTaskName"), {})
+
+    _rows(found, "replication groups", "replicationgroup", "/ReplicationGroups", "replicationGroups", replication)
+    _rows(found, "failover groups", "failovergroup", "/FailoverGroups", "vApp",
+          lambda r: (first(r, "vAppEntity", "vAppId"), first(r, "vAppEntity", "vAppName"), {}))
+    _rows(found, "recovery groups", "recoverygroup", "/RecoveryGroups", "recoveryGroups",
+          lambda r: (r.get("id"), r.get("name"), {}))
+    _rows(found, "recovery targets", "recoverytarget", "/V4/RecoveryTargets", "recoveryTargets",
+          lambda r: (r.get("id"), r.get("name"), {"applicationType": r.get("applicationType")}))
+    _rows(found, "DR backup destinations", "drdestination", "/V4/DRBackup/BackupDestinations", "backupdestinations",
+          lambda r: (first(r, "planBackupDestination", "id"), first(r, "planBackupDestination", "name"), {}))
+
+    def windows(client, key):
+        body = get(found.source, "/OperationWindow/OpWindowList", "error", {"clientId": key})
+        if first(body, "error", "errorCode") not in (None, 0, "0"):
+            raise SourceError("Commvault reported an error listing operation windows")
+        for rule in walk(body, "operationWindow"):
+            if rule.get("ruleId") is None:
+                raise SourceError("unexpected response: an operation window has no 'ruleId'")
+            found.add(component("operationwindow", f"{key}-{rule['ruleId']}", rule.get("name"),
+                                meta={"enabled": rule.get("ruleEnabled")},
+                                links=[(client["id"], "restricts operations of")]))
+
+    found.each("operation windows", "operationwindow", "client", windows)
+
+
+def _media_agents(found):
+    def detail(agent, key):
+        entry = first(get(found.source, f"/V2/MediaAgents/{quote(key)}", "mediaAgentList"), "mediaAgentList") or {}
+        props = first(entry, "mediaAgentProps") or {}
+        agent["meta"].update({k: str(v) for k, v in (
+            ("indexCache", first(props, "indexLogsCacheInfo", "logsCachePath", "path")),
+            ("powerManagement", first(entry, "powerManagementInfo", "isPowerManagementEnabled"))) if v not in (None, "")})
+
+    found.each("MediaAgent details", None, "mediaagent", detail)
+
+
 def discover(source, seen_clients, checkpoint=None, budget=None, workers=None):
     """Everything BackupWrap reads of a CommServe's configuration and infrastructure.
 
@@ -532,5 +617,8 @@ def discover(source, seen_clients, checkpoint=None, budget=None, workers=None):
     _protection(found)
     _schedules(found)
     _alerts(found)
+    _media_agents(found)
+    _administration(found)
+    _recovery(found)
     return {"components": list(found.components.values()), "problems": found.problems,
             "categories": list(found.kinds.values()), "checkpoint": found.checkpoint}

@@ -8,6 +8,7 @@ against it does not prove a real server behaves the same way.
     VENDOR=veeam|commvault PASSWORD=... python server.py
 """
 
+import re
 import base64
 import json
 import os
@@ -423,6 +424,33 @@ def commvault_read(method, path, query):
             "progressInfo": {"reasonForJobDelay": "Sample delay reason"}}}}
     if method != "GET":
         return None
+    if re.fullmatch(r"/V2/MediaAgents/\d+", path):
+        return {"mediaAgentList": [{"mediaAgentProps": {"indexLogsCacheInfo": {"logsCachePath": {"path": "D:\\cache"}}},
+                                    "powerManagementInfo": {"isPowerManagementEnabled": False}}]}
+    extra = {
+        "/v4/user": {"users": [{"id": 1, "name": "admin"}, {"id": 2, "name": "operator"}]},
+        "/V4/UserGroup": {"userGroups": [{"id": 1, "name": "master"}]},
+        "/V4/Role": {"roles": [{"id": 3, "name": "Backup operator"}]},
+        "/Organization": {"providers": [{"connectName": "Example company", "shortName": {"id": 4},
+                                         "commcell": {"commCellName": "commserve"}}]},
+        "/Workflow": {"container": [{"entity": {"workflowId": 11, "workflowName": "Nightly report"},
+                                     "description": "Sample workflow"}]},
+        "/CommCell/KeyManagementServers": {"keyProviders": [
+            {"keyProviderType": 1, "provider": {"keyProviderId": 2, "keyProviderName": "Built-in"}}]},
+        "/CommcellRegistrationInformation": {"commcellId": 2, "licenseMode": "Evaluation", "expiryDate": "2027-01-31",
+                                             "serialNo": "not-kept"},
+        "/ReplicationGroups": {"replicationGroups": [{"replicationGroup": {"replicationGroupId": 6,
+                                                                           "replicationGroupName": "DR VMs"}}]},
+        "/FailoverGroups": {"vApp": [{"vAppEntity": {"vAppId": 7, "vAppName": "ERP stack"}}]},
+        "/RecoveryGroups": {"recoveryGroups": [{"id": 9, "name": "Tier 1"}]},
+        "/V4/RecoveryTargets": {"recoveryTargets": [{"id": 5, "name": "DR cluster", "applicationType": "REPLICATION"}]},
+        "/V4/DRBackup/BackupDestinations": {"backupdestinations": [
+            {"planBackupDestination": {"id": 14, "name": "DR primary"}}]}}
+    if path in extra:
+        return extra[path]
+    if path == "/OperationWindow/OpWindowList":
+        return {"error": {"errorCode": 0}, "operationWindow": [
+            {"ruleId": 1, "name": "No business hours", "ruleEnabled": True}] if query.get("clientId") == "12" else []}
     if path == "/Library/4":
         return {"libraryInfo": {"libraryType": 3}}
     if path == "/Library/7":

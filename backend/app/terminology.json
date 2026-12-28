@@ -490,6 +490,97 @@
    "commvault": "Tape Drive",
    "context": "Storage",
    "description": "A drive of a tape library."
+  },
+  "cv_user": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "CommCell User",
+   "context": "Administration",
+   "description": "An account on the CommServe, not a BackupWrap account."
+  },
+  "cv_user_group": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "User Group",
+   "context": "Administration",
+   "description": "A group of CommCell users."
+  },
+  "cv_role": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Role",
+   "context": "Administration",
+   "description": "A set of permissions in the CommCell."
+  },
+  "cv_company": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Company",
+   "context": "Administration",
+   "description": "A company defined in the CommCell."
+  },
+  "cv_workflow": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Workflow",
+   "context": "Automation",
+   "description": "A workflow deployed on the CommServe."
+  },
+  "cv_key_provider": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Key Management Server",
+   "context": "Security",
+   "description": "Where encryption keys are managed."
+  },
+  "cv_license": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "CommCell License",
+   "context": "Administration",
+   "description": "The CommCell's registration and licence."
+  },
+  "cv_replication_group": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Replication Group",
+   "context": "Disaster recovery",
+   "description": "Workloads replicated together."
+  },
+  "cv_failover_group": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Failover Group",
+   "context": "Disaster recovery",
+   "description": "Workloads failed over together."
+  },
+  "cv_recovery_group": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Recovery Group",
+   "context": "Disaster recovery",
+   "description": "Workloads recovered together."
+  },
+  "cv_recovery_target": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Recovery Target",
+   "context": "Disaster recovery",
+   "description": "Where workloads are recovered to."
+  },
+  "cv_dr_destination": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "DR Backup Destination",
+   "context": "Disaster recovery",
+   "description": "Where CommServe DR backups are kept."
+  },
+  "cv_operation_window": {
+   "unified": null,
+   "veeam": null,
+   "commvault": "Operation Window",
+   "context": "Scheduling",
+   "description": "A rule restricting when operations run."
   }
  },
  "actions": {
@@ -1061,6 +1152,19 @@
   "alertrule": "alert_definition",
   "consolealert": "console_alert",
   "cvevent": "commserve_event",
-  "tapedrive": "tape_drive"
+  "tapedrive": "tape_drive",
+  "cvuser": "cv_user",
+  "cvusergroup": "cv_user_group",
+  "cvrole": "cv_role",
+  "organization": "cv_company",
+  "cvworkflow": "cv_workflow",
+  "keyprovider": "cv_key_provider",
+  "cvlicense": "cv_license",
+  "replicationgroup": "cv_replication_group",
+  "failovergroup": "cv_failover_group",
+  "recoverygroup": "cv_recovery_group",
+  "recoverytarget": "cv_recovery_target",
+  "drdestination": "cv_dr_destination",
+  "operationwindow": "cv_operation_window"
  }
 }

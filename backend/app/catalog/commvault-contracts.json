@@ -268,5 +268,75 @@
   "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/storage.py",
   "evidence": "SDK reply parsing, partly summarised",
   "reply": "libraryInfo.{libraryType (1 = tape), DriveList[].{driveId, driveName}}"
+ },
+ "GET /v4/user": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/security/user.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "users[].{id, name}"
+ },
+ "GET /V4/UserGroup": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/security/usergroup.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "userGroups[].{id, name}"
+ },
+ "GET /V4/Role": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/security/role.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "roles[].{id, name, company.name}"
+ },
+ "GET /CommcellRegistrationInformation": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/license.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "{commcellId, licenseMode, expiryDate, oemName}; codes and serial numbers are not kept"
+ },
+ "GET /ReplicationGroups": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/drorchestration/replication_groups.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "replicationGroups[].replicationGroup.{replicationGroupId, replicationGroupName} or taskDetail"
+ },
+ "GET /FailoverGroups": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/drorchestration/failovergroups.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "vApp[].vAppEntity.{vAppId, vAppName}"
+ },
+ "GET /RecoveryGroups": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/cleanroom/recovery_groups.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "recoveryGroups[].{id, name}"
+ },
+ "GET /V4/RecoveryTargets": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/recovery_targets.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "recoveryTargets[].{id, name, applicationType}"
+ },
+ "GET /V4/DRBackup/BackupDestinations": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/disasterrecovery.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "backupdestinations[].planBackupDestination.{id, name}"
+ },
+ "GET /V2/MediaAgents/{mediaAgentId}": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/storage.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "mediaAgentList[0].{mediaAgentProps, powerManagementInfo}"
+ },
+ "GET /Organization": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/organization.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "providers[].{shortName.id, connectName, commcell.commCellName}"
+ },
+ "GET /Workflow": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/workflow.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "container[].{entity.{workflowId, workflowName}, description}"
+ },
+ "GET /CommCell/KeyManagementServers": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/key_management_server.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "keyProviders[].{keyProviderType, provider.{keyProviderId, keyProviderName}}"
+ },
+ "GET /OperationWindow/OpWindowList": {
+  "source": "https://github.com/Commvault/cvpysdk/blob/master/cvpysdk/operation_window.py",
+  "evidence": "SDK reply parsing; API page not read",
+  "reply": "{error.errorCode, operationWindow[].{ruleId, name, ruleEnabled}}"
  }
 }
